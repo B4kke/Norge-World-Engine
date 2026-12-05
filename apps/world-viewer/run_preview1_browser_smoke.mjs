@@ -163,7 +163,17 @@ function assertBrowserResult(report, manifest, serverRequests) {
 
   const materialLibrary = result.renderer?.material_library;
   if (materialLibrary?.license !== 'CC0-1.0' || materialLibrary.runtime_policy !== 'same-origin-local-assets-only') throw new Error(`local PBR material proof missing: ${JSON.stringify(materialLibrary)}`);
-  const expectedMaterialTextureCount = 12 + (materialLibrary.ground_color?.mode === 'source-derived-geographic-albedo' ? 1 : 0);
+  const procedural = materialLibrary.procedural_building_maps;
+  const kinds = procedural?.kinds;
+  if (!Array.isArray(kinds) || kinds.length !== 2 || !kinds.includes('plaster') || !kinds.includes('standing-seam')
+      || procedural.texture_count !== 6 || procedural.network_bytes !== 0
+      || procedural.truth !== 'original-generated-presentation-only') {
+    throw new Error(`procedural building map evidence invalid: ${JSON.stringify(procedural)}`);
+  }
+  const baseMaterialTextureCount = 4 * 3;
+  const expectedProceduralTextureCount = 2 * 3;
+  const geographicTextureCount = materialLibrary.ground_color?.mode === 'source-derived-geographic-albedo' ? 1 : 0;
+  const expectedMaterialTextureCount = baseMaterialTextureCount + expectedProceduralTextureCount + geographicTextureCount;
   if (materialLibrary.texture_count !== expectedMaterialTextureCount || materialLibrary.normal_maps !== true) throw new Error(`high-profile material maps missing: ${JSON.stringify(materialLibrary)}`);
   if (!Object.values(materialLibrary.assets ?? {}).includes('asphalt_02')) throw new Error(`asphalt asset identity missing: ${JSON.stringify(materialLibrary.assets)}`);
   const post = result.renderer?.post_processing;
