@@ -94,7 +94,21 @@ assert.equal(satelliteLibrary.setGroundColorMode('satellite'), 'satellite');
 assert.equal(satelliteLibrary.materials.terrain.map, textureByUrl.get(satelliteUrl));
 assert.equal(satelliteLibrary.materials.terrain.vertexColors, false);
 assert.throws(() => satelliteLibrary.setGroundColorMode('ortofoto'), /GROUND_COLOR_MODE_INVALID/);
+const releasedTextures = [
+  textureByUrl.get(satelliteUrl),
+  ...['resolvedWallAlt', 'resolvedRoofAlt'].flatMap(
+    (name) => ['map', 'normalMap', 'roughnessMap'].map((kind) => satelliteLibrary.materials[name][kind]),
+  ),
+];
+assert.equal(new Set(releasedTextures).size, 7, 'fixture must use seven distinct textures');
+const disposeEvents = releasedTextures.map((texture) => {
+  assert.ok(texture?.isTexture, 'fixture must provide a real texture');
+  const events = [];
+  texture.addEventListener('dispose', (event) => events.push(event.type));
+  return events;
+});
 satelliteLibrary.dispose();
+for (const events of disposeEvents) assert.deepEqual(events, ['dispose']);
 
 const fallbackLibrary = await createGroundMaterialLibrary(materialOptions);
 assert.equal(fallbackLibrary.getGroundColorMode(), 'pbr');
