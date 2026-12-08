@@ -110,6 +110,34 @@ const disposeEvents = releasedTextures.map((texture) => {
 satelliteLibrary.dispose();
 for (const events of disposeEvents) assert.deepEqual(events, ['dispose']);
 
+const syntheticLoadError = new Error('synthetic satellite load failure');
+const syntheticBlobUrl = 'blob:synthetic-satellite';
+let syntheticBlobLoadCount = 0;
+let syntheticReleaseCount = 0;
+const rejectingTextureLoader = {
+  async loadAsync(url) {
+    if (url === syntheticBlobUrl) {
+      syntheticBlobLoadCount++;
+      throw syntheticLoadError;
+    }
+    return new THREE.Texture();
+  },
+};
+await assert.rejects(
+  createGroundMaterialLibrary({
+    ...materialOptions,
+    textureLoader: rejectingTextureLoader,
+    groundImagery: {
+      textureUrl: syntheticBlobUrl,
+      textureSha256: 'synthetic',
+      release() { syntheticReleaseCount++; },
+    },
+  }),
+  error => error === syntheticLoadError,
+);
+assert.equal(syntheticBlobLoadCount, 1);
+assert.equal(syntheticReleaseCount, 1);
+
 const fallbackLibrary = await createGroundMaterialLibrary(materialOptions);
 assert.equal(fallbackLibrary.getGroundColorMode(), 'pbr');
 assert.deepEqual(fallbackLibrary.stats.ground_color_modes_supported, ['pbr']);
