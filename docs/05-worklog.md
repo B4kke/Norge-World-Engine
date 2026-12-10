@@ -917,3 +917,22 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - Review exact-head browser proof for this material change and benchmark group-aware cost before adding more material classes.
+
+## 2026-12-10 20:04 CET — OpenCode (Muse Ember) — PR #85 review fix: tree-bake paths in visual-proof trigger
+
+**What**
+- Addressed the Frank review finding on draft PR #85 (`agent/lumen-web-nannestad-1to1`): the `exact-preview-screenshot` job installs `tools/visual-data/requirements-tree-runtime.txt` and runs `tools/visual-data/test_build_nannestad_tree_lod.py`, but `pull_request.paths` in `preview1-visual-proof.yml` did not list that requirements file, the tree-bake test, or `build_nannestad_tree_lod.py` (imported by the test). A later PR touching only those files would have skipped the visual proof.
+- Added all three paths to `pull_request.paths`. No workflow steps, runtime code or world data changed.
+
+**Why**
+- Review finding on PR #85 asked for the three paths under `pull_request.paths` so tree-baking changes cannot silently skip the screenshot test.
+
+**Result / evidence**
+- FACT: all three files exist in the tree (`tools/visual-data/requirements-tree-runtime.txt`, `build_nannestad_tree_lod.py`, `test_build_nannestad_tree_lod.py`); YAML parses and the parsed `pull_request.paths` list now contains all three (verified locally).
+- LIMITATION: this push touches only the workflow file itself, which was already a trigger path, so the hosted `exact-preview-screenshot` run on the new head is itself the regression evidence. A tree-bake-only follow-up PR should still be used to prove the new trigger paths fire.
+
+**Changed**
+- `.github/workflows/preview1-visual-proof.yml` (+3 trigger paths); this worklog entry.
+
+**Next**
+- On the next tree-bake-only change, confirm `preview1-visual-proof` triggers from the new paths; keep PR #85 draft until the branch owner decides on readiness/merge.
