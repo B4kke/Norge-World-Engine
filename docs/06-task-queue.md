@@ -345,3 +345,178 @@ Compiler algorithm v0.5 follows provider-issued NVDB V4 `metadata.neste.start` c
 **Priority:** USER-REQUESTED / IMPLEMENTED; EXACT-HEAD VALIDATION PENDING
 
 Two new generated presentation material classes (plaster, standing-seam roof) complement pinned CC0 wood/roof textures. Geometry index partition uses <=2 groups per surface, <=8 building color draw candidates over four meshes. No raw imagery or authoritative geometry changes. Existing Sentinel remains the geographic base; new high-resolution ortho requires exact dataset license, coverage and byte gate. Validate map determinism, complete index partition, low-profile normal omission, hosted Vite/browser proof and material counts. Then measure actual hardware cost.
+
+## NANNESTAD-EXPLORE-DETAIL — Ground-level vehicle, vegetation and surface quality
+
+**Status** — Locally implemented and checked in Chrome, 2026-12-13. The browser uses six detailed vehicle models and their Blender distance meshes, matched tree views, grass with continuous range falloff, and a local repair material. See NANNESTAD.md for sources and reproduction. No assertion of surveyed vehicle identity, vegetation species, photorealism or hardware frame rate.
+
+**Next** — Measure frame times and visible LOD transitions along a fixed Teievegen drive on a hardware GPU, including the tree-to-card transition and initial fleet upload.
+
+## WEB-VEHICLE-PHYSICS-01 — Dynamic bicycle car physics + analog mobile controls
+
+**Priority:** IMPLEMENTED / NODE + HEADLESS-CHROME EVIDENCE PASS — 2026-12-13
+**Owner:** LUMEN
+
+**Implemented:**
+
+- Renderer-neutral `apps/world-viewer/src/explore/vehiclePhysics.mjs` (no three.js/DOM): dynamic bicycle model with slip-angle tires, load-sensitive cornering stiffness, combined-slip friction ellipse, longitudinal load transfer, aero/rolling/grade forces and a per-surface μ/Crr table; fixed 240 Hz substeps (deterministic), kinematic blend at parking speed/reverse.
+- Per-model powertrains for the four player vehicles: ICE torque curve + clutch + 7-speed automatic (shift cut, hysteresis, limiters, engine braking) or EV single-speed torque/power limits with lift-off regen; driven-axle traction caps (FWD/RWD/AWD), per-axle brake caps (ABS ceiling), rear-locking handbrake, friction-capped ESC yaw damping, speed/friction-sensitive steering lock, sprung-mass pitch/roll for the renderer pose.
+- `travel.mjs` feeds DTM grade along the heading and on/off-road surface into the model, keeps the road-follow assist as an analog steering input, preserves existing collision/bounds behaviour (halt on impact), and mirrors gear/rpm/braking state for HUD and brake lamps.
+- Mobile (pointer: coarse): analog steering wheel bottom-left (drag sideways, spring-centre), analog gas/brake pedals bottom-right (press depth = value, independent multi-touch pointers), hold handbrake button, safe-area insets, ≥44 px targets; D-pad retained for drone/walk and hidden in car mode. Desktop car mode: arrow keys drive instead of moving the camera, WASD/Space/Shift/handbrake and F assist retained, keyboard inputs ramped analog.
+
+**Evidence:**
+
+- `test_explore_vehicle_physics.mjs` PASS (wired into the workspace build chain): 0–100 km/h EV 4.0 s / sedan 7.5 s / hatch 7.8 s / SUV 6.6 s; 100–0 braking dry 44.9 m, wet 68.2 m, offroad 78.5 m, handbrake-only 106.2 m; bounded slip in steady corner and 28 m/s step steer, SUV rolls more than sedan; hill rollback/hold, reverse limiter + pedal logic, EV regen, exact determinism, travel grade wiring, cockpit control contract.
+- All six pre-existing `test_explore_*.mjs` PASS unchanged; Vite production build PASS.
+- Headless Chrome (SwiftShader WebGL2, `?mode=car&graphics=low`): reached `data-backend="WebGL2"` with loading overlay removed, touch-car controls present in DOM, HUD showing physics gear/speed. No physical-device, hardware-GPU or real-vehicle validation claimed.
+
+**Truth guard:** vehicle parameters (mass, torque, gearing, tire μ/stiffness) are representative estimates tuned to plausible measured behaviour for these GLB classes, not surveyed data; physics state is simulation/presentation state and never feeds back into terrain, road or artifact truth. Rapier remains an unselected ATLAS frame prototype; this entry does not select a general physics library.
+
+**Next** — `WEB-VEHICLE-WET-01`: wire the existing viewer rain state to the `wet-asphalt` surface and verify wet braking distance under the rain preset.
+
+## WEB-VEHICLE-PHYSICS-02 — Four-wheel model: wheel spin, differentials, ABS/EBD/EDL, suspension, Ackermann
+
+**Priority:** IMPLEMENTED / NODE + HEADLESS-CHROME EVIDENCE PASS — 2026-12-13
+**Owner:** LUMEN
+
+**Implemented:**
+
+- Literature basis (reviewed 2026-12-13): Pacejka Magic Formula curve shape and its low-speed divergence caveat, tire relaxation length (0.12–0.45 m, order of wheel radius), longitudinal/lateral load transfer with tire load sensitivity, Ackermann geometry (modern partial-Ackermann note), sprung/unsprung mass split.
+- Per-wheel dynamics in `vehiclePhysics.mjs`: wheel spin with reflected driveline inertia, longitudinal slip ratio, Magic-Formula-shaped lateral/longitudinal forces with relaxation-lag states, load-sensitive peak μ, combined-slip ellipse per wheel; open-differential equal torque per driven axle (AWD split / EV per-axle motors), TCS on mean driven slip, latching EDL on a single spinning driven wheel, per-wheel ABS (slip bands + wheel-deceleration feedforward), EBD demand cap, brake-pressure lag, turbo boost lag, aero downforce.
+- Suspension: per-corner springs/dampers + anti-roll bars; emergent heave/pitch/roll and per-wheel loads under longitudinal/lateral transfer and terrain; Ackermann per-wheel steering angles.
+- Integration: `travel.mjs` samples DTM height at the four contact patches (relative heights + grade); `car.mjs` renders per-wheel spin/steer/displacement and physics body pose for the player vehicle (traffic rendering unchanged).
+
+**Evidence:**
+
+- Extended `test_explore_vehicle_physics.mjs` PASS: 0–100 km/h EV 4.7 s / sedan 8.6 s / hatch 8.4 s / SUV 7.7 s; braking dry 54.4 m (κ ≥ −0.29), wet 82.1 m (κ ≥ −0.37), offroad 93.0 m, handbrake 116.4 m; Ackermann split, cruise wheel-speed tracking, braking load transfer, split-μ EDL launch at 49% of dry, suspension bump settle, integrated travel ridge heave; determinism retained.
+- All six pre-existing explore tests PASS; Vite build PASS; headless Chrome WebGL2 car mode reaches ready state with physics HUD (fresh profile; stale-profile stalls documented in worklog).
+
+**Truth guard:** Magic Formula coefficients are derived equivalents (stiffness + peak-μ based), not measured tire data for these GLBs; unsprung wheel-hop, camber/toe compliance, tire thermal/pressure effects and aligning-torque feedback remain unmodelled; `wheelGrip`/`wheelGroundRel` are simulation inputs and never world truth.
+
+**Next** — `WEB-VEHICLE-WET-01`: wire the existing viewer rain state to the `wet-asphalt` surface and verify wet braking distance under the rain preset.
+
+
+## WEB-VEHICLE-PHYSICS-03 — Steering authority fix (dead rack at road speed)
+
+**Priority:** IMPLEMENTED / REGRESSION-GUARDED — 2026-12-13
+**Owner:** LUMEN
+
+**Cause:** the PHYSICS-01/02 friction cap on road-wheel angle (≤ ~0.72·μ·g steady lateral demand) limited full lock to δ≈0.042 rad at 12 m/s (~45 m radius) — steering felt dead/impossible at town speeds despite a correct tire/yaw model underneath.
+
+**Fix:**
+
+- Steering limit is now a speed-sensitive geometric lock (EPS-style exp(-u/13)) with a 1.6·μ·g-equivalent friction ceiling; tires saturate naturally at full lock and ESC (gain 5, clamp 0.4·μmgL) bounds yaw/slip.
+- Faster rack response (lag 14/s, rate 3.2 rad/s) and keyboard steer ramp (5/s).
+- Handbrake test now uses a 0.5 s pulse (holding full lock + handbrake spins the car — documented, physically expected).
+
+**Evidence:**
+
+- Probes: sedan full lock at 12 m/s δ=0.185 rad, r=0.56 rad/s (~25 m radius); βmax ≤0.092 at 20–28 m/s with ESC active; lane-change pulse settles straight.
+- Regression guards added to `test_explore_vehicle_physics.mjs`: steering authority at 12 m/s and an integrated travel junction turn (>0.9 rad in 2 s from ~6 m/s, assist off). Full physics + district suites PASS; Vite build PASS; headless Chrome car mode ready.
+
+**Next** — `WEB-VEHICLE-WET-01`: wire the existing viewer rain state to the `wet-asphalt` surface and verify wet braking distance under the rain preset.
+
+
+## WEB-TRAVEL-04 — Continuous grip and player locomotion
+
+Local pass, supersedes WEB-VEHICLE-WET-01 on this workspace. Rain now interpolates asphalt grip and rolling resistance for the four-wheel model and steering assist. The 25% cutoff remains a label only for physics. Walking uses bounded acceleration and wall sliding. Rain scales foot acceleration and braking on all ground as a gameplay approximation.
+
+**Next** — WEB-TRAVEL-05: use accumulated ground wetness for both controllers so grip recovers as the visible road dries.
+
+## WEB-TRAVEL-05 — Shared wetness and locomotion timing
+
+Local pass. Fixed ticks drive drying, traction, road appearance and tire acoustics. Player stride progression drives the leg cycle and procedural footfalls, including wet spray. Running blends in as speed increases.
+
+**Next** — WEB-TRAVEL-06: orient player foot motion to lateral and reverse velocity while retaining independent camera yaw.
+
+## WEB-CAST-03 — Blender portrait and gameplay detail
+
+Local pass for five skinned exports with smoother hair, 2K skin and shared pore normals. Cycles portrait detail is offline only. Hyperrealism remains open.
+
+**Next** — WEB-CAST-04: refine corneal reflections and lid contact in matched WebUI close-ups.
+
+### WEB-NANNESTAD-13 · 2026-12-13
+
+Ferdig i nettvisningen. Se NANNESTAD.md for kildegrunnlag, kontrollpunkter og forenklinger. Åpent arbeid er å kalibrere kamera ved Smedstuvegen 2 mot foto før neste korrigering av høyre skolefløy.
+
+## WEB-CAST-05 — Original walking character
+
+Local pass. Eirik replaces the initial walking avatar using an independent mesh and skeleton. The preceding WEB-CAST-04 work on the five background models was superseded for the player. Portrait, walking and first-person views verified in WebGL2. Facial animation remains open.
+
+**Next** — Add eyelid deformation and blink timing to Eirik.
+
+## WEB-STOP-01 — Bus shelters at Nannestad sykehjem
+
+Local pass. Both quays (OSM 1357053129/2862170219, NSR 6270/6271) rebuilt from Street View aug-2026 panos with exact camera points (docs/bussholdeplass-sykehjemmet.md). Reproducible builder `tools/visual-data/build_bus_shelter.py`; viewer placement offset +3.4 m behind the cycle path (estimate). Length 4.80 m is an angular-size estimate, not a survey.
+
+**Next** — Site-measure shelter centre, length and 512 pole position if access allows; otherwise keep estimates labelled as such.
+
+## WEB-REF-01 — Site-reference skill for modelling tasks
+
+Done. `nwe-site-reference` captures the bus-stop reference hunt as reusable procedure (geodata decoding, photo hunt, Street View pano points/headings, triangulation, evidence-labelled docs) and is referenced from `nwe-project-start` for every Blender/viewer modelling task. Validator passes (23 skills).
+
+**Next** — Use on next modelling task; refine from friction encountered.
+
+## WEB-STOP-02 — REMA 1000 Nannestad + Nannestad Torg shelter
+
+Local pass. REMA block (osm:way:413990963) remodelled with south-facing shopfront from Street View/Mapillary (rema_nannestad.glb, same studies key). Torg quay-1 service building (osm:way:668694968) built as new studies model with canopy, blue-tile hall, PA326 gable. New viewer presets ?place=rema / ?place=torgshelter. UV-merge crash fixed via ensure_uv() in both builders. Heights/datum/opening positions remain labelled estimates — see docs/bussholdeplass-nannestad-torg.md.
+
+**Next** — Site measurements (REMA eaves height, torg datum and west facade) if access allows.
+
+## WEB-PEOPLE-PHYSICS-01 — Personbevegelse, variasjon og ragdoll ved påkjørsel
+
+**Priority:** IMPLEMENTED / NODE-RIG + BUILD EVIDENCE PASS; VISUAL RAGDOLL CHECK OPEN — 2026-12-13
+**Owner:** LUMEN
+
+**Implemented:**
+
+- `personMotion.mjs`: armsving 0,28→0,68 rad mot­satt samme sides bein, albuefleksjon i fase med fram­sving, skulderrull 0,57→0,22 rad, overkropps stegpulse/rotasjon, hode­motrulling, bein­rull-fasevariasjon, fottrilling (hælstrike tå opp, tåavspark plantarfleksjon), pust i ro, deterministisk per-person variasjon (slot/avatar-seed).
+- `peoplePhysics.mjs` (ny, ren): verlet-ragdoll med 17 partikler, målt beinlengder, bakkekontakt/friksjon, impuls ved påkjørsel.
+- `pedestrians.mjs`: ragdoll ved kontakt med spillerbil/trafikkbil (kontaktbokser), kastimpuls fra bilhastighet, reising med rotblending til gangbane; `viewer.mjs` sender spiller­tilstand og `roadTraffic.contacts()` inn.
+
+**Evidence:**
+
+- På ekte hero_male-rigg (Node): hånd­sving 0,19→0,37 m, albue­høyde-variasjon 0,02→0,07 m, fottrilling fortegns­riktig; `test_explore_people_physics.mjs` PASS (ragdoll ro/beinlengder/impuls/determinisme + riggmålinger), eksisterende `test_explore_pedestrians.mjs` PASS; Vite-bygg PASS; headless Chrome-skjermbilder (holdeplass regn, walk) uten konsollfeil eller ødelagte figurer.
+- Åpent: visuell verifisering av ragdoll ved faktisk påkjørsel og gangnærpersoner på nært hold (krever kjøring i nettleseren). Våt asfalt er allerede wired i parallelt arbeid (`travel.setRain`/wetness) — ikke duplisert.
+
+**Next** — Kjør bevisst påkjørsel mot fotgjenger i bilmodus og ta før/etter-bilder fra samme utsnitt (`?place=holdeplass`), jf. `apps/world-viewer/AGENTS.md`.
+
+### WEB-SMEDSTUVEGEN-14 · 2026-12-13
+
+Første fotovinkel og høyre tekniske etasje er på plass. Kontroller skolen fra en uavhengig synsvinkel før videre justering av fasaden.
+
+### WEB-TORG-15 · 2026-12-13
+
+Inngang, ganglinje og vestre trafikkøy er kontrollert i nettvisningen. Neste oppgave er å kontrollere og rette høydeovergangen fra plattformen ved Nannestad Torg til fortauet ved holdeplassen.
+
+## WEB-VEHICLE-PHYSICS-04 — Advanced vehicle systems: camber, aligning torque, ESC wheel braking, LSD, tire/brake temperature
+
+**Priority:** IMPLEMENTED / NUMERIC + BROWSER-SMOKE EVIDENCE PASS — 2026-12-13
+**Owner:** LUMEN
+
+**Implemented:**
+
+- Per-wheel camber (static + SLA travel gain + roll compensation + caster gain in turns) with camber thrust (no relaxation lag, per tire literature); bump steer from front travel; tire enveloping filter on per-wheel terrain heights.
+- Aligning torque (caster+pneumatic trail 0.065 m, scrub radius) as torsion-compliance feedback on the steering target.
+- ESC actuated by single-wheel brake torque (front-outside oversteer / rear-inside understeer) instead of a pure yaw moment; engine cut retained.
+- Viscous LSD torque transfer per driven axle (hatch/SUV; sedan/EV open).
+- Tire temperature per wheel (heating from slip + rolling flexing, cooling; grip factor cold 0.80 → optimal ~115 °C 1.08 → overheated falloff) and brake-disc temperature with fade above ~520 °C.
+
+**Evidence:**
+
+- Probes on the repo module: outside-front camber −0.048 rad vs inside +0.008 rad in a steady corner, aligning torque −424 Nm with δ droop 0.132→0.114; step steer @28 m/s uses ESC wheels 3 then 0 with βmax 0.076; split-μ LSD launch 1.8× the open-diff speed after 3 s; tire warm-up 42→70 °C in 60 s cruise, warm-vs-cold braking 51.6 m vs 60.2 m from 100 km/h; faded brakes (650 °C) 54.4 m vs 51.6 m fresh; enveloping settles to stepped height, bump steer ±0.006 rad.
+- `test_explore_vehicle_physics.mjs` PASS with new advanced assertions; district + pedestrians tests PASS; Vite build PASS; headless Chrome Teievegen car-mode screenshot renders cleanly (dynamics evidence is the numeric probes, not the still). Continuous wetness (`roadConditions`) was already present from parallel work and is unchanged.
+
+**Truth guard:** coefficients are representative starting values, not measured tire/vehicle data for these GLB classes; no claim of correlation against an instrumented real car.
+
+**Next** — Wet-surface verification sweep in the browser (wetness 0→1 stop lengths vs physics tests), or ESC-threshold feel tuning first if drive feedback asks for it.
+
+### WEB-SMEDSTUVEGEN-16 · 2026-12-13
+
+Alle 23 hovedbygg langs Smedstuvegen er bygget i Blender og registrert i nettvisningen (se `docs/smedstuvegen-byggene.md`). Fotavtrykk er registrerte OSM-polygoner, høyder/takform er avledet fra NHM DOM−DTM, fasader er familiebaserte anslag.
+
+Neste: visuell kontroll mot Street View fra samme kamerapunkter (forhåndsvalgene `?place=smedstuvegen` og `?place=smedstuvegen-sor`), matrikkeloppslag for adresser og etasjetall, og kontroll av byggenes datum mot bakken. Ingen av de 23 er merket med husnummer fordi adressekoblingen ikke er verifisert.
+
+### WEB-SMEDSTUVEGEN-17 · 2026-12-13
+
+Takflatene er nå tilpasset NHM DOM-laserskanningen per bygg (møneretning, forskyvning, helning, høyde, `R²`), og materialene bruker Poly Haven CC0-teksturer. Rå LAZ er blokkert av Høydedata-eksportens operatørtilgang (Potree 401), og fasadedetaljer er fortsatt familiebaserte anslag. Neste: Street View-sammenligning fra samme kamerapunkter, matrikkeloppslag, og eventuell LAZ-eksport når en operatør kan levere punktdataene.

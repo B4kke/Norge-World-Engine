@@ -936,3 +936,510 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - On the next tree-bake-only change, confirm `preview1-visual-proof` triggers from the new paths; keep PR #85 draft until the branch owner decides on readiness/merge.
+## 2026-12-12 20:44 CET — LUMEN — NANNESTAD-EXPLORE-GRAPHICS
+
+**What**
+- Explore now selects compact HDR/foliage assets on Low/Balanced, dispatches vegetation/material work together, uses 0/2/4/4 configured MSAA samples by tier, and adds lit crown cards, distance-limited 3D trunks and tiered grass.
+- Optional High/Ultra WebGPU post-processing reuses ground contact shadows and bloom; Ultra can additionally try screen-space reflections. WebGPU device loss switches to Balanced WebGL2. This is not hardware ray tracing.
+
+**Why**
+- Preserve the playable single-tile presentation on phones while providing a higher-detail PC profile. Appearance changes do not alter source geodata.
+
+**Result / evidence**
+- Viewer build and 35 regression scripts passed in the isolated copy. The same-origin Chrome mobile smoke on Balanced rendered, accepted touch, and changed drone/car/walk modes. Compact sky, turf and vegetation assets total 858,413 versus 9,610,510 bytes (91% less for that set).
+- The local software WebGPU Ultra trial reported a device error. Effects remain opt-in; no native hardware or Unreal result claimed.
+
+**Changed**
+- apps/world-viewer explore renderer, asset derivatives from the existing nature set, quality regression and build wiring. No Git push, production deployment or Unreal config change.
+
+**Next**
+- Verify the optional effects on a physical WebGPU adapter before making any of them a default.
+
+## 2026-12-12 20:49 CET — LUMEN — NANNESTAD-EXPLORE-LIGHTING-SETTINGS
+
+**What**
+- Added a separate mobile-friendly graphics panel with independent MSAA, render scale, shadow map resolution, texture quality and vegetation. Day, golden hour, overcast and blue hour select a sun direction, exposure palette, sky fill, fog and reflection intensity.
+- Lighting and exposure update without reload. GPU resource selections are applied together on reload and saved, with safe defaults and renderer-loss fallback.
+
+**Why**
+- The playable 1×1 km viewer needs separate visual and GPU cost controls without changing measured terrain, buildings or road truth.
+
+**Result / evidence**
+- All 36 build checks passed. The Chrome mobile-size fixture showed a mean pixel difference of 20.1 (0–255) after switching lighting and exposure, with an unchanged document time origin.
+- The lighting is an artistic presentation, not an astronomical forecast or a hardware ray-tracing implementation.
+
+**Changed**
+- Explore renderer/lighting/UI and settings checks. No deployment to Vercel, Git push or Unreal changes.
+
+**Next**
+- Gather a physical-device performance readout for custom high-cost settings before adjusting defaults.
+
+## 2026-12-12 20:57 CET — LUMEN — NANNESTAD-EXPLORE-NATURE-LOD
+
+**What**
+- Added near branch/leaf meshes for spruce, pine, birch and rowan, a medium 3D proxy, and distant canopy sprites. Hysteresis and one representation per source crown prevent rapid switching and double rendering. Ultra budgets up to 140 near meshes within 145 m and 650 medium meshes within 335 m. The verified CC0 conifer is reused with its original 36-instance ceiling.
+- Added procedural ferns, shrubs, mossy boulders and fallen wood, only where the local mask allows, and removed the previous 1.5× blanket clamp on screen pixel density.
+
+**Why**
+- Improve the ground-scale scene while keeping appearance and inferred species separate from terrain/vegetation source claims.
+
+**Result / evidence**
+- 37 build checks passed; budget, single-tier accounting, hysteresis, real geometry depth and exact CC0 GLB decode covered. Initial mobile-size Chrome smoke showed 83 near, 576 medium, 1781 far, 11 admitted conifers, four tree variants and 62 props from a single start point. Final foliage visual test is separate from these counts.
+- Trees and decoration are visual reconstructions, not surveyed species or object locations. Browser emulation does not measure performance on the owner's phone.
+
+**Changed**
+- Explore renderer/LOD models and repeatable test. No Git push, external runtime asset requests, or Vercel rollout.
+
+**Next**
+- Measure Ultra on the owner's physical phone across walking and flying to tune the frame-time budget if needed.
+
+## 2026-12-12 21:29 CET — LUMEN — NANNESTAD-EXPLORE-WIND-AUDIO
+
+**What**
+- Added spatial gusts from the northwest and shader bending for verified 3D trees, distant canopy and grass. Wind speed and audio volume are independently adjustable and saved.
+- Local Web Audio mixes wind/foliage, movement-fed footsteps, cabin engine/road noise and a drone rotor tone. Sound starts only after a deliberate click.
+
+**Why**
+- Make the navigable single-tile presentation feel less static without changing source geodata, physics, or the ability to run locally.
+
+**Result / evidence**
+- Weather regression and full viewer build passed. Chrome rendered both WebGL2 and NVIDIA WebGPU. Fixed-camera wind-on frames differed measurably from each other; still-air frames did not. Both contexts produced a measured audio signal after activation and went silent on mute.
+- The wind is simulated and the sounds are synthesized. Browser audio was measured with the automated test output muted.
+
+**Changed**
+- Local viewer wind/audio, cockpit controls and regression. No third-party audio assets or external deployment.
+
+**Next**
+- Adjust spatial mix and wind strength after listening and exploring varied surfaces on physical hardware.
+
+## 2026-12-13 08:45 CET — LUMEN — NANNESTAD-EXPLORE-DETAIL
+
+**What**
+
+Updated the browser fleet, trees, grass and asphalt on the local Nannestad branch based on 7859450.
+
+**Why**
+
+The old grass field snapped every three metres. The bus, car and tree silhouettes lost detail at street level.
+
+**Result / evidence**
+
+The viewer build passed including test_explore_detail.mjs. Across a diagonal cell crossing and a teleport back, 29,360 blade groups and 30,201 tuft roots kept their transforms and fade limits on a synthetic fully covered high-quality patch. In a local Node microbenchmark with constant ground and mask, 22 warm six-metre steps took about 3 ms each after caching typed arrays, previously 12–20 ms. This excludes rendering, real height sampling and first load. Desktop Chrome reached WebGL2 high in drone, car and pedestrian modes and WebGPU balanced with 70% rain using SwiftShader. Compared Teievegen, the roundabout and the bus stop. Facades and pedestrians still look simplified. No hardware FPS or Unreal result claimed.
+
+**Changed**
+
+apps/world-viewer explore adapter, local CC BY 4.0 models and credits, rendered tree and meadow textures, pavement material, Blender generation scripts, camera bookmark, regression and NANNESTAD.md. No new authoritative geographic records or external deployment.
+
+**Next**
+
+Measure hardware frame times and visible transitions on one fixed drive down Teievegen.
+
+## 2026-12-13 10:10 CET — LUMEN — NANNESTAD-HUMANS-CC0
+
+**What**
+
+Built a five-person cast of European/Norwegian-appearance humans in `asset-workspace/humans/final/` with MPFB2 on CC0-only assets: hero male, young woman, older man, young man, middle-aged woman. Each has a Cycles portrait, full-body and posed renders, an unposed master `.blend`, a `standing02`-posed `.blend`, and a 2.4–3.1 MB GLB runtime export. Builder: `build_cast.py` over `nwe_human.py` (adds a refit pass that repairs MPFB's stale-rig fit, upgraded skin shader, matte alpha-clipped hair cards, cloth solidify).
+
+**Why**
+
+User requested free, hyper-realistic European/Norwegian human models for Nannestad. No redistributable photoreal scan source was found; CC0 MakeHuman/MPFB assets are the honest free ceiling. Strand-curve hair experiments were tested and rejected (thin, unconvincing at the hairline); matte textured cards render more reliably.
+
+**Result / evidence**
+
+All five built and rendered (Cycles GPU OptiX portrait + full body). GLBs validated (magic, meshes, 1 skin each, WebP textures ≤1024px). Heights 1.62–1.90 m, 42k–63k tris. Licenses verified per asset header (MakeHuman system CC0, Toigo CC0, Cortu CC0, suits CC0); CC-BY assets excluded from the final cast. Claim calibration: believable realistic game figures, not photoreal scanned humans. No viewer/Unreal integration claimed.
+
+**Changed**
+
+`asset-workspace/humans/` (builder, labs, final cast, manifest, README). No tracked viewer code changed.
+
+**Next**
+
+Import `hero_male.glb` into the web viewer walkthrough and compare scale/lighting against the world at pedestrian height.
+
+## 2026-12-13 11:25 CET — LUMEN — NANNESTAD-CAR-FASTBACK
+
+**What**
+
+Built one detailed modern electric fastback procedurally in Blender (`asset-workspace/cars/build_car.py`): lofted body and glasshouse from station profiles, boolean wheel arches with trim, bounded roof-panel shell, panel shut-lines/creases, chrome beltline, B-pillars, wipers, shark-fin antenna, detailed wheels (10-spoke rims, brake discs/calipers), LED light bars, charge-port flap, diffuser, mirrors, plates/sensors, and a simple interior behind tinted glass. Iterated through 11 render cycles, working part by part from front/side/rear/detail views.
+
+**Why**
+
+User requested one super-detailed realistic modern car. Existing fleet cars are CC-BY vinish.dev conversions; this is an own CC0 hero asset with higher detail for close inspection.
+
+**Result / evidence**
+
+Cycles studio renders (front 3/4, side, rear 3/4, front detail) inspected each round; fixed roof-cap overflow, seats poking through glass, floating mirrors/arch trim, blown-out light bars, milky glass and a floating hood-seam tick. Master `modern_fastback.blend` (148 car objects, opens clean) and validated `modern_fastback.glb` (1.9 MB, 148 meshes) saved under `asset-workspace/cars/modern_fastback/` with README. Claim calibration: convincing realistic modelled car at normal viewing distances, not a scanned photoreal replica of a real vehicle.
+
+**Changed**
+
+`asset-workspace/cars/` (builder + outputs + README). No tracked viewer code changed.
+
+**Next**
+
+Place the fastback GLB in the viewer street scene next to the CC-BY fleet cars and compare scale, paint and lighting at pedestrian distance.
+
+## 2026-12-13 12:00 CET — LUMEN — NANNESTAD-CAR-VS-REAL
+
+**What**
+
+User judged the procedural fastback not close to a real car. Downloaded Tesla Model 3 reference photos (Wikimedia Commons, local `asset-workspace/cars/ref/` only) and built side-by-side comparison sheets (front/side/rear). Rebuilt the car against them over v12–v18: cab-forward proportions, rear glass merged into the deck, haunch/shoulder surfacing, tucked lower-door profile, body-colour bumpers (removed slab panels), flush smoked headlights and taillight units, painted cantrails, flush handles, tread-block tires, toned rims, sky-gradient environment and asphalt floor.
+
+**Why**
+
+Procedural loft v1 was a generic smooth slab: long hood, rear-set cabin, drawn-on lines, slab skirts/panels. The reference pass fixes the largest silhouette and surfacing deltas measurable from photos.
+
+**Result / evidence**
+
+Comparison sheets `ref/compare_side6.png`, `compare_front6.png`, `compare_rear6.png` (v17) plus v18 front detail inspected. Silhouette, panel lines, lights and wheels now read as a modern EV fastback at normal distance. Remaining honest gaps: surface finish smoothness, real glass transmission, tire/rim micro-detail and paint flake — a procedural loft cannot match scanned/production assets. Final master `modern_fastback.blend` (265 car objects, opens clean) and GLB (2.9 MB, validated) saved; not committed.
+
+**Changed**
+
+`asset-workspace/cars/build_car.py` (v12–v18), `modern_fastback/` outputs + README, local `ref/` comparison sheets. No tracked viewer code changed.
+
+**Next**
+
+Decide in the viewer whether CC0 procedural realism suffices or the CC-BY fleet sedan (real-car-based) should be the close-up hero car.
+
+## 2026-12-13 12:20 CET — LUMEN — NANNESTAD-HERO-SEDAN
+
+**What**
+
+User rejected the procedural car as unrealistic and asked for NVIDIA VL image analysis. No NVIDIA NIM key or local VLM was available (a local-model install was started and deleted on user instruction). Instead: direct visual comparison against Model 3 reference photos, plus rendering the detailed CC-BY executive sedan (vinish.dev) in the same studio. Delivered that model as the realistic hero car in `asset-workspace/cars/hero_sedan/`: normalized to 4.80 m, front toward −X, gradient-sky studio, four Cycles renders, master blend and re-exported GLB with embedded CC BY 4.0 copyright. License/attribution verified in parallel by a subagent against fleet CREDITS.md; procedural outputs independently verified by another subagent (GLB valid, 265 meshes).
+
+**Why**
+
+The lofted procedural car cannot reach production-model surfacing/glass realism; the original fleet sedan (59 materials, detailed interior/wheels) is far closer to a real car and already CC-BY-adapted in this repo.
+
+**Result / evidence**
+
+Studio renders inspected (front 3/4, side, rear 3/4, detail): correct orientation, plate text readable, realistic surfacing/panel gaps/wheels/interior. GLB validated (4.2 MB, 3 meshes/59 materials, `asset.copyright` present). README carries full CC BY 4.0 attribution. Procedural CC0 car retained as alternative in `modern_fastback/`. Nothing committed.
+
+**Changed**
+
+`asset-workspace/cars/hero_sedan/` (blend, GLB, renders, README), `build_hero_sedan.py`. No tracked viewer code changed.
+
+**Next**
+
+Place `hero_sedan.glb` in the viewer street at pedestrian height and check paint/lighting against the simplified fleet cars.
+
+## 2026-12-13 12:45 CET — LUMEN — NANNESTAD-CAR-SUBAGENT-V19
+
+**What**
+
+Improved the procedural CC0 fastback with three parallel Blender subagents plus main-thread surfacing work, integrated into one reproducible chain (`asset-workspace/cars/build_final.py`): base surfacing v19 (fuller nose, rear haunch, hood crown, tucked lower-door profile) -> front fascia rebuilt with surface-sampled flush headlamps/DRL/projectors/intake/plate -> wheels rebuilt (turbine split-spokes, polished lip, grooved brake discs, red calipers, flush tread patches, sidewall ring) -> glasshouse trim (painted C-pillar sails, raycast-seated black window borders, cantrails) -> final 96-sample renders + GLB.
+
+**Why**
+
+User asked to use subagents at max parallelism to model in Blender and improve the car after the v18 comparison still read as unrealistic in details.
+
+**Result / evidence**
+
+Each subsystem verified from its own renders before integration; integrated v19 compared side-by-side with Model 3 photos (`ref/compare_*7.png`): lamps flush/dark, wheels detailed, glasshouse defined with painted sail, panel lines subtle. Final master blend + GLB (216 car meshes, 4.9 MB) in `modern_fastback/`. Remaining honest gaps: glass canopy still reads darker/heavier than the real car's painted pillars, surfacing banding, projector cores as faint dots, no tire lettering. The CC-BY hero sedan remains the closest to a real car at close range; this CC0 car is now credible at normal viewing distance. Nothing committed.
+
+**Changed**
+
+`asset-workspace/cars/build_car.py`, `build_final.py`, `final_render.py`, `improve/{front,wheels,glasshouse}/`, refreshed `modern_fastback/` outputs + README. No tracked viewer code changed.
+
+**Next**
+
+Render the integrated car outdoors (HDRI sky + asphalt) instead of the dark studio to judge it against the reference photos in matching light.
+
+## 2026-12-13 11:08 CET — LUMEN — WEB-VEHICLE-PHYSICS-01
+
+**What**
+
+- Replaced the kinematic car model in `explore/travel.mjs` (constant accel, speed clamp, tan-steer yaw) with a renderer-neutral dynamic bicycle model in `apps/world-viewer/src/explore/vehiclePhysics.mjs`: internal state (u, v, yaw rate), slip-angle tire forces with load-sensitive cornering stiffness, post-peak falloff and a combined-slip friction ellipse per axle, longitudinal load transfer, aero/rolling resistance, DTM grade force (sampled in travel along the heading), surface table (asphalt/wet/gravel/offroad/snow μ and rolling resistance).
+- Powertrain per vehicle model (`electric-fastback`, `executive-sedan`, `hot-hatchback`, `luxury-suv`): ICE torque curve, clutch launch, 7-speed automatic with shift cut/hysteresis, redline and reverse limiters, engine braking; EV torque/power limits, motor limiter and lift-off regen; driven-axle traction caps. Service brakes are per-axle capped (ABS ceiling), handbrake locks the rear axle inside the friction ellipse, ESC damps yaw-rate error against a friction-capped understeer reference, and steering lock is speed- and friction-sensitive (never demands more than ~0.72·μ·g steady lateral accel). Fixed 240 Hz substeps make runs deterministic; kinematic blend handles parking speeds and reverse.
+- Body pitch/roll are now sprung-mass responses to longitudinal/lateral acceleration, added to the terrain-slope pose in `car.mjs`; brake lamps follow actual brake/regen force from the physics state.
+- Mobile driving: analog steering wheel (drag sideways, springs to centre), analog gas/brake pedals (press depth = pedal value, multi-touch with one captured pointer per control), hold-to-engage handbrake button, safe-area insets and ≥44 px targets. In car mode only, the D-pad is hidden and arrow keys drive (↑/↓/←/→) instead of moving the camera; keyboard pedals/steering are ramped analog values; HUD shows gear. Reuse check: Rapier remains the ATLAS rigid-body frame prototype only (documented Float32/rebase non-invariance, not selected) and gives no tire/terrain vehicle model, so the custom bicycle model is used for this slice; no physics library is selected by this entry.
+
+**Why**
+
+User requested maximally realistic car physics and better mobile/browser steering than arrow keys. The previous model had no slip, gears, load transfer, grade or surface friction, and mobile had only a 46 px binary D-pad with no brake pedal.
+
+**Result / evidence**
+
+- FACT (Node, `test_explore_vehicle_physics.mjs` PASS): 0–100 km/h EV 4.0 s, sedan 7.5 s, hatch 7.8 s, SUV 6.6 s; braking 100–0 dry asphalt 44.9 m, wet 68.2 m, offroad 78.5 m, handbrake-only 106.2 m; steady corner and 28 m/s step-steer lateral slip bounded (β < 0.12 rad in the step test), SUV body roll > sedan; 10% grade rollback −1.4 m/s after 2 s unbraked, held at exactly 0 with brake; reverse limited and gear-labelled, same pedal brakes then drives forward; EV lift-off regen slows 20 → <16.5 m/s in 3 s; identical input sequences give byte-identical state.
+- FACT: all six existing `test_explore_*.mjs` pass unchanged (including district travel/collision expectations), Vite production build passes.
+- FACT (headless Chrome, SwiftShader WebGL2, `?mode=car&graphics=low`): app reaches `data-backend="WebGL2"`, loading overlay removed, DOM contains the wheel/pedals/handbrake controls, district dataset mode is `car`, HUD renders physics gear/speed (`D 0 km/t` for the default EV at standstill).
+- EXPERIMENT/estimate: per-model mass, torque, gearing, μ and stiffness values are representative estimates for feel, not surveyed data for the specific GLB vehicles; no hardware frame-rate, physical-device or on-road vehicle validation is claimed.
+
+**Changed**
+
+- `apps/world-viewer/src/explore/vehiclePhysics.mjs` (new), `travel.mjs`, `cockpit.mjs`, `cockpit.css`, `car.mjs`, `viewer.mjs`.
+- `apps/world-viewer/test_explore_vehicle_physics.mjs` (new, wired into the workspace build chain in `package.json`).
+- `docs/05-worklog.md`, `docs/06-task-queue.md`. No world-truth, artifact, provenance or compiler changes; the physics module imports no three.js.
+
+**Next**
+
+- `WEB-VEHICLE-WET-01`: wire existing viewer rain state to the `wet-asphalt` surface (travel input override when on road) and verify wet braking distance in the browser weather preset.
+
+## 2026-12-13 11:21 CET — LUMEN — WEB-VEHICLE-PHYSICS-02
+
+**What**
+
+- Replaced the axle-aggregated bicycle model with a four-wheel model in `vehiclePhysics.mjs`, following Pacejka references reviewed this session (Magic Formula shape `D·sin{C·atan[Bx−E(Bx−atan(Bx))]}`, relaxation length of order wheel radius, load-transfer/lateral-transfer formulations, Ackermann geometry): per-wheel state (spin ω with reflected driveline inertia, slip ratio κ, lateral/longitudinal tire-force states with relaxation lag 0.32/0.45 m), Magic-Formula-shaped lateral (C=2.0, E=0.85) and longitudinal (C=2.0, E=0.95) curves with load-sensitive peak μ, combined-slip ellipse per wheel, open-differential equal-torque split per driven axle (AWD torque split, EV per-axle motors), traction control on mean driven slip, latching EDL brake intervention on a single spinning driven wheel, per-wheel ABS (slip bands + wheel-deceleration feedforward), EBD demand cap, brake-pressure lag, turbo boost lag for turbo models, aero downforce distribution.
+- Sprung-mass suspension: per-corner springs/dampers (ride-rate tuned per model) plus anti-roll bars give emergent heave/pitch/roll under load transfer and terrain, with per-wheel normal loads from spring/ARB deflection; Ackermann steering split (partial at speed) per front wheel.
+- `travel.mjs` now samples terrain height at all four contact patches (relative to the centre) for suspension and grade; `car.mjs` poses each wheel with its own spin angle, Ackermann angle and suspension displacement, and uses physics heave/pitch/roll when present (traffic actors keep the previous look).
+
+**Why**
+
+User requested further development of the car physics engine based on how real car physics engines are built, including all moving parts. The v1 axle model had no wheel spin, differential, ABS/EBD/EDL behaviour, per-wheel loads, suspension travel or Ackermann geometry.
+
+**Result / evidence**
+
+- FACT (Node `test_explore_vehicle_physics.mjs` PASS, extended): 0–100 km/h EV 4.7 s, sedan 8.6 s, hatch 8.4 s, SUV 7.7 s; braking 100–0 dry 54.4 m (κ ≥ −0.29), wet 82.1 m (κ ≥ −0.37), offroad 93.0 m, handbrake-only 116.4 m; Ackermann inner/outer split 0.494/0.413 rad at parking lock; cruise wheel-speed deviation < 0.45 rad/s per wheel; braking load transfer front axle > 1.15× static; split-μ launch (RR ice) reaches 49% of dry 3 s speed with EDL holding the spinning wheel; 0.1 m front-axle bump gives 0.074 m heave and settles to < 0.01 m; hill rollback/hold, reverse limiter, EV regen and exact determinism retained; travel ridge test confirms per-wheel terrain drives heave in the integrated loop.
+- FACT: all six pre-existing `test_explore_*.mjs` pass unchanged; Vite production build passes; headless Chrome (fresh profile, SwiftShader WebGL2, `?mode=car&graphics=low`) reaches `data-backend="WebGL2"`, loading overlay removed, HUD shows physics gear/speed. Two earlier headless attempts stalled on a stale Chrome profile lock (no JS errors in console log) and passed with a fresh `--user-data-dir`.
+- EXPERIMENT/estimate: Pacejka coefficients are shape-equivalents derived from cornering stiffness and peak μ (no measured tire data); unsprung-mass/wheel-hop dynamics, tire temperature/pressure, camber/toe compliance and aligning-torque steering feedback are not modelled; split-μ, EDL and bump inputs are simulation inputs, not sensed world truth.
+
+**Changed**
+
+- `apps/world-viewer/src/explore/vehiclePhysics.mjs` (four-wheel model), `travel.mjs` (per-wheel terrain sampling, state sync), `car.mjs` (per-wheel pose).
+- `apps/world-viewer/test_explore_vehicle_physics.mjs` (v3 ranges + Ackermann/ABS/transfer/split-μ/suspension/ridge tests).
+- `docs/05-worklog.md`, `docs/06-task-queue.md`.
+
+**Next**
+
+- `WEB-VEHICLE-WET-01`: wire existing viewer rain state to the `wet-asphalt` surface (travel input override when on road) and verify wet braking distance in the browser weather preset.
+
+## 2026-12-13 11:25 CET · Frank / LUMEN · NWE-FOLKELIV-20261213
+
+- **What:** Five licensed skinned characters; denser pedestrian routes; random playable character with model-height FPV and full third person; layered procedural audio; four-wheel dynamics with wet asphalt.
+- **Why:** Ship the mobile demo with richer street life and realistic runtime behavior rather than leaving new assets unused or publishing a protected preview.
+- **Result / evidence:** Full world-viewer build checks passed. Chromium 390×844 executed the exact release: 256 total pedestrians (118 previously), 10 nearby, first-person skinned body hit, third-person same character, new character on reentry, 12→0 km/h with touch brake on wet asphalt, Web Audio RMS 0.0322 and two observed footfalls. Manually inspected both screenshots after correcting accidental GLB transparency. Public HTML, bundles and all five character files matched exact local SHA-256 via anonymous HTTPS with no redirects or cookies.
+- **Changed:** Web viewer only (pedestrians, cockpit, sound, car integration and tests). Static release promoted only to the separate public demo; main Vercel project untouched.
+- **Next:** Profile frame time on a physical Android handset, beginning with the standard Balanced profile.
+
+## 2026-12-13 11:38 CET — LUMEN — WEB-VEHICLE-PHYSICS-03 (steering authority fix)
+
+**What**
+
+- User report after PHYSICS-02: steering felt extremely weird / impossible to turn. Diagnosis by reproduction in Node (physics direct + integrated `travel`): the road-wheel angle was capped by a friction term demanding ≤ ~0.72·μ·g steady lateral acceleration, giving δ ≈ 0.042 rad and ~45 m turn radius at 12 m/s on full lock — the rack felt dead at road speeds even though the underlying tire/yaw model turned correctly.
+- Replaced the limit with a speed-sensitive geometric lock (EPS-style, exp(-u/13)) plus a much higher friction ceiling (1.6·μ·g equivalent): tires now saturate naturally at full lock and ESC (gain/clamp slightly raised) bounds yaw/slip. Rack lag raised (10→14/s, rate 2.4→3.2 rad/s) and keyboard steer ramp raised (3.4→5/s) to cut perceived delay.
+- Handbrake test scenario changed to a realistic 0.5 s pulse (holding full lock + handbrake indefinitely spins the car, β≈69° in probe — physically expected, now documented in the test).
+
+**Why**
+
+A stability-oriented steering cap must not remove steering authority at town/road speeds; real cars let the tires saturate and use ESC/TCS to bound the result.
+
+**Result / evidence**
+
+- FACT (probes + extended `test_explore_vehicle_physics.mjs` PASS): sedan at 12 m/s full lock δ=0.185 rad, yaw rate 0.56 rad/s (≈25 m radius, was ~45 m); at 20 m/s βmax 0.091, at 28 m/s βmax 0.092 with ESC active and bounded yaw; lane-change pulse returns to straight; new regression guards assert steering authority (δ>0.15, r>0.45 at 12 m/s) and a travel-level junction turn (>0.9 rad yaw in 2 s from ~6 m/s, assist off).
+- FACT: district/explore tests pass; Vite build passes; headless Chrome WebGL2 car mode ready (physics HUD `D 0 km/t`) on the reused profile (fresh-profile first runs intermittently exceed the virtual-time budget in this environment).
+- LIMITATION: no human-in-the-loop feel assessment is claimed; junction behaviour on real NVDB geometry with the road assist on still depends on approach speed (radius is physics, not a script).
+
+**Changed**
+
+- `apps/world-viewer/src/explore/vehiclePhysics.mjs` (steering limit, rack rates, ESC gain/clamp), `cockpit.mjs` (keyboard steer ramp), `test_explore_vehicle_physics.mjs` (authority + junction guards, drift pulse scenario).
+- `docs/05-worklog.md`, `docs/06-task-queue.md`.
+
+**Next**
+
+- `WEB-VEHICLE-WET-01`: wire existing viewer rain state to the `wet-asphalt` surface (travel input override when on road) and verify wet braking distance in the browser weather preset.
+
+
+## 2026-12-13 12:38 CET · Frank / LUMEN · NWE-BILFYSIKK-20261213
+
+- **What:** Fast 60 Hz spilltakt (240 Hz delsteg for dekk), retningsriktig ABS i revers, sveipede kontakter med glid og dempet sprett, inkl. bil og buss i trafikken.
+- **Why:** Samme input ved ulike skjermfrekvenser skal gi samme spor, ABS skal fungere i revers, og treff skal ikke bare nullstille fart eller slippe gjennom trafikken.
+- **Result / evidence:** Lokal fysikksuite og full produksjonsbuild bestod. Identiske simuleringsspor ved 30/60/90/120/144 Hz og ujevne bilder; kontrollert tørr/våt reversbrems, tynn vegg, skråtreff og trafikk. Chromium 390×844: mobilpedaler 14 km/t til 0, gangmodus og lyd, 270 vellykkede HTTP-kall og ingen appfeil. Kolliderte objekter er fortsatt enkle fotavtrykk, og NPC-er følger ruter.
+- **Changed:** Seks avgrensede kilde-/testfiler. Patch og logger i lokal leveranse. Ingen commit, push eller deploy.
+- **Next:** Ta patchen inn i PR når basis for Nannestad-webvisningen ligger i Git.
+
+## 2026-12-13 13:02 CET · LUMEN · WEB-TRAVEL-04
+
+- **What** — Added continuous asphalt grip and world-axis player momentum, braking and wall sliding to Explore.
+- **Why** — Rain already reached travel locally but switched traction abruptly. Walking changed velocity instantly and a blocked step cancelled lateral motion.
+- **Result / evidence** — Local test_explore_vehicle_physics.mjs passed. Sedan stops from 20 m/s at 0/50/100% rain measured 29.98/35.34/43.17 m in simulation. Running stops from 4.6 m/s measured 1.28/1.73 m dry/wet. Dry stopping matched at 30 and 144 Hz. Wall clearance and mode reset passed. Vite built with chunk warnings. Headless Chromium WebGL2 loaded walk and wet car at 50% rain before the final wall tangent adjustment. No real-world calibration or subjective assessment. Explore sources were already untracked, so this evidence applies to the local workspace only.
+- **Changed** — Explore travel.mjs, vehiclePhysics.mjs, test_explore_vehicle_physics.mjs and task queue.
+- **Next** — WEB-TRAVEL-05: share accumulated ground wetness with both controllers during drying.
+
+## 2026-12-13 13:25 CET · LUMEN · WEB-TRAVEL-05
+
+- **What** — Moved wetting and drying into travel ticks and connected ground shading, traction, tire sound and foot spray. Shared stride timing across walking, running and audio.
+- **Why** — Grip recovered immediately while roads looked wet. Frame-based motion and a separate sound counter drifted apart.
+- **Result / evidence** — Vehicle physics, weather, soundscape and pedestrian tests passed locally, including 30/144 Hz trace equality and five running rigs. Vite built with chunk warnings. Headless Chromium WebGL2 recorded five footfalls, audio level 0.0101 and wetness 0.8816 after rain went to zero. No listening assessment. Wetness is global and simulated. Changes depend on the existing untracked Explore workspace.
+- **Changed** — Explore travel, gait, rain, viewer, pedestrians, personMotion, weather-state, weather-audio, soundscape, four regression files and task queue.
+- **Next** — WEB-TRAVEL-06: align lateral and reverse foot motion with actual velocity independently of camera yaw.
+
+## 2026-12-13 13:30 CET · LUMEN · WEB-CAST-03
+
+- **What** — Used Blender MCP with separate background Blender instances to refine five CC0 characters. Saved packed portrait scenes, hair fibres, renders and skinned GLBs. Connected pore detail and material changes to Explore.
+- **Why** — Angular hair and lost skin detail were apparent at portrait scale.
+- **Result / evidence** — Inspected five Cycles portraits and a local Chromium WebGL2 third-person capture at the school (hero_male, 10 visible pedestrians). Vite built with chunk warnings. Pedestrian tests verified SHA-256, triangle counts, 2K skin, rigs and walking/running/seated poses. GLBs total about 17 MiB. No performance or photorealism claim. Hair fibres are static in the Blender portraits only. Work depends on untracked local source assets.
+- **Changed** — tools/visual-data/{refine_cast,cast_skin}.py, asset-workspace/humans/portrait-v3, viewer pedestrian assets, material loader, checksums, regression and queue.
+- **Next** — WEB-CAST-04: refine corneal reflections and lid contact in matched WebUI close-ups.
+
+## 2026-12-13 13:37 CET · LUMEN · WEB-NANNESTAD-13
+
+- **What**. Utvidet lys, asfalt og vegetasjon i nettvisningen. Tilpasset skolen og Torget etter foto. Lagt til parkerte biler, oppdatert personbevegelser og skrevet nye prosjektinstrukser.
+- **Why**. Gatebildene viste flate skygger, ensartede vinduer, svak bakkekontakt og tomme parkeringsområder.
+- **Result / evidence**. Nettbygget og testene bestod. Chrome viste sju steder i WebGL2 og regn i WebGPU. Bytte mellom drone, bil og gange ble prøvd. Testen kontrollerte 370 anslåtte plasser, 197 bilhindringer og kobling til terrengdata. Det foreligger ingen måling av bildefrekvens på fysisk enhet eller bevis for fotorealistisk samsvar.
+- **Changed**. AGENTS.md, NANNESTAD.md, apps/world-viewer, engine/world/nannestad, tools/visual-data og Blender-modellen av skolen.
+- **Next**. Kalibrer kameraet ved Smedstuvegen 2 mot skolefotoet og mål avvik i gesimser, vindusakser og gangveikanter.
+
+## 2026-12-13 13:57 CET · LUMEN · WEB-CAST-05
+
+- **What** — Built Eirik in a separate empty Blender background scene via Blender MCP using newly authored mesh sections, a 15-bone rig and synthetic orthographic references. Made him the initial walking character. Retained the earlier five background characters and added portrait and selection controls.
+- **Why** — User requested a fresh model after the prior cast fell short in close-up.
+- **Result / evidence** — Packed Blender file reopened with all three images embedded. GLB has 197420 triangles, 8082856 bytes and one 4K atlas. SHA-256 2b8cb20eb85fd144328456ec69ae2625cc3a47614f63dda6281be18da523d680. Pedestrian regression and Vite build passed with a bundle warning. Inspected Cycles portraits and local Chromium WebGL2 captures at the school. Corrected false normal maps on export. Static facial expression, individual beard curves only in Blender. No measured frame budget or photorealism claim. Local untracked authoring and Explore workspace only.
+- **Changed** — tools/visual-data/eirik.py, asset-workspace/humans/eirik, viewer assets, player rig adapter, camera and controls, pedestrian regression, credits, earlier face_cast.py and task queue.
+- **Next** — Add eyelid deformation and blink timing to Eirik.
+
+## 2026-12-13 — Bus stops at Nannestad sykehjem built from Street View reference
+
+- **What** — Rebuilt both Preståsvegen shelters (quays 6270/6271) as a reproducible Blender asset: dark frame, barrel roof, glass back with 0.9/1.5 m bands, poster lightbox in the downstream end, seat-only bench, concrete pad, bin. No sign pole in the asset (NVDB 512 is rendered by the sign layer; no pole stands by either shelter in the panoramas).
+- **Why** — User asked to build the Nannestad bus stop from as many reference images as possible, with exact camera points. Four sub-agents mapped OSM/NSR/NVDB stops, hunted Commons/Finn references and inventoried the existing blank-sign BusShelter.glb; Street View in the real browser then supplied direct aug-2026 photos of both shelters.
+- **Result / evidence** — `tools/visual-data/build_bus_shelter.py` runs headless in Blender 4.5.17; GLB SHA-256 4d225046… (400348 bytes, 8 nodes, Glass BLEND alpha 0.20). Cycles QA renders (front/SW three-quarter/interior) in a separate Blender scene; school scene untouched. `npm run build:world-viewer` passed; Chrome captures at `?place=holdeplass&graphics=high` and `rain=70&renderer=webgl2` show both shelters facing the road with pads behind the cycle paths. Length 4.80 m and centre offset (+3.4 m from the OSM node) are estimates, not surveyed geometry — see docs/bussholdeplass-sykehjemmet.md for pano IDs, camera points and headings.
+- **Changed** — tools/visual-data/build_bus_shelter.py, asset-workspace/Nannestad-Bussholdeplass.blend, apps/world-viewer/public/assets/landmarks/BusShelter.glb, apps/world-viewer/src/explore/traffic.mjs (pad offset, glass shadow), docs/bussholdeplass-sykehjemmet.md, NANNESTAD.md.
+- **Next** — Verify shelter centre/length by site measurement if access allows; check NVDB 512 pole position separately from Street View panos listed in the doc.
+
+## 2026-12-13 — New skill: nwe-site-reference
+
+- **What** — Added `.agents/skills/nwe-site-reference/SKILL.md`: the full reference-hunt procedure behind the sykehjem bus-shelter build (coordinate decoding, OSM/NSR/NVDB triangulation, systematic photo hunt incl. negatives, Street View in the real browser with pano IDs/headings, angular-size measurement, standards, Blender/viewer QA angles, per-object evidence doc). Hooked it into `nwe-project-start` step 6 so modelling tasks load it before building.
+- **Result / evidence** — `python scripts/validate_agent_skills.py` PASS (23 skills); skill loads by id `nwe-site-reference` and is now in the available-skills catalog.
+- **Changed** — .agents/skills/nwe-site-reference/SKILL.md, .agents/skills/nwe-project-start/SKILL.md, docs/05-worklog.md, docs/06-task-queue.md.
+- **Next** — Apply on the next Blender/viewer modelling task and tighten from any gaps found.
+
+## 2026-12-13 — REMA 1000 Nannestad and Nannestad Torg bus shelter built
+
+- **What** — Built both objects following nwe-site-reference with parallel sub-agents (registry, photo hunts, savants) plus main-agent Street View. REMA 1000 (Ekervegen 2A) sits in the ground floor of block osm:way:413990963 facing SOUTH (photo/Mapillary/Street View falsified the east-facade assumption); whole block remodelled from the registered footprint. Torg quay-1 shelter is the blue-tile service building (way 668694968, 24.8x6.6 m canopy footprint, hall in northern 2/3, open bike-rack south end).
+- **Result / evidence** — build_rema_nannestad.py -> rema_nannestad.glb (sha256 56437620..., replaces generic block GLB under same studies key/anchor/datum, x_axis_en [0.9659,-0.2588]); build_torg_service_building.py -> nannestad_torg_quay1.glb (sha256 85edccc2..., new studies key osm:way:668694968). Axes note: azimuth pairs (15deg,105deg) are left-handed in plan — models built in right-handed (+X=105deg,+Y=15deg) frames to avoid mirroring. Viewer merge crash fixed by ensure_uv() on custom meshes (prisms/barrel/gables/text). Cycles QA from Street View angles both objects; Chrome ?place=rema and ?place=torgshelter (new presets) confirm orientation/no mirroring and SHA checks. Build + full regressions passed.
+- **Changed** — tools/visual-data/build_rema_nannestad.py, build_torg_service_building.py, asset-workspace/Nannestad-REMA.blend, Nannestad-Torgshelter.blend, landmarks/rema_nannestad.glb, nannestad_torg_quay1.glb, engine/world/nannestad/studies.json, landmarks.json (rema/torgshelter presets), docs/bussholdeplass-nannestad-torg.md, NANNESTAD.md.
+- **Next** — Site-measure REMA eaves height and torg datum/opening positions; confirm torg west facade from a close photo.
+
+## 2026-12-13 — Savant approval rounds for REMA + torg shelter
+
+- **What** — Blender-savant sub-agent reviewed both models adversarially against Street View/Mapillary/photo references with QA renders served per-object. Round 1: both NOT APPROVED (floating north windows/delivery door/terrace/west windows on REMA; buried entrance/small window/WC liner on torg). All KRITISK/STØRRE fixes executed (geometry on registered footprint segments, entrance niche + jambs, tile-grid grout, banner/postbox, sign corrections: wordmark to brown wall z4.35 with red outline layer, tower sign to east face horizontal, west-bay vertical kept). Round 2: REMA still not approved (SW long wall windows missing) — fixed with segment-centred pairs; torg approved with minor notes (PA326 liner split). Round 3: both GODKJENT MED MINDRE ANMERKNINGER; remaining items documentation/estimate-level only (heights, rhythms, west facade, H1).
+- **Result / evidence** — Final GLB SHA-256 rema 16b9337b..., torg ba9f6adb...; new QA renders rema7-sw, rema6-north, torg5-ne, torg5-interior_lit; build + regressions passed; Chrome ?place=rema / ?place=torgshelter confirm parking, containers, signs, apron, bike racks, donut seats in viewer.
+- **Changed** — both build scripts (geometry fixes), both GLBs/.blends, studies.json hashes, docs/bussholdeplass-nannestad-torg.md, docs/05-worklog.md.
+- **Next** — Site measurements as before; no further modelling blockers from savant.
+
+## 2026-12-13 — REMA/torg corrections: parking, containers, signs, terrain datum
+
+- **What** — User flagged missing asphalt/seating/bike racks at torg shelter and, for REMA, missing parking and waste containers plus wrong REMA 1000 lettering and broader facade errors from the SW Street View (`uJphiiqK…`). DTM heights decoded from the `.nwehgt` grid: REMA datum sits 0.2-0.5 m below terrain at corners, parking area +0.05..+0.34; torg centre terrain 194.84 vs datum 194.3 (+0.54).
+- **Result / evidence** — REMA: raised forecourt parking slab (top z=+0.22) with bay markings, plant crates, corner waste containers + rear dumpsters; paired narrow south/west windows; thin fascia; wordmark moved to brown wall (blue face + red outline layer); tower rebuilt as white corner tower with horizontal REMA/1000 + 7-23 signs on its EAST face (pano `1lDOUDLp…` heading 278); vertical bottom-to-top sign kept on west bay; terrace rail moved to west end. Torg: datum 194.3 -> 194.84, thickened apron/paving/play-mat slabs, 12 bicycle hoops, donut seats + picnic table + hopscotch tiles (SV aUew.../EbMi...). New SHAs rema d79113db..., torg a513aefb...; build + regressions passed; Cycles QA from SW/E/SE angles matches SV; Chrome ?place=rema and ?place=torgshelter confirm parking, containers, signs and orientation in viewer.
+- **Changed** — tools/visual-data/build_rema_nannestad.py, build_torg_service_building.py, both GLBs + .blends, engine/world/nannestad/studies.json (hashes + torg datum), docs/bussholdeplass-nannestad-torg.md, docs/05-worklog.md.
+- **Next** — Site-measure REMA eaves height and torg opening positions; red play mat may sit partly below viewer terrain at SW corner.
+
+## 2026-12-13 15:53 CET — LUMEN — WEB-PEOPLE-PHYSICS-01
+
+**What**
+
+- Gangbevegelsen på de skinnede CC0-figurene (`personMotion.mjs`) målt på ekte rigg før endring: hendene svingte bare 0,19 m med nesten stive albuer (høydevariasjon 0,02 m) og konstant skulderrull — derfor robotinntrykket. Nå: skuldersving 0,28→0,68 rad (mot­sving mot samme sides bein, målt), albuefleksjon som topper når armen bærer fram (fleksjonsledd 0,38·varElbow), redusert konst­ant skulderrull (0,57→0,22 rad), overkropp med stegpulse (+0,02·cos2φ), større rotasjon (−0,13·twist) og hode­motrulling, bein­rull som varierer med stegfasen, fottrilling med fortegns­riktig hælstrike (tå opp) og tåavspark (plantarfleksjon), lavere bob-amplitude, pust/vekt­skifte i ro, og deterministisk per-person variasjon (svingamplitude, albue, lean, bob) via `variation`-parameteren i `makeMotion`.
+- Ny renderer-nøytral verlet-ragdoll (`peoplePhysics.mjs`, 17 partikler, beinkonstraints målt fra utgangsposen, bakkekontakt med friksjon, 240 Hz substeps). `personMotion.ragdollPose()` orienterer beinene etter partikkelretningene (verdens­ramme-delta som i `grip()`), og `pedestrians.mjs` utløser ragdoll ved bilkontakt (spillerbil eller trafikkbiler via `traffic.contacts()`), med kastimpuls fra bilhastigheten, og lar figuren reise seg med rotblending tilbake til gangbanen når den har lagt seg til ro. Viewer sender spiller­tilstand og bilkontakter inn i `stepCrowd`.
+
+**Why**
+
+Bruker: «Forbedre fysikken, rag-doll og generelt personer. De ser ut som roboter.» Parallelt arbeid har allerede koblet våt asfalt i `travel.mjs` (setRain/wetness), så den delen trengtes ikke å gjøres på nytt.
+
+**Result / evidence**
+
+- FACT (målt på hero_male-riggen i Node, før→etter): håndsving 0,19→0,37 m (sentrert), albuehøyde-variasjon 0,02→0,07 m, tå−ankle ved hælstrike −0,060→+0,007 m og ved tåavspark +0,029→−0,093 m.
+- FACT: `test_explore_people_physics.mjs` PASS (ny, i byggelisten): ren ragdoll legger seg til ro med beinlengdefeil <5 % og ingen bakke­penetrasjon, impuls kaster kroppen >0,9 m med heving og fall, deterministisk; rigg-testene over + ragdollPose på ekte rigg (hodet faller >0,25 m og forskyves sideveis). Eksisterende `test_explore_pedestrians.mjs` PASS uendret (5 GLB-er, gang/løp/sitte).
+- FACT: Vite-bygg PASS. Skjermbilder (headless Chrome SwiftShader, gjenbrukt profil) `?place=holdeplass&rain=70` og `?mode=walk&place=holdeplass`: scenen rendrer uten JS-feil i konsollen og ingen ødelagte/oppblåste figurer i bildet; ingen person var nær nok kameraet til å bedømme gangen visuelt — gang­kvalitet er derfor bevist tallmessig på riggen, ikke visuelt. Ragdoll-utløsning ved påkjørsel er ikke kjørt visuelt (krever kjøring mot en fotgjenger); den er bevist via partikkel-/rigg-testene over.
+- ASSUMPTION: albue-/skulderparametrene er skjønns­messige gang­verdier, ikke målt biomekanikk fra referanseopptak; ragdoll har ingen leddbegrensninger (stive ledd kan overbøyes i ekstreme fall).
+
+**Changed**
+
+- `apps/world-viewer/src/explore/personMotion.mjs` (gang + variasjon + anchors/ragdollPose), `peoplePhysics.mjs` (ny), `pedestrians.mjs` (variasjon per slot, ragdoll-tilstand i crowd), `viewer.mjs` (spiller/biler inn i stepCrowd).
+- `apps/world-viewer/test_explore_people_physics.mjs` (ny, i byggelisten), `docs/05-worklog.md`, `docs/06-task-queue.md`.
+
+**Next**
+
+- Kjør en bevisst påkjørsel mot en fotgjenger i nettleseren (bilmodus, gangbane-kryssing) og ta bilde før/etter for å verifisere ragdoll-avspilling og reising visuelt, jf. `apps/world-viewer/AGENTS.md`.
+
+## 2026-12-13 — Savant independent rebuild + approval (REMA + torg shelter)
+
+- **What** — Independent savant re-review of REMA 1000 Nannestad and the Nannestad Torg quay-1 service building: own Street View captures in the real browser (panos wmQNtCmk…/uJphiiqK…/1lDOUDLp…/aUewYLYL…/EbMi5Uav… + wsgNfCgw…), OSM API + REMA.no + Commons checks, headless rebuilds, and Cycles QA renders from exact pano cameras (UTM→model coords). School scene untouched; no live-Blender save.
+- **Why** — Main agent delegated full research/build/approve authority; verdicts had to be evidence-backed, with fixes executed by the savant, not proposed.
+- **Result / evidence** — Exact-pano renders: REMA wmQN/uJph/1lDOU and torg aUew/EbMi/wsgN in /tmp/opencode/savant-r2_*.png. Both objects GODKJENT MED MINDRE ANMERKNINGER; no blocking deviations remain. Fixes: REMA east wing now continuous balcony galleries + pale balcony doors (was isolated boxes), one east garage door north of the SKANN & BETAL banner, waste bins triangulated to the SE parking island (absent in wmQN…, central in uJph…), A-board actually modelled, glass entrance doors, terrace pulled to fascia line; torg donut seats + red mat moved from SW to the EAST/SE apron and picnic table north of the canopy — both triangulated from two-pano bearings with exact UTM positions (old SW picnic/donut spots were 10–41° off in bearing); canopy posts out to ±3.15 m in darker steel, missing grout around east-wall openings added, grey entrance leaf. GLB node rotations baked (Signs group carried a 90° node rotation). studies anchors/datum unchanged. GLB export is not byte-deterministic (same size, tiny float diffs per rebuild) — hashes recorded from the final build: rema_nannestad.glb c4afd45d… (5453656 B), nannestad_torg_quay1.glb b431f4c4… (1459092 B).
+- **Changed** — tools/visual-data/build_rema_nannestad.py, tools/visual-data/build_torg_service_building.py, asset-workspace/Nannestad-REMA.blend, asset-workspace/Nannestad-Torgshelter.blend, apps/world-viewer/public/assets/landmarks/rema_nannestad.glb, nannestad_torg_quay1.glb, engine/world/nannestad/studies.json (hashes only), docs/bussholdeplass-nannestad-torg.md (hashes + savant verdict section), docs/05-worklog.md.
+- **Next** — Site measurements (REMA eaves height, torg openings/post spacing/donut+table positions, west facade photo); re-measure GLB SHA after any future rebuild (export non-deterministic).
+
+## 2026-12-13 — KIWI Nannestad rebuilt (2025 renovation) by savant, approved
+
+- **What** — Full rebuild of KIWI Nannestad (Teie Gården) in Blender headless per `tools/visual-data/build_kiwi_nannestad.py` (new), 2025-renovation state: two registered retail wings (1006508940 + 617695492) in right-handed local (u=az120.85°, v=az30.92°) axes, text-geometry signs (KIWI/mini pris/7-23 front + east, TEIE-GAARDEN west), timber band + solid timber section with abstract arrow poster, Storefront_glass/Entrance_door_glass thin-box glass with frosted dot rows, parking plate exported to GLB, SW-wing east wall roller shutter + timber doors (from own SV h40 reopen). Master `asset-workspace/Nannestad-KIWI-2025.blend`; old `Nannestad-KIWI.blend` untouched. `studies.json` key `osm:way:1006508940`: only sha256 + `x_axis_en=[0.8585,-0.5128]` changed (anchor/datum/`also` kept). Evidence doc `docs/kiwi-nannestad.md`.
+- **Why** — Existing GLB was EN-aligned (`x_axis_en=[1,0]`, wrong axes), PNG-plan signs, no parking exported, interior product clutter; main agent delegated verify+build+approve fully.
+- **Result / evidence** — Own verification: footprints recomputed from compiled artifact 678c5960… (≤0.02 m vs supplied (u,v)); OSM node/ways via API XML; old GLB parsed (124 nodes → entrance u≈25.6, roof units converted); Google SV pano `PdF0_ijIx2qO4jY4LcjuCw` reopened in real Chrome (h40/h85/h345), Finn 475524068 img16 + user/EUB photos re-read. 4 Cycles-QA rounds in /tmp/opencode/kiwi_qa_*.png (+wide pano, wingeast): fixed black entrance void (portal + lighter GlassDoor), removed sign backing plates/enlarged letters, removed west planter standing in HC bay, HC symbol z-fight, lightened timber (deviation from brief value, documented), added wing-east panel seams. GLB parsed: 13 identity nodes, all UVs, 0 textures. `npm run build:world-viewer` PASS (dist GLB sha matches). GLB sha256 `da86a08f10b4e03bb0c22fae831dceff799622523e54cd2cdd10ba1076f56562` (2812276 B), blend sha256 `00e5a493…` (3429216 B). Verdicts in doc: whole/sides/parking/signs GODKJENT (sides+parking with minor notes; no north/rear photo — delivery is [anslag]).
+- **Changed** — `tools/visual-data/build_kiwi_nannestad.py` (new), `asset-workspace/Nannestad-KIWI-2025.blend` (new), `apps/world-viewer/public/assets/landmarks/kiwi_nannestad.glb` (rebuilt), `engine/world/nannestad/studies.json` (kiwi sha + x_axis_en only), `docs/kiwi-nannestad.md` (new), `docs/05-worklog.md`. No viewer code changes; old kiwi blend untouched.
+- **Next** — Viewer visual check (no `?place=kiwi` preset yet; add preset + WebGPU/WebGL2 shots from SV/Finn angles, sink/float vs DTM), site photo of north/rear delivery + east roofline, trehus-øy identification, re-hash GLB after any rebuild (export not byte-deterministic).
+
+## 2026-12-13 — Teiealleen 8/10/12/14 built (savant)
+
+- **What** — Built all four Teiealleen apartment buildings in Blender headless (`tools/visual-data/build_teiealleen_housing.py`, one script, four builds): no.8 = osm:way:617695499 (dark timber, frosted individual balconies), no.10 = 1006509993 (dark), no.12 = 1006509779 (light timber, continuous glass galleries, blank plaster gable with "12" entrance), no.14 = 1006509696 (brown timber, glass balconies). Registered footprints as prisms (levels=4 [R]), edge-based facade dressing, text-geometry house numbers. Replaces generic `nannestad_b<way>.glb` on the existing studies keys (anchors/datum kept; file/sha/x_axis_en updated per building, az 38.5/38.8/46.5/24.0). Masters `asset-workspace/Nannestad-Teiealleen{8,10,12,14}.blend`, GLBs `teiealleen_{8,10,12,14}.glb`. Doc: `docs/teiealleen-8-10-12-14.md`.
+- **Why** — User: "Bygg teiealleen 8,10,12 & 14." OSM ways carry no addr tags; mapping derived own-hand: addr2osm nodes + Google place geocodes TM-converted and matched to compiled footprints (NE→SW order 617695499/1006509993/1006509779/1006509696, all SE of the street), confirmed by Finn 475524068 "12" entrance photos and own Street View reopen captures (panos fE5ZNwLo…, 96Mkq7b1…, xw6VgEGS…, i2GlD9C9…, sep 2023).
+- **Result / evidence** — 3 build rounds; Cycles QA (gate/bakside/luft/gavler per building) in `asset-workspace/qa-teie/` (repo workspace due to /tmp quota): penthouse slabs shrunk, floor bands toned down on dark facades, no.12 entrance moved from footprint vertex to flat west gable, no.12 gable windows removed (blank plaster in Finn). GLBs parsed: 8–9 identity nodes, all UVs, 0 textures. `npm run build:world-viewer` PASS, staged sha match. SHAs: 8 `5aa6f923…`, 10 `208c5944…`, 12 `ca396a83…`, 14 `d9405535…`. Verdicts: 12 GODKJENT; 8/10/14 GODKJENT MED MINDRE ANMERKNINGER (rear facades [anslag] mirrored dressing — only no.12 rear has photo evidence).
+- **Changed** — `tools/visual-data/build_teiealleen_housing.py` (new), 4× `asset-workspace/Nannestad-Teiealleen*.blend` (new), 4× `apps/world-viewer/public/assets/landmarks/teiealleen_*.glb` (new), `engine/world/nannestad/studies.json` (4 entries: file/sha/x_axis_en), `docs/teiealleen-8-10-12-14.md` (new), `docs/05-worklog.md`, QA renders+script under `asset-workspace/qa-teie/` (untracked workspace). No viewer code changes.
+- **Next** — Viewer visual check (no ?place= presets yet; WebGPU/WebGL2 + sink/float vs per-building datum), courtyard-side photos for 8/10/14 rears, Kartverket matrikkel confirmation of the address→way mapping, site heights (eaves 11.85 m is [anslag]).
+
+## 2026-12-13 18:31 CET · LUMEN · WEB-SMEDSTUVEGEN-14
+
+- **What**. Tilpasset fotovinkel med 13 punkter, revidert skolefløy i Blender, kantstein, sluk, lys og separat veifuktighet.
+- **Why**. Den gamle kameravinkelen skjulte avvik ved fortauet. Klar himmel var fortsatt synlig ved overskyet vær.
+- **Result / evidence**. 2,86 piksler gjennomsnittlig tilpasningsfeil i 640 × 427. Chrome gjenga WebGL2 og WebGPU ved 72 prosent veifuktighet uten regn. Nettbygget bestod etter rettelse av maske ved enden av fortauet.
+- **Changed**. Nettvisning, landemerkekamera, Blender-studie og verktøy i tools/visual-data. Se NANNESTAD.md.
+- **Next**. Kontroller inngang, tak og vindusakser mot en annen vinkel som ikke inngikk i kameratilpasningen.
+
+## 2026-12-13 18:42 CET · LUMEN · WEB-TORG-15
+
+- **What**. Bygget hovedinngangen på Nannestad Torg i Blender 4.5.17. Tilpasset belegg, kollisjon, busker og vestre trafikkøy.
+- **Why**. Den gamle modellen hadde gul inngangsfasade og butikkhyller i døra. En midtre NVDB-referanse ga hevet kantstein gjennom gangfeltet.
+- **Result / evidence**. Arbeidstre på 7859450. Nettbygget og TORG_ENTRANCE_AND_REFUGE_PASS bestod. Chrome viste inngangen i WebGL2 høy og WebGPU balansert. WebGPU høy ble avbrutt før bilde. WebGL2 viste også åpningen i gangfeltet. Ingen ytelsesmåling eller ny oppmåling. GLB SHA-256 2946e172312c61a2dfce4bff2c68bb10c116d875ba4e30fdff69788640cdc327.
+- **Changed**. build_torg_entry.py, Blender- og GLB-modell, nettvisning, kameravalg, distriktstest, NANNESTAD.md og oppgavekø.
+- **Next**. Kontroller og rett høydeovergangen fra plattform til fortau ved holdeplassen Nannestad Torg.
+
+## 2026-12-13 20:47 CET — LUMEN — WEB-VEHICLE-PHYSICS-04 (advanced systems)
+
+**What**
+
+- Research this round (Wikipedia/Pacejka lineage): camber angle & camber thrust, caster trail + pneumatic trail (~30 mm starting point), double-wishbone/SLA camber gain in jounce and roll, weight-transfer load sensitivity. Kontinuerlig våthed (`roadConditions`) var allerede på plass fra parallelt arbeid og ble ikke duplisert.
+- Dekk/fjæring: per-hjul camber (statisk −0,018 rad + reise-gain −0,35…−0,6 rad/m etter modell + rullkompensasjon 0,3·φ + caster-gevinst i sving) med camber thrust uten relaksasjonslag (forsknings­støttet), bump steer fra frontens gjennomsnitts­vandring, dekk-enveloping (relEff lag over ~0,18 m rulleavstand) på terrenghøyder per hjul.
+- Styring: aligning torque (caster+pneumatisk trail 0,065 m × FyF, scrub-radius × FxF) som torsjons­komplians-feedback på mål­vinkelen (K≈22000 Nm/rad, tak ±0,02 rad) — selv­sentrering uten å ofre ratt­myndighet.
+- ESC via ekte hjulbrems: momentet omgjøres til bremse­moment på ett hjul (front-ytter ved overstyring, bak-inner ved understyring) i stedet for et rent momenttilskudd; motor­kutt beholdt.
+- LSD (viskøs): moment­overføring fra raskere til saktere drivhjul per aksel, kappet (hatch 260 Nm per rad/s, maks 1400 Nm; SUV 160/1000; sedan/EV åpen).
+- Temperaturer: dekktemperatur per hjul (slip + rulle­fleksjons­varme, kjøling mot omgivelse; gripefaktor 0,80 kald → 1,08 ved ~115 °C → fall ved overoppheting) og bremseskive­temperatur per hjul med fade over ~520 °C (servicebrems; håndbrems upåvirket).
+
+**Why**
+
+Bruker: «Jobb grundigere med bilfysikken. Den skal være avansert, finn inspirasjon fra andre kilder.» Etter styrings­fiksen (PHYSICS-03) var dekkets camber/temperatur, styrings­tilbakekobling, ESC-aktuering og differensial­type de største gjenstående forenklingene.
+
+**Result / evidence**
+
+- FACT (prober på repo-modulen): sving ved 14 m/s gir ytre forhjul camber −0,048 rad vs indre +0,008 rad (SLA-tegn riktig), aligning torque −424 Nm (selv­sentrende, δ droppet 0,132→0,114 mot taket); trappestyring ved 28 m/s bruker ESC-bremse på bak-inner (hjul 3) i understyrings­fasen og front-ytter (hjul 0) i overstyrings­fasen, βmaks 0,076; split-μ (venstre forhjul is) hatch-akselerasjon 4,5 m/s etter 3 s med LSD vs 2,5 uten (1,8×); dekk varmes 42→70 °C på 60 s landeveiskjøring, bremsing 100–0 med 95 °C-dekk 51,6 m vs 60,2 m med 25 °C; fade ved 650 °C-skiver 54,4 m vs 51,6 m ferske (varme dekk isolert); bump-steer ±0,006 rad ved 10 cm steg med enveloping som setter seg til 0,100 m.
+- FACT: `test_explore_vehicle_physics.mjs` PASS inkludert nye avanserte påstander (camber-tegn, droop, ESC-hjul, LSD-forhold, varm/kald bremsing, fade, bump steer/enveloping) og upåvirkede 0–100/bremserekkevidder (EV 4,8 / sedan 8,7 / hatch 8,5 / SUV 7,7 s; tørr bremsing 56,8 m); `test_explore_district` og `test_explore_pedestrians` PASS; Vite-bygg PASS.
+- FACT: headless Chrome-skjermbilde `?mode=car&place=teievegen&graphics=low&renderer=webgl2` (SwiftShader): scenen rendrer i bilmodus med HUD «D 0 km/t», førerfigur i bilen synlig, ingen konsollfeil utover WebGL-skjerm­driverstøy. Stillbildet beviser ikke dynamikk — tallprobe­ne over er dynamikk­beviset.
+- ASSUMPTION: camber-/temperatur-/LSD-koeffisienter er representative startverdier (ingen målt dekk- eller kjøretøydata for disse GLB-klassene); /tmp er nesten full (16G tmpfs, annen prosess­data) — profiler/bilder ble flyttet til ~/.cache/opencode og probeskript i workspace som ble slettet etterpå.
+
+**Changed**
+
+- `apps/world-viewer/src/explore/vehiclePhysics.mjs` (camber/bump steer/enveloping, aligning feedback, ESC-hjulbrems, LSD, dekk-/bremsetemperatur) og modell­parametere (lsd/camberGain per bil).
+- `apps/world-viewer/test_explore_vehicle_physics.mjs` (avanserte påstander), `docs/05-worklog.md`, `docs/06-task-queue.md`.
+
+**Next**
+
+- Måloppfølging: kjør samme trappestyring/bremsesegmenter på vått underlag med wetness-sweep (0→1) i nettleseren og sammenlign stopplengder mot fysikk­testene, så våt­modellen er verifisert i målmotoren — eller, hvis kjørefølelsen skal prioriteres først, finjuster ESC-inngrepsterskel etter tilbakemelding fra kjøring.
+
+## 2026-12-13 21:27 CET · SAVANT · WEB-SMEDSTUVEGEN-16
+
+- **What** — Bygget alle 23 hovedbygg langs Smedstuvegen i Nannestad sentrum i Blender 4.5.17 (headless): fire 4-etasjes blokker på østsiden (617695500/501, 1006510363, næringsbygget 617695502), ni mindre leilighetsbygg (1006509397/8307/8308/8309/8310/7884/7733/9815/9816), seks terrasser (1006508016–19, 8120, 8122), tre hus (1006505738/5741/6005) og ett lavt volum (1006505754). Ett reproduserbart skript (`tools/visual-data/build_smedstuvegen_housing.py`) leser `engine/world/nannestad/smedstuvegen.json`; 23 GLB-er og 23 .blend-mastere. Seks eksisterende `studies.json`-nøkler ble erstattet, 17 nye lagt til. Nye kameraforhåndsvalg `smedstuvegen` og `smedstuvegen-sor` i `landmarks.json`.
+- **Why** — Bruker: «Bygg samtlige av byggene langs Smedstuvegen. Sørg for 1:1 detaljnivå, lag i blender.» Omfang avklart med bruker: hele gaten, alle hovedbygg, garasjer/uthus utelatt.
+- **Result / evidence** — Fotavtrykk fra kompilert OSM-artefakt 678c5960… `[R]`; høyder og takform fra Kartverket NHM DOM−DTM 1 m (WCS DOM hentet, DTM fra kompilert rutenett) med 1 m kant-erosjon `[A]`; tent-tilpasning for møneretning (R² lagret per bygg) med 10°-tvang mot langaksen. Alle 23 GLB-er programmatisk kontrollert: 4–8 noder, alle primitiver med UV, 0 teksturer, grenser innenfor fotavtrykk + overheng, høyde ≤ møne + 2,5 m; Glass-materialer med alphaMode BLEND. `npm run build:world-viewer` PASS; Chrome WebGPU høy på `?place=smedstuvegen` uten konsollfeil. Blender-QA i egen factory-scene (`asset-workspace/qa-smedstuvegen/`). Dokumentasjon: `docs/smedstuvegen-byggene.md`.
+- **Changed** — `tools/visual-data/build_smedstuvegen_housing.py` (ny), `engine/world/nannestad/smedstuvegen.json` (ny), `engine/world/nannestad/studies.json` (23 nøkler), `engine/world/nannestad/landmarks.json` (2 forhåndsvalg), `apps/world-viewer/public/assets/landmarks/smedstuvegen_*.glb` (23 nye), `asset-workspace/Nannestad-Smedstuvegen-*.blend` (23 nye), `docs/smedstuvegen-byggene.md` (ny), `NANNESTAD.md`, `docs/05-worklog.md`, `docs/06-task-queue.md`. Ingen endring i nettvisningskoden.
+- **Next** — Visuell sammenligning mot Street View fra samme kamerapunkter; matrikkeloppslag for adresser/etasjetall; kontroll av datum mot oppmålt gulv. Fasadedetaljer er familiebaserte anslag, ikke 1:1-oppmåling.
+
+## 2026-12-13 21:56 CET · SAVANT · WEB-SMEDSTUVEGEN-17
+
+- **What** — Andre, strengere runde på Smedstuvegen-pakken: takflatene er rekonstruert fra NHM DOM-laserskanningen med en mønetilpasset tent-modell per bygg (møneretning, møneforskyvning, helning, mønehøyde, `R²`), og takgeometrien i Blender er bygget som plane flater på hver side av den tilpassede mønelinjen klippet mot eave-linjene. Taktegl og trepanel bruker Poly Haven CC0-sett (grey_roof_01, weathered_plank_siding) med metriske UV-er og 512 px innebygde kart. Byggene har fått 4×4 verdens-til-lokal- og lokal-til-glTF-matriser og adressenoder i spec-en.
+- **Why** — Bruker: «Sørg for så nær fotogeometri og laserscan som overhodet mulig, innhent matriser, materialer alt sammen. Fortsett ekstremt nøye.»
+- **Result / evidence** — DOM hentet på nytt via WCS (1 m, EPSG:25832). 13 saltak tilpasset: `R²` 0,64–0,99, helning 0,33–0,99, møneforskyvning −1,7…+1,4 m (bare aksepterte). Rå LAZ er ikke hentet: Høydedata-eksporten krever operatørtilgang og Potree-lagringen svarer 401; dette er dokumentert som åpen operatørproblemstilling i repoet. GLB-validering: alle 23 har UV, 0 ulovlige grenser, teksturer som JPEG, glass med alphaMode BLEND; totalt 9,1 MB. `npm run build:world-viewer` PASS.
+- **Changed** — `tools/visual-data/build_smedstuvegen_housing.py` (tent-tak, teksturer, metriske UV-er), `engine/world/nannestad/smedstuvegen.json` (ny takmodell, matriser, adresser), 23 GLB-er og .blend-mastere, `engine/world/nannestad/studies.json` (SHA-er), `docs/smedstuvegen-byggene.md`, `docs/05-worklog.md`, `docs/06-task-queue.md`.
+- **Next** — Visuell kontroll mot Street View fra samme kamerapunkter; matrikkelkobling. Fasader er fortsatt familiebaserte anslag, og rå lasersky er ikke tilgjengelig uten operatørtilgang.
+
+## 2026-12-14 00:45 CET · SAVANT · WEB-HUD-JOYSTICK-01
+
+- **What** — Oppstartsskjermen bruker nå samme mørke NWE-språk som landingssiden (aurora-aksent, serif-tittel, mono-etiketter, glasspanel og tynn fremdriftslinje). HUD-en er ryddet: toppraden har bare stedsvelger, reisemåte og én meny­knapp; reset, fullskjerm, grafikk, lyd, kart, hjelp, kameravinkel og «neste person» ligger i menyen. Tastaturhintene er flyttet til hjelpedialogen, og kartet kan slås av/på. Til fots på berøringsskjerm er D-pad-en erstattet av en analog joystick; figuren snur seg mot bevegelsesretningen, mens kameraets yaw ikke endres av joysticken.
+- **Why** — Bruker: «Endre loadingen … til samme stil som landingsiden, endre UI i world til å være mindre bloated, ha flere funksjoner bak åpningsmenyer, implementer joystick til fots, og karakteren endrer posisjon på retning men ikke kamera.»
+- **Result / evidence** — `npm run build:world-viewer` PASS: alle eksisterende viewer-tester (inkl. district, pedestrians, people physics og vehicle physics) og Vite-bygg. Faktisk Chrome, mobil emulering 390×844: joystick vises bare i gangmodus, bil viser ratt/pedaler, drone viser D-pad; syntetiske pekerdrag gir «walking» for både fremover og sideveis, og heading er uendret (`SØ · 152°` før/etter). Menyen åpnes/lukkes, kart-toggle holder menyen åpen, og grafikkvalg/kameravinkel åpner riktig dialog uten nye appfeil. Oppstartsskjermen ble kontrollert separat i samme nettleser: bakgrunn ~#05080b og aurora-aksent i panelet.
+- **Changed** — `apps/world-viewer/index.html` (oppstartsskjerm), `apps/world-viewer/src/explore/cockpit.mjs` (meny, joystick, kart, readout), `cockpit.css` (ny HUD-stil), `pedestrians.mjs` (kroppsføring uavhengig av kamera), `NANNESTAD.md`, `docs/05-worklog.md`. Ingen endring i verdensdata eller kompilator.
+- **Next** — Fysisk mobiltest av joystick-ergonomi og trykkflater; juster deadzone/radius etter tilbakemelding.

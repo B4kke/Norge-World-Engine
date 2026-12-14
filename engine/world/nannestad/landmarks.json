@@ -1,0 +1,363 @@
+{
+  "schema": "nwe.landmarks/1",
+  "tile_id": "epsg25832_611000_6677000_1000m",
+  "building_sha256": "678c59603fba2b66d93e7a2252a3c3260a3d80d6a1da0db2c235b9c71423f7cd",
+  "semantics": "Photo-guided presentation estimates. Edge indices refer to the original closed footprint. Cameras are local east, south, AGL, target east, target south, pitch radians, optional vertical FOV degrees.",
+  "start": "vgs",
+  "places": {
+    "teiefront": ["Teiealleen 7 fra krysset",201,-40,2.15,170,-62,0.033,45],
+    "teienord": ["Teiealleen 7 fra nord",207,-88,1.72,172,-68,0.04,47],
+    "torgpark": ["Torg fra parkeringen",151,-198,2.1,142,-159,0.095,42],
+    "torgvest": ["Torg mot bussplassen",96,-97,2,126,-130,0.07,49],
+    "kommunehus": ["Kommunehuset", -14,299,2,-61,280,0.06,46],
+    "ungdomsskole": ["Ungdomsskolen",88,161,1.9,34,126,0.05,48],
+    "sentrum": [
+      "Sentrum",
+      137,
+      -243,
+      19,
+      247,
+      -210,
+      -0.225
+    ],
+    "teievegen": [
+      "Teievegen",
+      145,
+      -245,
+      1.82,
+      187,
+      -222,
+      -0.045
+    ],
+    "buss": [
+      "Teievegen ved veien",
+      166,
+      -237,
+      1.66,
+      182,
+      -226,
+      -0.025
+    ],
+    "holdeplass": [
+      "Sykehjemmet",
+      374,
+      -308,
+      2.2,
+      419,
+      -326,
+      -0.025
+    ],
+    "rundkjoring": [
+      "Rundkj\u00f8ringen",
+      245,
+      -210,
+      3.5,
+      274,
+      -194,
+      -0.085
+    ],
+    "prestas": [
+      "Prest\u00e5sen",
+      835,
+      -511,
+      45,
+      840,
+      -397,
+      -0.32
+    ],
+    "oversikt": [
+      "Nannestad fra s\u00f8r",
+      -100,
+      1260,
+      195,
+      0,
+      -200,
+      -0.24
+    ],
+    "torget": [
+      "Torget \u00b7 hovedinngang",
+      168.13,
+      -153.19,
+      1.64,
+      166.03,
+      -145.94,
+      0.121
+    ],
+    "torg": [
+      "Nannestad Torg",
+      182,
+      -157,
+      2.2,
+      166,
+      -146,
+      0.16
+    ],
+    "rema": [
+      "REMA 1000 Nannestad",
+      76,
+      -138,
+      2.0,
+      86,
+      -175,
+      -0.02
+    ],
+    "torgshelter": [
+      "Nannestad Torg holdeplass",
+      94,
+      -75,
+      2.0,
+      67,
+      -82,
+      -0.02
+    ],
+    "teie8": [
+      "Teiealleen 8",
+      172.394,
+      -21.609,
+      1.68,
+      203,
+      13,
+      0.205
+    ],
+    "teie10": [
+      "Teiealleen 10",
+      146.52,
+      21.629,
+      1.68,
+      182,
+      55,
+      0.205
+    ],
+    "teie12": [
+      "Teiealleen 12",
+      110.048,
+      82.987,
+      1.68,
+      143,
+      111,
+      0.205
+    ],
+    "teie14": [
+      "Teiealleen 14",
+      84.084,
+      124.957,
+      1.68,
+      103,
+      138,
+      0.184
+    ],
+    "kiwifront": [
+      "KIWI \u00b7 fra innkj\u00f8ringen",
+      225.286,
+      -21.977,
+      1.68,
+      243,
+      -45,
+      0.036
+    ],
+    "kiwi": [
+      "KIWI Nannestad",
+      236,
+      -8,
+      2.0,
+      256,
+      -41,
+      -0.02
+    ],
+    "skolefoto": [
+      "Smedstuvegen 2 \u00b7 fotovinkel",
+      392.837,
+      -187.231,
+      1.78,
+      401.274,
+      -169.098,
+      0.007218,
+      73.683
+    ],
+    "smedstuvegen": [
+      "Smedstuvegen \u00b7 krysset",
+      170,
+      100,
+      1.75,
+      270,
+      -70,
+      -0.02
+    ],
+    "smedstuvegen-sor": [
+      "Smedstuvegen \u00b7 s\u00f8ndre",
+      75,
+      180,
+      1.75,
+      170,
+      100,
+      -0.02
+    ],
+    "vgs": [
+      "Videreg\u00e5ende skole",
+      387,
+      -193,
+      2.45,
+      409,
+      -151,
+      0.064
+    ],
+    "hall": [
+      "Nannestadhallen",
+      280,
+      105,
+      6,
+      337,
+      75,
+      -0.03
+    ],
+    "teie": [
+      "Teieg\u00e5rden",
+      191,
+      -42,
+      4.1,
+      170,
+      -62,
+      0.015
+    ],
+    "museum": [
+      "Bygdemuseet",
+      138,
+      26,
+      3,
+      114,
+      2,
+      -0.025
+    ],
+    "alle": [
+      "Teiealleen",
+      156,
+      150,
+      7,
+      142,
+      111,
+      -0.045
+    ],
+    "smedstuvegen-blokk": [
+      "Smedstuvegen \u00b7 blokk",
+      240,
+      -40,
+      1.75,
+      285,
+      -90,
+      0.0
+    ]
+  },
+  "profiles": {
+    "dom:plane:8": {"design":"municipal","levels":4,"wall":"#827676","reference":"docs/centrum-vest.md"},
+    "dom:plane:9": {"design":"municipal","levels":3,"wall":"#857673","reference":"docs/centrum-vest.md"},
+    "osm:way:282359329": {"design":"municipal","levels":2,"wall":"#786d68","reference":"docs/centrum-vest.md"},
+    "osm:way:617877896": {
+      "design": "gallery",
+      "wall": "#daa440",
+      "levels": 4,
+      "reference": "Nannestad_torg.jpg"
+    },
+    "osm:way:282119691": {
+      "design": "ribbon",
+      "wall": "#dec699",
+      "levels": 3,
+      "atrium_center": [
+        611900.76,
+        6677666.23
+      ],
+      "model": {
+        "file": "school.glb",
+        "sha256": "0062823a61018d44b9f7b1d5bd3fb3e8f1704cd3eaecbfd07b7bf798a560a13a",
+        "anchor": [
+          611900.76,
+          6677666.23
+        ],
+        "x_axis_en": [
+          -5.96,
+          -5.26
+        ]
+      },
+      "entrance": [
+        [
+          611908.22,
+          6677670.27
+        ],
+        [
+          611905.66,
+          6677668.01
+        ],
+        [
+          611909.23,
+          6677663.96
+        ],
+        [
+          611911.8,
+          6677666.22
+        ],
+        [
+          611908.22,
+          6677670.27
+        ]
+      ],
+      "reference": "Nannestad_videregaende_skole.jpg"
+    },
+    "osm:way:282119710": {
+      "design": "sports",
+      "wall": "#344556",
+      "levels": 1,
+      "front": 6,
+      "label": "NANNESTADHALLEN",
+      "reference": "Nannestadhallen.jpg"
+    },
+    "osm:way:591392897": {
+      "design": "arcade",
+      "wall": "#955e4c",
+      "levels": 2,
+      "front": 4,
+      "reference": "Teiealleen 7, August 2026, docs/centrum-vest.md"
+    },
+    "osm:way:591392894": {
+      "design": "barn",
+      "wall": "#923426",
+      "levels": 1,
+      "front": 21,
+      "label": "Nannestad bygdemuseum",
+      "reference": "Nannestad_bygdemuseum2.jpg"
+    },
+    "osm:way:591392895": {
+      "design": "grid",
+      "wall": "#ba674c",
+      "levels": 2,
+      "reference": "Teiealleen_9_Nannestad_kommune.jpg",
+      "match": "approximate"
+    },
+    "dom:plane:7": {
+      "design": "ribbon",
+      "wall": "#ad5542",
+      "levels": 1,
+      "reference": "Nannestad_ungdomsskole_2021.jpg",
+      "match": "approximate"
+    },
+    "osm:way:1006509696": {
+      "design": "balcony",
+      "wall": "#a79886",
+      "levels": 4,
+      "reference": "Teiealleen_Nannestad_kommune.jpg",
+      "match": "streetscape"
+    },
+    "osm:way:1006509779": {
+      "design": "balcony",
+      "wall": "#948d80",
+      "levels": 4,
+      "reference": "Teiealleen_Nannestad_kommune.jpg",
+      "match": "streetscape"
+    },
+    "osm:way:1006509993": {
+      "design": "balcony",
+      "wall": "#b3a698",
+      "levels": 4,
+      "reference": "Teiealleen_Nannestad_kommune.jpg",
+      "match": "streetscape"
+    }
+  }
+}

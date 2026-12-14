@@ -173,6 +173,33 @@ bool ANweWorldBootstrap::LoadWorldPackage(FString& OutError)
         return false;
     }
 
+    const TArray<TSharedPtr<FJsonValue>>* Starts = nullptr;
+    if (Package->TryGetArrayField(TEXT("drive_starts_cm_yaw"), Starts) && Starts)
+    {
+        DriveStarts.Reset();
+        for (const auto& Entry : *Starts)
+        {
+            const TArray<TSharedPtr<FJsonValue>>* Sample = nullptr;
+            if (!Entry.IsValid() || !Entry->TryGetArray(Sample) || !Sample || Sample->Num() != 4)
+            {
+                OutError = TEXT("Invalid driver starting point");
+                return false;
+            }
+            FVector4 Point;
+            for (int Axis = 0; Axis < 4; ++Axis)
+            {
+                double Value = 0;
+                if (!(*Sample)[Axis].IsValid() || !(*Sample)[Axis]->TryGetNumber(Value) || !FMath::IsFinite(Value))
+                {
+                    OutError = TEXT("Invalid driver coordinate");
+                    return false;
+                }
+                Point[Axis] = Value;
+            }
+            DriveStarts.Add(Point);
+        }
+    }
+
     const TArray<TSharedPtr<FJsonValue>>* MeshDescriptors = nullptr;
     if (!Package->TryGetArrayField(TEXT("mesh_packets"), MeshDescriptors)
         || !MeshDescriptors
@@ -506,7 +533,9 @@ UMaterialInterface* ANweWorldBootstrap::ResolveMaterial(const FString& MaterialI
         }
     }
 
-    const TSoftObjectPtr<UMaterialInterface>* Material = MaterialOverrides.Find(FName(*MaterialId));
+    // Only the central tile has a matching satellite texture.
+    const FName Key = MaterialId == TEXT("terrain_outer") ? FName(TEXT("terrain")) : FName(*MaterialId);
+    const TSoftObjectPtr<UMaterialInterface>* Material = MaterialOverrides.Find(Key);
     if (Material)
     {
         if (UMaterialInterface* Loaded = Material->LoadSynchronous())
@@ -520,4 +549,23 @@ UMaterialInterface* ANweWorldBootstrap::ResolveMaterial(const FString& MaterialI
         TEXT("No authored material for '%s'; using the engine default. Geographic geometry remains valid, visual quality does not."),
         *MaterialId);
     return UMaterial::GetDefaultMaterial(MD_Surface);
+}
+
+
+bool ANweWorldBootstrap::NearestDriveStart(const FVector& From, FVector& Position, double& Yaw) const
+{
+    if (!bWorldLoaded || DriveStarts.IsEmpty()) return false;
+    double Best = TNumericLimits<double>::Max();
+    for (const FVector4& Start : DriveStarts)
+    {
+        const FVector Candidate(Start.X, Start.Y, Start.Z);
+        const double Distance = FVector::DistSquared2D(From, Candidate);
+        if (Distance < Best)
+        {
+            Best = Distance;
+            Position = Candidate;
+            Yaw = Start.W;
+        }
+    }
+    return true;
 }

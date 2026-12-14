@@ -1,0 +1,12 @@
+{
+  "crs":"EPSG:25832",
+  "vertical":"NN2000",
+  "source":"Kartverket dom_teiealleen.tif, 1 m, roof envelope above 201 m. Estimated wall setbacks, grade and storeys.",
+  "sha256":"673db42946ad3bdf1de889f9194acafecddde15c953abc370525a99197151472",
+  "rows":[
+    {"number":8,"center":[611687.15,6677506.7],"azimuth":31,"floor":194.56,"length":35.8,"depth":14.2,"bays":5},
+    {"number":10,"center":[611664.8,6677469.1],"azimuth":31.7,"floor":194.57,"length":35.5,"depth":14,"bays":5},
+    {"number":12,"center":[611627.5,6677411.1],"azimuth":30.7,"floor":194.31,"length":36.2,"depth":13.3,"bays":7},
+    {"number":14,"center":[611600.8,6677363.65],"azimuth":24,"floor":195.28,"length":41.6,"depth":13.5,"bays":6}
+  ]
+}

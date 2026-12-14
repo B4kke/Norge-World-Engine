@@ -55,3 +55,8 @@ apps/unreal-runtime/Content/Nannestad/GeneratedVisuals/
 
 # Local Python packaging metadata
 *.egg-info/
+/apps/world-viewer/public/nannestad-preview-1/
+
+# Local Blender candidate workspace (sources/backups stay local;
+# reproducible builders live in tools/visual-data/)
+/asset-workspace/

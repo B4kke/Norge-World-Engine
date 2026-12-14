@@ -219,6 +219,19 @@ function appendBuilding(feature, wallPositions, wallIndices, wallUvs, roofPositi
     }
     return [Number(projected[0]), Number(projected[1]), Number(projected[2])];
   });
+  // A building has a level ground floor. Continue walls below it so a
+  // sloping street never leaves the downhill side open to daylight.
+  if (Number.isFinite(feature.floor_local_m)) {
+    for (let i=0; i<base.length; i++) {
+      const a=base[i], b=base[(i+1)%base.length];
+      const top=feature.floor_local_m;
+      const bottom=Math.min(a[1],b[1],top)-1.25;
+      pushQuad(wallPositions,wallIndices,wallUvs,
+        [a[0],bottom,a[2]],[b[0],bottom,b[2]],[b[0],top,b[2]],[a[0],top,a[2]],
+        Math.hypot(b[0]-a[0],b[2]-a[2]),top-bottom);
+    }
+    for (const a of base) a[1]=feature.floor_local_m;
+  }
   const descriptor = gableDescriptor(feature, base, heightMeters);
   if (descriptor) {
     appendGabledBuilding(base, descriptor, wallPositions, wallIndices, wallUvs, roofPositions, roofIndices, roofUvs);

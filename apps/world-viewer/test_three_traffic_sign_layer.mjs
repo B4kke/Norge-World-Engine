@@ -115,6 +115,16 @@ assert.match(layer.stats.face_artwork, /renderer-authored facsimile/);
 assert.match(layer.stats.orientation_semantics, /front\/back 180-degree direction/);
 assert.match(layer.stats.truth_guard, /official artwork/);
 for (const child of layer.root.children) assert.equal(child.isInstancedMesh, true);
+// Roadside offset: centreline-referenced NVDB point (1, 1.2) on an east-west
+// axis must move to the facing-derived roadside (traffic against metering
+// direction -> north side) at fallback half-width 3.5 m + 1.0 m shoulder.
+const placed = layer.placementByParentId.get(10);
+assert.ok(placed, 'roadside placement recorded for parent 10');
+assert.ok(Math.abs(placed.pointEN[0] - 1) < 1e-9, `placement x stays on axis station, got ${placed.pointEN[0]}`);
+assert.ok(Math.abs(placed.pointEN[1] - 5.5) < 1e-9, `placement offset to roadside y=5.5, got ${placed.pointEN[1]}`);
+assert.equal(layer.stats.roadside_offset_parent_count, 1);
+assert.equal(layer.stats.roadside_placement_parent_count, 1);
+assert.equal(layer.stats.roadside_halfwidth_fallback_parent_count, 1);
 layer.dispose();
 assert.equal(layer.root.parent, null);
 console.log('three traffic sign layer regression passed');

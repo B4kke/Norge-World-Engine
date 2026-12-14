@@ -47,6 +47,17 @@ export async function resolveCanvasSafeRendererPreference({
     };
   }
 
+  // A software WebGPU adapter can report success and lose the device on
+  // the first large upload. In auto mode keep hardware WebGL2 available.
+  if (requestedBackend === 'auto' && (adapter.info?.isFallbackAdapter ||
+      /swiftshader|llvmpipe/i.test(adapter.info?.architecture ?? ''))) {
+    return {
+      backend: 'webgl2',
+      fallback: { from: 'webgpu', to: 'webgl2', stage: 'adapter-preflight', code: 'WEBGPU_SOFTWARE' },
+      webgpuAdapterAvailable: true,
+    };
+  }
+
   return {
     backend: requestedBackend === 'webgpu' ? 'webgpu' : 'auto',
     fallback: null,

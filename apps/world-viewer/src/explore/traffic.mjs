@@ -1,0 +1,175 @@
+import * as T from 'three/webgpu';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { addDriver,cast } from './pedestrians.mjs';
+import { cars } from './car.mjs';
+import {box, overlap} from './vehicleContact.mjs';
+
+// Arc length is in metres. Smooth the bearing across sample joins without
+// rounding the centreline or moving a path across a junction.
+export function route(points){
+  const line=[points[0]],lengths=[0];
+  for(const p of points.slice(1)){
+    const q=line.at(-1),d=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    if(d<.005)continue;
+    line.push(p);lengths.push(lengths.at(-1)+d);
+  }
+  const length=lengths.at(-1);
+  function at(m){
+    if(m<=0)return line[0];
+    if(m>=length)return line.at(-1);
+    let i=1;
+    while(lengths[i]<m)i++;
+    const t=(m-lengths[i-1])/(lengths[i]-lengths[i-1]);
+    return line[i].map((v,k)=>line[i-1][k]*(1-t)+t*v);
+  }
+  function pose(m,offset=0,span=1.6){
+    const [a,b]=at(m-span),[c,d]=at(m+span);
+    const [x,z,lane=0]=at(m),yaw=Math.atan2(c-a,b-d);
+    return {x:x+(offset+lane)*Math.cos(yaw),z:z+(offset+lane)*Math.sin(yaw),yaw};
+  }
+  return {length,pose};
+}
+
+export function trafficPaths(paths,origin){
+  const local=([e,n])=>[e-origin[0],origin[1]-n];
+  const observed=new Map(paths.filter(p=>p.width_source_object_id).map(p=>[String(p.width_source_object_id),p]));
+  function chain(ids){
+    return ids.flatMap(id=>{
+      const path=observed.get(String(id));
+      return path.points.map(p=>[...local(p),path.width_m*.23]);
+    });
+  }
+  const west=chain([1026858005,1026858004,1026858003]);
+  const east=chain([1026858002,1026858001,1026858000]);
+  const north=chain(Array.from({length:12},(_,i)=>1026858162-i));
+  const circle=paths.find(p=>p.road_type==='Rundkjøring').points.map(p=>[...local(p),0]);
+  // Travel counterclockwise on the actual single-lane ring. Use the closest
+  // entry and exit vertices on the ordered NVDB path, with space for turning.
+  function through(entry,exit){
+    const nearest=p=>circle.reduce((i,q,j)=>Math.hypot(q[0]-p[0],q[1]-p[1])<
+      Math.hypot(circle[i][0]-p[0],circle[i][1]-p[1])?j:i,0);
+    const i=nearest(entry.at(-1)),j=nearest(exit[0]);
+    const arc=[...circle,...circle].slice(i+3,(j<i?j+circle.length:j)-2);
+    return route([...entry.slice(0,-1),...arc,...exit.slice(1)]);
+  }
+  const driving=[through(west,east),through([...east].reverse(),[...west].reverse()),route(north),route([...north].reverse())];
+  const walking=paths.filter(p=>['Fortau','Gangveg','Gang- og sykkelveg'].includes(p.road_type))
+    .map(p=>route(p.points.map(local))).filter(p=>p.length>=25);
+  return {driving,walking};
+}
+
+export async function traffic(scene,paths,origin,ground,fleet,personModels){
+  const {driving}=trafficPaths(paths,origin);
+  const loader=new GLTFLoader();
+  const shelter=(await loader.loadAsync('/assets/landmarks/BusShelter.glb')).scene;
+  // OSM shelter=yes stops. A stop node identifies the boarding area on the
+  // cycle path, not the centre of the canopy. Street View (aug. 2026, see
+  // docs/bussholdeplass-sykehjemmet.md) puts the pad behind the cycle path:
+  // shelter centre ~3.4 m beyond the node, away from the road. Align the
+  // bench with the nearest lane; lightbox end is downstream on both sides.
+  for(const [lane,e,n] of [[1,611895.801,6677825.909],[0,611910.823,6677816.896]]){
+    const path=driving[lane];
+    let best;
+    for(let m=0;m<path.length;m+=.5){
+      const q=path.pose(m),distance=Math.hypot(q.x+origin[0]-e,origin[1]-q.z-n);
+      if(!best||distance<best.distance)best={distance,m};
+    }
+    const {x,z,yaw}=path.pose(best.m,Math.max(7,best.distance+3.4));
+    const station=shelter.clone();
+    station.position.set(x,ground(x,z),z);
+    station.rotation.y=-yaw-Math.PI/2;
+    station.traverse(o=>{if(o.isMesh){
+      const m=o.material;
+      o.castShadow=!(m&&m.transparent);
+      o.receiveShadow=true;
+    }});
+    scene.add(station);
+    path.stop=best.m;
+  }
+  const actors=[];
+  driving.forEach((path,lane)=>{
+    const count=lane<2?5:9;
+    for(let i=0;i<count;i++){
+      const coach=lane<2&&i===(lane?3:1);
+      const id=coach?(lane?'electric-bus':'city-bus'):cars[actors.length%cars.length];
+      const {car:model,pose:animate}=fleet.create(id,actors.length+1);
+      if(personModels)addDriver(model,personModels[cast[actors.length%cast.length]],actors.length);
+      scene.add(model);
+      actors.push({id:'traffic:'+actors.length,path,coach,model,animate,m:(i+(lane%2?.73:.28))*path.length/count,speed:0,
+        sound:{id:actors.length,coach}});
+    }
+  });
+  const nearbySound=[], bodies=[];
+  function poseOf(a,m=a.m){
+    return a.path.pose(m,0,a.coach?3:1.6);
+  }
+  function bodyOf(a,{x,z,yaw}=poseOf(a)){
+    const b=box(x,z,yaw,a.coach?6.05:2.35,a.coach?1.27:.98);
+    return {...b,id:a.id,vx:b.fx*a.speed,vz:b.fz*a.speed};
+  }
+  function updateBodies(){
+    for(let i=0;i<actors.length;i++)bodies[i]=bodyOf(actors[i]);
+  }
+  updateBodies();
+  return {
+    contacts:()=>bodies,
+    advance(dt,player,playerBox){
+      // Snapshot neighbours so the order of the actors cannot affect braking.
+      for(let i=0;i<actors.length;i++){
+        const a=actors[i],b=bodies[i],{path,coach}=a;
+        const {x,z,fx:sn,fz}=b,cs=-fz;
+        const circle=Math.hypot(x-277,z+195);
+        let target=circle<28?5:coach?9:10.7;
+        if(coach&&path.stop!=null){
+          const remaining=path.stop-a.m;
+          if(remaining>0&&remaining<26)target=Math.min(target,Math.max(.65,Math.sqrt(remaining*3.1)));
+          if(remaining<=0&&remaining>-.4&&a.wait==null)a.wait=5;
+          if(a.wait>0){a.wait-=dt;target=0;}
+        }
+        const brakeFor=(other,d)=>{
+          const dx=other.x-x,dz=other.z-z;
+          const lead=dx*sn-dz*cs;
+          if(lead>0&&lead<d+16&&Math.abs(dx*cs+dz*sn)<1.74)
+            target=Math.min(target,Math.max(0,(lead-d)*.87));
+        };
+        for(const other of bodies)if(other!==b)brakeFor(other,b.halfLength+other.halfLength+2.6);
+        if(playerBox)brakeFor(player,coach?11:7);
+        let speed=a.speed+T.MathUtils.clamp(target-a.speed,-5*dt,2.55*dt);
+        let m=a.m+dt*speed;
+        const wrap=m>path.length;
+        if(wrap)m-=path.length;
+        if(playerBox&&(wrap||Math.hypot(x-player.x,z-player.z)<15)){
+          const current=overlap(b,playerBox);
+          const proposed=overlap(bodyOf(a,poseOf(a,m)),playerBox);
+          if(proposed&&(!current||proposed.depth>=current.depth-1e-6)){m=a.m;speed=0;}
+        }
+        a.braking=speed<a.speed-.05||target<speed-.1||a.wait>0;
+        if(wrap&&m<a.m)a.wait=null;
+        a.speed=speed;a.m=m;
+      }
+      updateBodies();
+    },
+    render(camera,player){
+      nearbySound.length=0;
+      for(let i=0;i<actors.length;i++){
+        const a=actors[i],{path,model,coach}=a;
+        const {x,z,fx:sn,fz}=bodies[i],cs=-fz;
+        const yaw=Math.atan2(sn,cs),span=coach?3.4:1.35;
+        const front=ground(x+sn*span,z-cs*span),back=ground(x-sn*span,z+cs*span);
+        model.position.set(x,(front+back)/2+.064,z);
+        model.rotation.set(Math.atan2(front-back,2*span),-yaw,0,'YXZ');
+        const distance=model.position.distanceTo(camera);
+        model.visible=distance<490;
+        if(model.visible){
+          const delta=path.pose(a.m+span*2).yaw-yaw;
+          a.animate(distance,a.m,Math.atan2(Math.sin(delta),Math.cos(delta)),a.braking);
+        }
+        if(Math.hypot(x-player.x,z-player.z)<114){
+          Object.assign(a.sound,{x,y:model.position.y,z,yaw,speed:a.speed});
+          nearbySound.push(a.sound);
+        }
+      }
+      return nearbySound;
+    },
+  };
+}

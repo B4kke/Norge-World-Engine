@@ -269,7 +269,7 @@ function groupBy(values, keyFn) {
   return groups;
 }
 
-export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile } = {}) {
+export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile, roadsArtifact } = {}) {
   if (artifact?.schema !== 'nwe.nvdb-street-detail-artifact/0.1-candidate') throw new TypeError('STREET_DETAIL_ARTIFACT_REQUIRED');
   if (artifact?.tile_id !== terrainPayload?.artifact?.header?.tile_id) throw new Error('STREET_DETAIL_TILE_MISMATCH');
   const sampleHeight = terrainSampler(terrainPayload);
@@ -357,7 +357,7 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
     if (!buckets[name].indices.length) { material.dispose(); disposables.materials.delete(material); }
   }
 
-  const trafficSignLayer = signPlateFeatures.length > 0 ? createThreeTrafficSignLayer({ artifact, terrainPayload, profile }) : null;
+  const trafficSignLayer = signPlateFeatures.length > 0 ? createThreeTrafficSignLayer({ artifact, terrainPayload, profile, roadsArtifact }) : null;
   if (trafficSignLayer?.stats.draw_calls > 0) root.add(trafficSignLayer.root);
   const fallbackSignFeatures = trafficSignLayer ? trafficSignLayer.signPointsWithoutPlate : signFeatures;
 
@@ -386,7 +386,13 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
     const material = supportId === 'lattice' ? latticeMaterial : poleMaterial;
     const mesh = addInstanced(root, geometry, material, features.length, `NWE_Sign_Support_${supportId}`, disposables);
     features.forEach((feature, index) => {
-      const ground = localPoint(feature.point, terrainPayload, sampleHeight, 0);
+      const placed = trafficSignLayer?.placementByParentId?.get(Number(feature.source_object_id));
+      let ground;
+      try {
+        ground = localPoint(placed?.pointEN ?? feature.point, terrainPayload, sampleHeight, 0);
+      } catch {
+        ground = localPoint(feature.point, terrainPayload, sampleHeight, 0);
+      }
       const mount = signMountHeight(feature);
       if (mount.source) sourceMountHeightCount += 1;
       const plateCenter = mount.bottomM + 0.31;
@@ -402,9 +408,15 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
     const plateGeometry = roundedRectangleGeometry();
     const signPlates = addInstanced(root, plateGeometry, signFaceMaterial, fallbackSignFeatures.length, 'NWE_Sign_Plates_GenericNeutral', disposables);
     fallbackSignFeatures.forEach((feature, index) => {
-      const ground = localPoint(feature.point, terrainPayload, sampleHeight, 0);
+      const placed = trafficSignLayer?.placementByParentId?.get(Number(feature.source_object_id));
+      let ground;
+      try {
+        ground = localPoint(placed?.pointEN ?? feature.point, terrainPayload, sampleHeight, 0);
+      } catch {
+        ground = localPoint(feature.point, terrainPayload, sampleHeight, 0);
+      }
       const mount = signMountHeight(feature);
-      signPlates?.setMatrixAt(index, objectMatrix(new THREE.Vector3(ground.x, ground.y + mount.bottomM + 0.31, ground.z), [1, 1, 1]));
+      signPlates?.setMatrixAt(index, objectMatrix(new THREE.Vector3(ground.x, ground.y + mount.bottomM + 0.31, ground.z), [1, 1, 1], placed?.yaw ?? 0));
     });
     signMeshes.push(signPlates);
   }

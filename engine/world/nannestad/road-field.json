@@ -1,0 +1,26 @@
+{
+  "schema": "nwe.road-field/1",
+  "tile_id": "epsg25832_611000_6677000_1000m",
+  "bounds": [
+    611000.0,
+    6677000.0,
+    612000.0,
+    6678000.0
+  ],
+  "pixel_m": 0.244140625,
+  "origin": "NW",
+  "channels": [
+    "signed_distance_to_paving_edge_120_per_m_bias_128",
+    "estimated_wheel_wear",
+    "motor_road"
+  ],
+  "sources": {
+    "dom": "8efe48c6f2b44a5709378152a9ac15237029eaaa9f5d0f877d3b4e76190b285a",
+    "osm": "3db00f53614d55a76aad60efd5b265302ec256632dcadb85a2235bf694981e63",
+    "buildings": "678c59603fba2b66d93e7a2252a3c3260a3d80d6a1da0db2c235b9c71423f7cd",
+    "terrain": "780de19ef1c7911bcf2476def2b91dee078612b11d10ef62923c411c6679bd96",
+    "roads": "34b9cd4594230df111f4563ee79e6d0a919c1c33be3502dbbcadf1afa5a6db8a",
+    "road_realism": "c571395d4f4f47bc7f5e00ba8d8c97d894ef055bbbf0f8a6bedecd053a92d0fe"
+  },
+  "sha256": "9133fb14c709e91ce37bb9e7fd0167bbb09cd72bab5acb813cf74720a75f2f85"
+}

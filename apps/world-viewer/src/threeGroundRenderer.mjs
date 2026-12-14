@@ -203,7 +203,7 @@ async function createThreeGroundRendererFromInitialized({ renderer, forceWebGL, 
   const vegetationLayer = vegetationPlacement ? createThreeVegetationLayer({ placement: vegetationPlacement, profile, terrainMesh: terrainPayload.mesh, detailedTreeResource }) : null;
   if (vegetationLayer) scene.add(vegetationLayer.root);
 
-  const streetDetailLayer = streetDetail ? createThreeStreetDetailLayer({ artifact: streetDetail, terrainPayload, profile }) : null;
+  const streetDetailLayer = streetDetail ? createThreeStreetDetailLayer({ artifact: streetDetail, terrainPayload, profile, roadsArtifact }) : null;
   if (streetDetailLayer) scene.add(streetDetailLayer.root);
 
   const buildingFacadeLayer = createThreeBuildingFacadeLayer({ buildingsArtifact, terrainPayload, profile });

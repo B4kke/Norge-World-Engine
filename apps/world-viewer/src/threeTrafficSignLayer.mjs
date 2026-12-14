@@ -150,12 +150,13 @@ function distanceToSegmentSquared(point, a, b) {
   const wx = point[0] - a[0];
   const wy = point[1] - a[1];
   const length2 = vx * vx + vy * vy;
-  if (!(length2 > 1e-8)) return { distance2: wx * wx + wy * wy, tangent: [1, 0] };
+  if (!(length2 > 1e-8)) return { distance2: wx * wx + wy * wy, tangent: [1, 0], closest: [a[0], a[1]] };
   const t = Math.max(0, Math.min(1, (wx * vx + wy * vy) / length2));
-  const dx = point[0] - (a[0] + vx * t);
-  const dy = point[1] - (a[1] + vy * t);
+  const closest = [a[0] + vx * t, a[1] + vy * t];
+  const dx = point[0] - closest[0];
+  const dy = point[1] - closest[1];
   const length = Math.sqrt(length2);
-  return { distance2: dx * dx + dy * dy, tangent: [vx / length, vy / length] };
+  return { distance2: dx * dx + dy * dy, tangent: [vx / length, vy / length], closest };
 }
 
 function sequenceIdsFromSourceLocation(value) {
@@ -204,12 +205,94 @@ function inferredRoadAxis(point, segments, preferredSequenceIds = new Set()) {
   if (TRANSVERSE_LINE_TYPES.has(best.typeId)) [east, north] = [-north, east];
   const localX = east;
   const localZ = -north;
+  // left of the road axis in EN coordinates (rotate tangent +90 degrees CCW)
+  const left = [-north, east];
+  const relX = point[0] - best.closest[0];
+  const relY = point[1] - best.closest[1];
   return Object.freeze({
     yawAlongRoad: Math.atan2(-localZ, localX),
     distanceM: Math.sqrt(best.distance2),
     sourceTypeId: best.typeId,
     sourceSequenceMatched: sequenceMatchedSegments.length > 0,
+    tangentEN: Object.freeze([east, north]),
+    closestEN: Object.freeze([...best.closest]),
+    signedLateralM: relX * left[0] + relY * left[1],
   });
+}
+
+/* NVDB sign points in the admitted street-detail artifact are
+ * centreline-referenced (median lateral distance to road lines 0.0 m), so
+ * rendering plates/poles at the raw point puts them in the carriageway
+ * centre. Presentation fix: offset perpendicular to the inferred road axis
+ * to carriageway edge + 1.0 m shoulder, using NVDB width-overlay half-width
+ * where available (else a documented 3.5 m half-width fallback), on the
+ * side implied by Ansiktsside facing semantics under right-hand traffic.
+ * Points already lateral >= 1.2 m keep their source side. */
+const FALLBACK_HALF_WIDTH_M = 3.5;
+const SHOULDER_OFFSET_M = 1.0;
+
+function buildRoadWidthSegments(roadsArtifact) {
+  const segments = [];
+  for (const path of roadsArtifact?.paths ?? []) {
+    if (path?.road_type !== 'source-width-overlay') continue;
+    const widthM = Number(path.width_m);
+    if (!Number.isFinite(widthM) || widthM <= 0) continue;
+    const halfWidthM = Math.max(1.8, Math.min(7, widthM / 2));
+    const sequenceIds = new Set(path.source_sequence_ids ?? []);
+    const points = path.points ?? [];
+    for (let index = 0; index < points.length - 1; index += 1) {
+      const a = points[index];
+      const b = points[index + 1];
+      if (!Array.isArray(a) || !Array.isArray(b)) continue;
+      segments.push({ a: [Number(a[0]), Number(a[1])], b: [Number(b[0]), Number(b[1])], halfWidthM, sequenceIds });
+    }
+  }
+  return segments;
+}
+
+function nearestRoadHalfWidth(point, segments, preferredSequenceIds = new Set()) {
+  let best = null;
+  for (const segment of segments) {
+    const candidate = distanceToSegmentSquared(point, segment.a, segment.b);
+    const distanceM = Math.sqrt(candidate.distance2);
+    const sequenceMatched = [...segment.sequenceIds].some((id) => preferredSequenceIds.has(id));
+    const score = distanceM + (sequenceMatched ? 0 : 25);
+    if (!best || score < best.score) best = { score, distanceM, halfWidthM: segment.halfWidthM, sequenceMatched };
+  }
+  if (best && best.distanceM <= 30) {
+    return { halfWidthM: best.halfWidthM, source: 'nvdb-width-overlay', distanceM: best.distanceM };
+  }
+  return { halfWidthM: FALLBACK_HALF_WIDTH_M, source: 'fallback-3.5m', distanceM: best?.distanceM ?? null };
+}
+
+function roadsidePlacement(point, axis, widthInfo, facingTexts = []) {
+  const targetLateralM = widthInfo.halfWidthM + SHOULDER_OFFSET_M;
+  if (!axis?.tangentEN || !Array.isArray(point) || point.length < 2) {
+    return { pointEN: point, movedM: 0, sideSign: null, targetLateralM, keptSourceLateral: false };
+  }
+  const [tx, ty] = axis.tangentEN;
+  const left = [-ty, tx];
+  const signed = axis.signedLateralM;
+  let sideSign;
+  if (Math.abs(signed) >= 1.2) {
+    sideSign = Math.sign(signed);
+  } else {
+    const facing = (facingTexts ?? []).join(' ').toLowerCase();
+    // travel against metering direction => driver's right hand is +left-of-axis;
+    // travel with metering direction (and all other/unknown semantics) => -left.
+    sideSign = facing.includes('mot metreringsretning') ? 1 : -1;
+  }
+  if (sideSign === Math.sign(signed || sideSign) && Math.abs(signed) >= targetLateralM) {
+    return { pointEN: point, movedM: 0, sideSign, targetLateralM, keptSourceLateral: true };
+  }
+  const delta = sideSign * targetLateralM - signed;
+  return {
+    pointEN: [point[0] + left[0] * delta, point[1] + left[1] * delta],
+    movedM: Math.abs(delta),
+    sideSign,
+    targetLateralM,
+    keptSourceLateral: false,
+  };
 }
 
 function plateYaw(feature, axis) {
@@ -276,6 +359,12 @@ function backGeometry(profile) {
 
 function faceGeometry(profile) {
   const geometry = new THREE.ShapeGeometry(makeShape(profile.shape, profile.width * 0.945, profile.height * 0.945), profile.shape === 'circle' ? 24 : 3);
+  // ShapeGeometry emits local XY in metres. Texture coordinates must span
+  // the entire sign face, including the negative half of each axis.
+  const uv = geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, .5 + uv.getX(i) / (profile.width * .945), .5 + uv.getY(i) / (profile.height * .945));
+  }
   geometry.translate(0, 0, FACE_EPSILON_M);
   return geometry;
 }
@@ -490,7 +579,7 @@ function artworkKey(profile) {
   return [profile.sign.code, profile.text, profile.sourceColor, profile.family, profile.shape, profile.width.toFixed(3), profile.height.toFixed(3)].join('|');
 }
 
-export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile } = {}) {
+export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile, roadsArtifact } = {}) {
   if (artifact?.schema !== 'nwe.nvdb-street-detail-artifact/0.1-candidate') throw new TypeError('TRAFFIC_SIGN_ARTIFACT_REQUIRED');
   if (artifact?.tile_id !== terrainPayload?.artifact?.header?.tile_id) throw new Error('TRAFFIC_SIGN_TILE_MISMATCH');
 
@@ -502,6 +591,11 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile 
   const signPlates = (artifact.features ?? []).filter((feature) => Number(feature?.source_type_id) === SIGN_PLATE_TYPE && feature?.geometry_type === 'point');
   const pointById = new Map(signPoints.map((feature) => [Number(feature.source_object_id), feature]));
   const orientationSegments = buildOrientationSegments(artifact);
+  const widthSegments = buildRoadWidthSegments(roadsArtifact);
+  const placementByParentId = new Map();
+  let roadsideOffsetParentCount = 0;
+  let roadsideKeptLateralParentCount = 0;
+  let halfWidthFallbackParentCount = 0;
 
   const linked = [];
   let unresolvedParentCount = 0;
@@ -541,6 +635,19 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile 
     const axis = inferredRoadAxis(parent.point, orientationSegments, preferredSequenceIds);
     if (axis) inferredRoadAxisCount += entries.length;
     if (axis?.sourceSequenceMatched) sourceLocationSequenceMatchedPlateCount += entries.length;
+    const widthInfo = nearestRoadHalfWidth(parent.point, widthSegments, preferredSequenceIds);
+    const placement = roadsidePlacement(parent.point, axis, widthInfo,
+      entries.map((entry) => entry.plate?.properties?.['Ansiktsside, rettet mot']));
+    if (placement.movedM > 0.01) roadsideOffsetParentCount += 1;
+    else if (placement.keptSourceLateral) roadsideKeptLateralParentCount += 1;
+    if (widthInfo.source === 'fallback-3.5m') halfWidthFallbackParentCount += 1;
+    placementByParentId.set(Number(parent.source_object_id), {
+      pointEN: placement.pointEN,
+      yaw: plateYaw(entries[0].plate, axis).yaw,
+      movedM: placement.movedM,
+      halfWidthM: widthInfo.halfWidthM,
+      halfWidthSource: widthInfo.source,
+    });
     for (const item of layout.placed) {
       if (item.placement == null) fallbackPlacementCount += 1; else sourcePlacementCodeCount += 1;
       if (item.isSupplement) supplementaryPlateCount += 1;
@@ -548,7 +655,12 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile 
       signNumberCounts[item.profile.sign.code] = (signNumberCounts[item.profile.sign.code] ?? 0) + 1;
       const orientation = plateYaw(item.feature, axis);
       if (orientation.sourceSemantic) sourceOrientationSemanticCount += 1;
-      const ground = localPoint(parent.point, terrainPayload, sampleHeight, 0);
+      let ground;
+      try {
+        ground = localPoint(placement.pointEN, terrainPayload, sampleHeight, 0);
+      } catch {
+        ground = localPoint(parent.point, terrainPayload, sampleHeight, 0);
+      }
       instances.push({
         ...item,
         parent,
@@ -557,6 +669,27 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile 
         position: new THREE.Vector3(ground.x, ground.y + item.centerY, ground.z),
       });
     }
+  }
+
+  // Roadside placements for sign points without linked plates (support
+  // poles and generic fallback plates in the street-detail layer use these).
+  for (const feature of signPoints) {
+    const id = Number(feature.source_object_id);
+    if (placementByParentId.has(id) || !Array.isArray(feature.point)) continue;
+    const sequenceIds = sequenceIdsFromSourceLocation(feature.source_location);
+    const axis0 = inferredRoadAxis(feature.point, orientationSegments, sequenceIds);
+    const widthInfo0 = nearestRoadHalfWidth(feature.point, widthSegments, sequenceIds);
+    const placement0 = roadsidePlacement(feature.point, axis0, widthInfo0, []);
+    if (placement0.movedM > 0.01) roadsideOffsetParentCount += 1;
+    else if (placement0.keptSourceLateral) roadsideKeptLateralParentCount += 1;
+    if (widthInfo0.source === 'fallback-3.5m') halfWidthFallbackParentCount += 1;
+    placementByParentId.set(id, {
+      pointEN: placement0.pointEN,
+      yaw: plateYaw({}, axis0).yaw,
+      movedM: placement0.movedM,
+      halfWidthM: widthInfo0.halfWidthM,
+      halfWidthSource: widthInfo0.source,
+    });
   }
 
   const backingMaterial = new THREE.MeshStandardMaterial({ color: 0xaeb4b5, roughness: 0.42, metalness: 0.56 });
@@ -619,6 +752,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile 
   return Object.freeze({
     root,
     dispose,
+    placementByParentId,
     signPointsWithoutPlate: Object.freeze([...signPointsWithoutPlate]),
     requiredSupportTopMByParent,
     stats: Object.freeze({
@@ -637,6 +771,11 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile 
       source_orientation_semantic_plate_count: sourceOrientationSemanticCount,
       inferred_nearby_linear_axis_plate_count: inferredRoadAxisCount,
       source_location_sequence_matched_plate_count: sourceLocationSequenceMatchedPlateCount,
+      roadside_placement_parent_count: placementByParentId.size,
+      roadside_offset_parent_count: roadsideOffsetParentCount,
+      roadside_kept_source_lateral_parent_count: roadsideKeptLateralParentCount,
+      roadside_halfwidth_fallback_parent_count: halfWidthFallbackParentCount,
+      roadside_halfwidth_source: 'NVDB-width-overlay-or-3.5m-fallback',
       orientation_linear_source_feature_count: orientationSegments.length,
       presentation_slot_spread_plate_count: presentationSlotSpreadCount,
       sign_family_counts: Object.freeze({ ...familyCounts }),
@@ -648,7 +787,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile 
       profile: profile?.id ?? 'unknown',
       face_artwork: 'NVDB sign identity/text/color/category mapped to renderer-authored facsimile; official Statens vegvesen artwork is the next replacement source',
       orientation_semantics: 'plate plane uses source Ansiktsside plus matching NVDB veglenkesekvensid linear evidence when available, otherwise nearest admitted street-detail linear axis; front/back 180-degree direction is deliberately unresolved and faces are double-sided',
-      placement_semantics: 'NVDB Plasseringskode orders known vertical slots; equal codes share a slot and are presentation-spread horizontally; uncoded plates share an unknown slot; supplementary 8xx plates render below the non-supplement mount baseline',
+      placement_semantics: 'NVDB Plasseringskode orders known vertical slots; equal codes share a slot and are presentation-spread horizontally; uncoded plates share an unknown slot; supplementary 8xx plates render below the non-supplement mount baseline; XY is presentation-offset from the centreline-referenced NVDB point perpendicular to the inferred road axis to carriageway edge (NVDB width overlay half-width where available, else 3.5 m) + 1.0 m shoulder on the Ansiktsside-derived roadside, because admitted sign point geometry lies on the road axis (exact lateral source position is not in the admitted data)',
       truth_guard: 'traffic sign number/text/parent relation/placement code/facing semantic are source-backed; exact physical dimensions, exact same-slot arrangement, official artwork and front-face metering direction are not claimed until separately admitted',
     }),
   });

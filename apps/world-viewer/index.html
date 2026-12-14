@@ -2,13 +2,143 @@
 <html lang="no">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#081115" />
     <meta name="description" content="Norge World Engine · Walkable Nannestad ground-level viewer" />
     <title>Norge World Engine · Walkable Nannestad</title>
+    <style>
+      :root{--nwe-bg:#05080b;--nwe-text:#eef5f1;--nwe-muted:#9aada6;--nwe-faint:#7c8f87;--nwe-aurora:#98f0c3;--nwe-ice:#cfe8e2;--nwe-line:#c5e7db24;--nwe-serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;--nwe-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--nwe-mono:ui-monospace,"SFMono-Regular","SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace}
+      html,body{margin:0;background:var(--nwe-bg);color-scheme:dark}
+      #nwe-startup{box-sizing:border-box;position:fixed;inset:0;z-index:999;display:grid;place-items:center;overflow:auto;padding:clamp(16px,4vw,32px);background:radial-gradient(70% 55% at 78% 6%,#2f7f662e,transparent 62%),radial-gradient(52% 42% at 14% 20%,#1f53662b,transparent 64%),radial-gradient(46% 38% at 50% 106%,#3756494a,transparent 70%),var(--nwe-bg);color:var(--nwe-text);text-align:center;font:15px/1.6 var(--nwe-sans);-webkit-font-smoothing:antialiased}
+      #nwe-startup::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.055;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E")}
+      #nwe-startup [hidden],#nwe-startup[hidden]{display:none}
+      #nwe-startup .startup-panel{position:relative;box-sizing:border-box;width:min(94vw,34rem);padding:clamp(26px,6vw,46px) clamp(20px,5vw,44px) clamp(22px,5vw,34px);border:1px solid var(--nwe-line);border-radius:22px;background:linear-gradient(158deg,#0d1c20c9,#060d10a6);box-shadow:0 40px 120px -55px #000,inset 0 1px 0 #ffffff0d;backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%)}
+      #nwe-startup .startup-panel::after{content:"";position:absolute;inset:auto 12% 0;height:1px;background:linear-gradient(90deg,transparent,#98f0c380,transparent)}
+      #nwe-startup p{margin:.55em 0;line-height:1.6;color:var(--nwe-muted)}
+      #nwe-startup .startup-key{margin:0;font:600 10px/1.5 var(--nwe-mono);letter-spacing:.24em;text-transform:uppercase;color:var(--nwe-aurora)}
+      #nwe-startup h1{margin:.4em 0 .22em;font-family:var(--nwe-serif);font-weight:400;font-size:clamp(3.4rem,13vw,5.8rem);line-height:.9;letter-spacing:-.05em;background:linear-gradient(108deg,#fff 0%,var(--nwe-ice) 42%,#8fb5aa 72%,#fff 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:nwe-sheen 16s ease-in-out infinite}
+      #nwe-startup .startup-spinner{position:relative;display:block;width:42px;height:42px;margin:0 auto 1.25rem;border-radius:50%;border:1px solid #98f0c340}
+      #nwe-startup .startup-spinner::before{content:"";position:absolute;inset:-1px;border-radius:50%;border:1px dashed #98f0c38c;animation:nwe-spin 9s linear infinite}
+      #nwe-startup .startup-spinner::after{content:"";position:absolute;top:50%;left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:var(--nwe-aurora);box-shadow:0 0 16px var(--nwe-aurora);animation:nwe-pulse 2.6s ease-in-out infinite}
+      #nwe-startup .startup-progress{width:min(100%,25rem);margin:1.5rem auto .6rem;text-align:left}
+      #nwe-startup .startup-meter{width:100%;height:5px;display:block;appearance:none;-webkit-appearance:none;border:0;border-radius:99px;overflow:hidden;background:#132326;box-shadow:inset 0 0 0 1px #c5e7db14}
+      #nwe-startup .startup-meter::-webkit-progress-bar{background:#132326}
+      #nwe-startup .startup-meter::-webkit-progress-value{background:linear-gradient(90deg,#4fbf98,var(--nwe-aurora));border-radius:99px;box-shadow:0 0 18px #98f0c380}
+      #nwe-startup .startup-meter::-moz-progress-bar{background:linear-gradient(90deg,#4fbf98,var(--nwe-aurora));border-radius:99px}
+      #nwe-startup .startup-progress-label{display:flex;justify-content:space-between;gap:8px;font:10px/1.6 var(--nwe-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--nwe-faint);font-variant-numeric:tabular-nums}
+      #nwe-startup #nwe-progress-percent{color:var(--nwe-aurora);font-weight:700}
+      #nwe-startup #nwe-load-active{margin:.9em 0 0;font:10px/1.6 var(--nwe-mono);letter-spacing:.06em;color:var(--nwe-faint)}
+      #nwe-startup .startup-slow{font-size:.84rem;color:var(--nwe-muted)}
+      #nwe-startup .startup-meta{display:flex;justify-content:center;gap:1.1rem;margin:1.2em 0 0;font:9px/1.5 var(--nwe-mono);letter-spacing:.14em;text-transform:uppercase;color:var(--nwe-faint)}
+      #nwe-startup .startup-meta span{position:relative}
+      #nwe-startup .startup-meta span+span::before{content:"·";position:absolute;left:-.75rem;opacity:.6}
+      #nwe-startup #nwe-load-error{color:#ffb59e}
+      #nwe-startup #nwe-verified{display:block;margin-top:1rem;font:9px/1.6 var(--nwe-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--nwe-faint)}
+      #nwe-startup a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 1.1rem;margin:.75rem .25rem 0;border:1px solid #c5e7db47;background:#98f0c30f;color:var(--nwe-ice);border-radius:999px;text-decoration:none;font:600 10px/1 var(--nwe-mono);letter-spacing:.14em;text-transform:uppercase;transition:border-color .2s,background .2s,color .2s}
+      #nwe-startup a:hover{border-color:var(--nwe-aurora);color:var(--nwe-aurora)}
+      #nwe-retry{background:var(--nwe-aurora);color:#06170f!important;border-color:var(--nwe-aurora)}
+      #nwe-retry:hover{background:#b6ffd8;color:#06170f!important}
+      #nwe-startup a:focus-visible{outline:2px solid var(--nwe-aurora);outline-offset:4px}
+      #nwe-startup[data-state="error"] .startup-spinner{display:none}
+      #nwe-startup[data-state="error"] .startup-panel{background:linear-gradient(158deg,#201416cc,#0f0a0bb8);border-color:#ffb59e3d}
+      #nwe-startup[data-state="error"] .startup-panel::after{background:linear-gradient(90deg,transparent,#ffb59e80,transparent)}
+      @keyframes nwe-spin{to{transform:rotate(360deg)}}
+      @keyframes nwe-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.78)}}
+      @keyframes nwe-sheen{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+      @media(prefers-reduced-motion:reduce){#nwe-startup .startup-spinner::before,#nwe-startup .startup-spinner::after,#nwe-startup h1{animation:none}}
+      @media(max-width:520px){#nwe-startup .startup-meta{display:none}#nwe-startup .startup-panel{border-radius:18px}}
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app" inert></div>
+    <section id="nwe-startup" data-state="loading" aria-label="Oppstart av Nannestad">
+      <div class="startup-panel">
+        <div class="startup-spinner" aria-hidden="true"></div>
+        <p class="startup-key">Norge World Engine</p>
+        <h1>Nannestad</h1>
+        <p id="nwe-load-status" role="status">Laster spillkoden …</p>
+        <div class="startup-progress">
+          <div class="startup-progress-label"><span id="nwe-progress-count">0 av 15 steg fullført</span><span id="nwe-progress-percent" aria-hidden="true">0 %</span></div>
+          <progress class="startup-meter" id="nwe-progress" value="0" max="15" aria-label="Fullførte lastesteg" aria-describedby="nwe-progress-count">0 av 15</progress>
+        </div>
+        <p id="nwe-load-active" hidden></p>
+        <p class="startup-meta" aria-hidden="true"><span>EPSG:25832</span><span>NN2000</span><span>1 m</span></p>
+        <p id="nwe-load-slow" class="startup-slow" hidden>Dette tar litt tid. Du kan vente eller prøve på nytt.</p>
+        <p id="nwe-load-error" role="alert" hidden></p>
+        <small id="nwe-verified" aria-live="off"></small>
+        <div id="nwe-recovery" hidden><a id="nwe-retry" href="">Prøv på nytt</a><a id="nwe-safe" href="" hidden>Start med lettere grafikk</a></div>
+        <noscript><style>#nwe-startup .startup-spinner,#nwe-load-status,#nwe-startup .startup-progress{display:none}</style><p>Slå på JavaScript for å starte spillet.</p></noscript>
+      </div>
+    </section>
+    <script>
+      (() => {
+        const screen = document.getElementById('nwe-startup');
+        const app = document.getElementById('app');
+        const status = document.getElementById('nwe-load-status');
+        const active = document.getElementById('nwe-load-active');
+        const progress = document.getElementById('nwe-progress');
+        const count = document.getElementById('nwe-progress-count');
+        const percent = document.getElementById('nwe-progress-percent');
+        const slow = document.getElementById('nwe-load-slow');
+        const error = document.getElementById('nwe-load-error');
+        const recovery = document.getElementById('nwe-recovery');
+        const safe = document.getElementById('nwe-safe');
+        const messages = {
+          files: 'Spillfilene kunne ikke lastes. Prøv igjen, eller sjekk tilkoblingen.',
+          world: 'Kartet eller en spillressurs kunne ikke lastes. Prøv på nytt.',
+          graphics: 'Grafikken kunne ikke startes. Prøv med lettere grafikk.',
+          graphicsLost: 'Nettleseren mistet tilgangen til grafikken. Start spillet på nytt.',
+          general: 'Spillet kunne ikke starte. Prøv på nytt.'
+        };
+        const safeUrl = new URL(location.href);
+        safeUrl.searchParams.set('renderer', 'webgl2');
+        safeUrl.searchParams.set('graphics', 'low');
+        for (const key of ['vegetation','textures','shadows','aa','res','lighting']) safeUrl.searchParams.set(key,'auto');
+        safeUrl.searchParams.set('effects','0');
+        safe.href = safeUrl.href;
+        const timer = setTimeout(() => {
+          if (screen.dataset.state !== 'loading') return;
+          slow.hidden = false;
+          recovery.hidden = false;
+        }, 8000);
+        function fail(code) {
+          clearTimeout(timer);
+          screen.hidden = false;
+          app.inert = true;
+          screen.dataset.state = 'error';
+          status.hidden = slow.hidden = active.hidden = true;
+          error.hidden = false;
+          error.textContent = messages[code] || messages.general;
+          recovery.hidden = false;
+          safe.hidden = code !== 'graphics' && code !== 'graphicsLost';
+        }
+        window.addEventListener('nwe:startup', ({detail}) => {
+          if (detail.state === 'error') return fail(detail.code);
+          if (screen.dataset.state !== 'loading') return;
+          if (detail.state === 'ready') {
+            clearTimeout(timer);
+            screen.dataset.state = 'ready';
+            screen.hidden = true;
+            app.inert = false;
+          } else if (detail.state === 'progress') {
+            progress.max = detail.total;
+            progress.value = detail.done;
+            const label = detail.done + ' av ' + detail.total;
+            count.textContent = label + ' steg fullført';
+            percent.textContent = Math.floor(100 * detail.done / detail.total) + ' %';
+            progress.textContent = label;
+            active.textContent = detail.active.length ? 'Pågår: ' + detail.active.join(' · ') : '';
+            active.hidden = detail.active.length === 0;
+          } else if (detail.state === 'loading') {
+            status.textContent = detail.message;
+          }
+        });
+        window.addEventListener('error', event => {
+          if (event.target instanceof HTMLScriptElement && event.target.type === 'module' && screen.dataset.state === 'loading') fail('files');
+        }, true);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -35,6 +35,16 @@ private:
     UPROPERTY(EditDefaultsOnly, Category = "Character|Human")
     TSoftClassPtr<UAnimInstance> HumanAnimationBlueprint;
 
+    enum class ETravel { Foot, Drone, Driver };
+    ETravel Travel = ETravel::Foot;
+    bool bBrake = false;
+
+    void Fly();
+    void Drive();
+    void Walk();
+    void Altitude(float Value);
+    void JumpOrBrake();
+    void ReleaseJumpOrBrake();
     void MoveForward(float Value);
     void MoveRight(float Value);
     void TurnAtRate(float Value);

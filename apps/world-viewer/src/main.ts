@@ -405,5 +405,54 @@ async function runTerrainLab() {
   });
 }
 
-if (labMode) void runTerrainLab();
-else void runDefaultPreview();
+type BootDetail = {state: 'loading'; message: string} | {state: 'error'; code: string} | {state: 'progress'; done: number; total: number; active: string[]} | {state: 'ready'};
+function startup(detail: BootDetail) {
+  window.dispatchEvent(new CustomEvent('nwe:startup', { detail }));
+}
+const exploreSteps = {
+  code: 'spillkode', graphics: 'grafikkmotor', world: 'terreng, veier og bygninger',
+  horizon: 'horisont', neighbourhood: 'nærområde', materials: 'materialer',
+  lights: 'lys', surfaces: 'bakke og veier', plants: 'planter', trees: 'trær',
+  vehicles: 'kjøretøy', people: 'personer', buildings: 'bygninger og fasader',
+  lamps: 'gatelys', frame: 'første 3D-bilde',
+};
+function loadingSteps(labels: Record<string, string>) {
+  const active = new Set<string>();
+  const done = new Set<string>();
+  return (step: string, completed = false) => {
+    if (!Object.hasOwn(labels, step) || done.has(step)) return;
+    if (completed) { active.delete(step); done.add(step); }
+    else active.add(step);
+    startup({ state: 'progress', done: done.size, total: Object.keys(labels).length, active: [...active].map(key => labels[key]) });
+  };
+}
+async function start() {
+  let reason = 'general';
+  try {
+    const preview = labMode || location.pathname.endsWith("preview1.html") || [...params.keys()].some(k => k.startsWith("preview") || k === "treeProof");
+    if (preview) {
+      const progress = loadingSteps({ preview: 'forhåndsvisning' });
+      progress('preview');
+      if (labMode) await runTerrainLab(); else await runDefaultPreview();
+      progress('preview', true);
+    } else {
+      const progress = loadingSteps(exploreSteps);
+      reason = 'files';
+      progress('code');
+      const module = await import("./explore/viewer.mjs");
+      progress('code', true);
+      reason = 'general';
+      await module.explore(app, params, (message: string) => startup({ state: 'loading', message }), progress);
+    }
+    startup({ state: 'ready' });
+  } catch (error) {
+    console.error(error);
+    if (error instanceof Error) {
+      if (error.message === 'NWE_GRAPHICS_LOAD_FAILED') reason = 'graphics';
+      if (error.message === 'NWE_WORLD_LOAD_FAILED') reason = 'world';
+    }
+    startup({ state: 'error', code: reason });
+  }
+}
+app.addEventListener('webglcontextlost', () => startup({ state: 'error', code: 'graphicsLost' }), true);
+void start();

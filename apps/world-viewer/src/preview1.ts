@@ -36,7 +36,7 @@ function assertManifest(value: any) {
   return value;
 }
 
-async function fetchPreviewManifest(manifestUrl: string, fetchImpl: typeof globalThis.fetch) {
+export async function fetchPreviewManifest(manifestUrl: string, fetchImpl: typeof globalThis.fetch) {
   const response = await fetchImpl(manifestUrl, { cache: 'no-store' });
   if (!response.ok) throw new Error(`PREVIEW_MANIFEST_FETCH: ${response.status} ${manifestUrl}`);
   return assertManifest(await response.json());
@@ -89,7 +89,7 @@ function lifecycleCheckpoint(label: string, state: any) {
   };
 }
 
-async function loadTerrain(manifest: any, manifestUrl: string, onPhase: (phase: string) => void, fetchImpl: typeof globalThis.fetch, graphicsProfile: any) {
+export async function loadTerrain(manifest: any, manifestUrl: string, onPhase: (phase: string) => void, fetchImpl: typeof globalThis.fetch, graphicsProfile: any) {
   const terrainBundleUrl = absoluteUrl(manifest.terrain.bundle, manifestUrl);
   const center = centerFromBounds(manifest.tile.bounds);
   const descriptor = { id: manifest.tile.id, centerE: center.e, centerN: center.n };

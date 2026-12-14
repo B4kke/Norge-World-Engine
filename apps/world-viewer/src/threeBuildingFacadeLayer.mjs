@@ -38,6 +38,7 @@ function profileBudgets(profile) {
   switch (profile?.id) {
     case 'low': return { windows: 650, doors: 70 };
     case 'balanced': return { windows: 1450, doors: 105 };
+    case 'district': return { windows: 12000, doors: 500 };
     case 'high': return { windows: 2700, doors: 155 };
     case 'ultra': return { windows: 4300, doors: 195 };
     default: return { windows: 1450, doors: 105 };
@@ -102,7 +103,7 @@ function pushFacadeInstances(feature, payload, windowTransforms, doorTransforms,
   const variant = buildingSurfaceStyle(feature).variant;
   const height = wallHeight(feature);
   const floors = Math.max(1, Math.min(6, Math.floor(height / policy.floorHeight)));
-  const doorEdgeIndex = deterministicIndex(feature, polygon.length);
+  const doorEdgeIndex = feature.entrance_edge ?? deterministicIndex(feature, polygon.length);
   const signedArea = polygon.reduce((sum, point, i) => {
     const next = polygon[(i + 1) % polygon.length];
     return sum + point[0] * next[1] - next[0] * point[1];
@@ -126,8 +127,8 @@ function pushFacadeInstances(feature, payload, windowTransforms, doorTransforms,
     // Building wall vertices are DTM-grounded separately. Each wall triangle
     // interpolates between its endpoint heights; facade panels must use that
     // same interpolation instead of re-sampling a different 1 m DTM pixel.
-    const groundA = sampleTerrain(payload, a[0], a[1]);
-    const groundB = sampleTerrain(payload, b[0], b[1]);
+    const groundA = feature.floor_m ?? sampleTerrain(payload, a[0], a[1]);
+    const groundB = feature.floor_m ?? sampleTerrain(payload, b[0], b[1]);
 
     if (edgeIndex === doorEdgeIndex && doorTransforms.length < budgets.doors && length >= policy.doorWidth + 0.5) {
       const e = (a[0] + b[0]) * 0.5;
