@@ -130,7 +130,8 @@ def summarize(candidate,meshes):
             "segmented_failure":p.get("segmented_roof_attempt",{}).get("reason"),
             "native_tin_evidence":p.get("native_support",p.get("native_roof_tin_attempt",{})),
             "temporal_selection":b.get("temporal_selection"),
-            "structural_evidence":{k:v for k,v in (p if p.get("method")=="supported-structural-roof" else b.get("structural_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")}})
+            "structural_evidence":{k:v for k,v in (p if p.get("method")=="supported-structural-roof" else b.get("structural_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")},
+            "native_photo_evidence":{k:v for k,v in (p if p.get("method")=="native-photo-structural-roof" else b.get("native_photo_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")}})
     return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
             "status_counts":dict(Counter(b["status"] for b in records)),"buildings":records}
 
@@ -203,7 +204,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
             checkpoint(output/"area-report.json",report)
             target=output/photo;target.mkdir()
             (target/"footprints.json").write_bytes(fp.read_bytes())
-            for variant in (("A","B","C","D","E") if extended else ("A","B","C")):
+            for variant in (("A","B","C","D","E","F") if extended else ("A","B","C")):
                 if variant=="B":
                     manifest["multisource_roof_previews"]=True
                     for name,key in (("roof_lidar_secondary","lidar-417"),("roof_dom_secondary","dom-5pkt"),("roof_dtm_secondary","dtm-5pkt")):
@@ -212,6 +213,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                 if variant=="C":manifest["native_roof_tin_previews"]=True
                 if variant=="D":manifest["temporal_fusion"]=True
                 if variant=="E":manifest["structural_roof_previews"]=True
+                if variant=="F":manifest["native_photo_roof_previews"]=True
                 grid_dir=root/"candidate-grids"
                 print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
                 start=time.perf_counter()
@@ -233,7 +235,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                 if blob is not None:
                     path=target/(variant+".glb");path.write_bytes(blob)
                     summary["glb_sha256"]=digest(path);summary["glb_bytes"]=len(blob)
-                    if variant in ("C","E"):
+                    if variant in ("C","E","F"):
                         ready=target/(variant+"-material-ready.glb")
                         ready.write_bytes(glb_bytes(candidate,completed_preview=True,material_ready=True))
                         summary["material_ready_glb_sha256"]=digest(ready)
@@ -254,7 +256,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
             sample["native_tin_lost_closed_ids"]=sorted(bset-cset)
             if extended:
                 previous=c
-                for name in ("D","E"):
+                for name in ("D","E","F"):
                     current=sample["variants"][name]
                     if current["ground_grid_sha256"]!=c["ground_grid_sha256"]:
                         raise ValueError("extended roof policy changed primary ground")
@@ -262,8 +264,10 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                     after={x["source_id"] for x in current["buildings"] if x["exported"]}
                     sample[name+"_new_closed_ids"]=sorted(after-before)
                     sample[name+"_lost_closed_ids"]=sorted(before-after)
+                    if name in ("E","F") and before-after:
+                        raise ValueError("additive roof fallback lost an existing preview")
                     previous=current
-                print("EXTENDED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),**{name:sample["variants"][name]["exported_count"] for name in ("C","D","E")},**{name:sample[name] for name in ("D_new_closed_ids","D_lost_closed_ids","E_new_closed_ids","E_lost_closed_ids")}}),flush=True)
+                print("EXTENDED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),**{name:sample["variants"][name]["exported_count"] for name in ("C","D","E","F")},**{name:sample[name] for name in ("D_new_closed_ids","D_lost_closed_ids","E_new_closed_ids","E_lost_closed_ids","F_new_closed_ids","F_lost_closed_ids")}}),flush=True)
             sample["ground_grid_byte_identical"]=True
             checkpoint(output/"area-report.json",report)
             print("BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),
@@ -278,7 +282,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("archives",nargs="+",type=Path);p.add_argument("--output",required=True,type=Path)
     p.add_argument("--osm-replay",type=Path,help="Prior evidence directory with exact OSM snapshot and archive binding; no map API request")
-    p.add_argument("--extended",action="store_true",help="D: temporal policy; E: structural roof fallback")
+    p.add_argument("--extended",action="store_true",help="D: temporal policy; E: structural roof fallback; F: native photo XYZ fallback")
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
     reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay,extended=a.extended) for archive in a.archives]
     (a.output/"report.json").write_text(json.dumps({"status":"EXPERIMENT_ONLY","areas":reports},indent=2,allow_nan=False)+"\n")

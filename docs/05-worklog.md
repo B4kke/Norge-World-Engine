@@ -783,3 +783,12 @@ Phase 24 review: all 56 reconstruction regressions passed at 9eca514 (4965983320
 - **Next:** inspect D/E real results and address dominant measured rejection; retain accepted assets and primary ground.
 
 Phase 26 self-review: moved the structural fallback after existing compatible multisource and historical preview attempts. E must not replace a successful D candidate merely because the new method runs earlier. Removed unused import. CI required on final head.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-27 native photogeometry fallback
+
+- **What:** preserve original valid photo class 0/1/6 XYZ via existing RoofPointIndex; fit unresolved buildings from raw points after all previous preview methods. Apply original low-surface/raster vetoes plus native nearest-neighbour support and equal-bin residual checks. Add separate F arm, ensure E/F cannot lose prior exported IDs and preserve ground hashes. Do not cancel an in-progress real-source job.
+- **Why:** raster p90 and centroid quantization can discard useful roof geometry; exploit original points without replacing accepted candidates or claiming raw photo classes are measured roof classes.
+- **Result / evidence:** phase 26 real-source-release-inventory 49668869549 passed; phase 26 building and synthetic results still pending at start. Phase 27 implementation and raw-coordinate/negative-gap fixture added; CI pending. No measured coverage improvement claimed.
+- **Changed:** compiler, structural preview, real probe, hybrid tests, workflow and docs.
+- **Next:** inspect actual D/E/F result and classify remaining failures, with unchanged ground and original accepted geometry.

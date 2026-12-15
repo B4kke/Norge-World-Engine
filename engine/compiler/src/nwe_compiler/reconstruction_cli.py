@@ -141,7 +141,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
             raw_roof["lidar"]=RoofPointIndex(xyz[cls==6])
         for key in ("ground","roof","vegetation","surface"):
             raw_grids["lidar_"+key+"_return_count"]=layers[key+"_count"]
-    mesh_grids={}; facade_index=None;point_facade_index=None
+    mesh_grids={}; facade_index=None;point_facade_index=None;native_photo_index=None
     if "photogeometry" in paths:
         try:
             if paths["photogeometry"].suffix.lower()==".npz":
@@ -163,6 +163,8 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 photo_xyz,photo_cls,report=read_las_tile(paths["photogeometry"],grid,sources["photogeometry"])
                 valid_photo=~np.isin(photo_cls,[7,18])
                 photo_xyz,photo_cls=photo_xyz[valid_photo],photo_cls[valid_photo]
+                if manifest.get("native_photo_roof_previews") is True:
+                    native_photo_index=RoofPointIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
                 if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
                     point_facade_index=PointFacadeIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
                 surface["photogeometry"],photo_count=grid_points(grid,photo_xyz,quantile=.9,min_count=1)
@@ -493,6 +495,25 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 record["preview_completion"]=alternative
             else:
                 record["structural_roof_attempt"]=alternative
+        if (manifest.get("native_photo_roof_previews") is True
+                and manifest.get("complete_building_previews") is True
+                and native_photo_index is not None and "photogeometry" in roof_sources
+                and record["status"]!="historical-roof-withheld"
+                and record.get("shell",{}).get("status")!="candidate"
+                and record.get("preview_completion",{}).get("status")!="preview-candidate"):
+            from .reconstruction_structural_roof import native_photo_roof_preview
+            raw=native_photo_index.query(geom,grid,ground["height"])
+            alternative=native_photo_roof_preview(x,y,inside,
+                roof_sources["photogeometry"][r0:r1,c0:c1],
+                ground["height"][r0:r1,c0:c1],geom,raw,
+                support_cell=photo_support,ground_at=ground_at)
+            if alternative["status"]=="preview-candidate":
+                alternative.update(original_status=record["status"],
+                    source_normalization=provenance["photogeometry"].get("normalization",{}),
+                    prior_completion_failure=record.get("preview_completion",{}))
+                record["preview_completion"]=alternative
+            else:
+                record["native_photo_roof_attempt"]=alternative
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)

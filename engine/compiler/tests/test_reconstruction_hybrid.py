@@ -514,4 +514,34 @@ class StructuralRoofTests(unittest.TestCase):
         self.assertEqual(run(z,{**model,"holdout_rmse_m":.5})["reason"],"no-validated-structural-model")
         self.assertEqual(run(z,{**model,"z_origin":111.})["reason"],"structural-observation-disagreement")
 
+
+
+class NativePhotoRoofTests(unittest.TestCase):
+    def test_native_fit_and_no_large_gap(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_structural_roof import native_photo_roof_preview
+        p=box(0,0,16,12)
+        x,y=np.meshgrid(np.arange(.1,16,.2),np.arange(.1,12,.2))
+        inside=np.ones(x.shape,bool);ground=np.full(x.shape,100.)
+        # Original sample coordinates differ from the occupied raster centres.
+        xx,yy=np.meshgrid(np.arange(.26,16,.5),np.arange(.28,12,.5))
+        raw=np.column_stack((xx.ravel(),yy.ravel(),(110.+.1*xx+.08*yy).ravel()))
+        z=np.full(x.shape,np.nan)
+        z[np.floor(raw[:,1]/.2).astype(int),np.floor(raw[:,0]/.2).astype(int)]=raw[:,2]
+        def run(points=raw,surface=z):
+            return native_photo_roof_preview(x,y,inside,surface,ground,p,points,
+                support_cell=.6,ground_at=lambda a,b:100.)
+        result=run()
+        self.assertEqual(result["status"],"preview-candidate",result)
+        self.assertEqual(result["support_basis"],"native-photo-xyz-not-classified-roof")
+        self.assertLess(result["native_fit"]["holdout_rmse_m"],.05)
+        self.assertLess(result["fine_occupancy"],.2)
+        self.assertEqual(result["shell"]["status"],"candidate")
+        keep=~((raw[:,0]>4)&(raw[:,0]<12)&(raw[:,1]>3)&(raw[:,1]<9))
+        self.assertEqual(run(raw[keep])["status"],"unresolved")
+        self.assertEqual(run(surface=np.where(np.isfinite(z),z+1.,z))["reason"],
+                         "native-photo-raster-disagreement")
+        self.assertEqual(run(surface=np.where(np.isfinite(z)&(x<4),100.,z))["reason"],
+                         "insufficient-or-incompatible-roof-observations")
+
 if __name__=="__main__": unittest.main()

@@ -379,3 +379,6 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 
 
 **NWE-RECON-26 (implemented experiment, CI pending):** user prioritizes native compiler progress. Separate real D temporal and E structural arms; compare new/lost object IDs and exact ground hashes against C. Evaluate sparse structural preview and its rejection breakdown before further changes. External comparator deferred, not a dependency. Existing SURFACE/LUMEN handoff proceeds independently.
+
+
+**NWE-RECON-27 (implemented experiment, CI pending):** F adds native photo XYZ structural fallback only after existing successful previews, with independent spatial fit holdout, native support, retained raster veto and per-bin residual checks. Real comparison must preserve E/F exported IDs and primary ground hashes. Phase 26 real-source inventory passed; D/E results still pending at start. No external comparator needed. Inspect actual results before further roof model changes.

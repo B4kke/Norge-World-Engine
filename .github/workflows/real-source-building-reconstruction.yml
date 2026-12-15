@@ -17,11 +17,11 @@ permissions:
   actions: read
 concurrency:
   group: real-source-building-reconstruction-profiled-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   building-ab:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -63,7 +63,7 @@ jobs:
         run: |
           [[ "$REPLAY_RUN_ID" =~ ^[0-9]+$ ]] || exit 2
           gh run download "$REPLAY_RUN_ID" --repo "$GITHUB_REPOSITORY" --name real-building-reconstruction-evidence --dir "$RUNNER_TEMP/nwe-baseline-evidence"
-      - name: Compile source-backed closed building previews A/B/C
+      - name: Compile source-backed closed building previews
         run: |
           replay=(--extended)
           if [[ -d "$RUNNER_TEMP/nwe-baseline-evidence" ]]; then replay=(--osm-replay "$RUNNER_TEMP/nwe-baseline-evidence"); fi

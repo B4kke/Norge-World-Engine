@@ -1374,3 +1374,21 @@ observations or changes to primary ground. D enables temporal arbitration; E
 adds the structural path. Ordinary real-source CI includes D/E, exact old
 A/B/C replay mode remains unchanged. Report per-object additions and losses,
 separate evidence, and material-ready E geometry only as an experiment.
+
+
+## Phase 27: native photogeometry structural fallback
+
+Opt-in native_photo_roof_previews indexes original valid photo class 0/1/6 XYZ,
+queries elevated points inside the exact footprint and uses existing fit_roof
+at native support scale with its train/validation/holdout contract. Generic
+photo points are not relabelled class 6. The raw candidate runs only after all
+prior preview paths fail, never for a historical-withheld building. Support
+uses original XY, observed residuals use original Z and equally weighted
+spatial bins; the original raster low-surface and P90 residual checks remain
+as separate vetoes. Same-survey observations are not independent validation.
+Existing footprint, foundation and closed-shell checks remain; no primary
+raster change. F compares to E, rejects loss of prior exported IDs, exports
+material-ready F geometry only as experiment. Ordinary CI includes A–F;
+legacy exact A/B/C replay remains available. Real-source workflow no longer
+cancels active evidence on a subsequent push; 45-minute budget. No new
+external dependency, threshold calibration or runtime admission.
