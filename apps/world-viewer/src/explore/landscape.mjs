@@ -175,8 +175,10 @@ export async function surfaces(scene,terrain,materials,district,cover,profile,ch
     colors[i]=light*(.64+macro(x,z)-macro(x,z,1)-pitch*.16);
     colors[i+1]=light*(1.06+pitch*.18);
     colors[i+2]=light*(.86+macro(x,z,2)*.55);
-    const tint=groundTint(openGeo,mesh.metadata.origin[0]+x,mesh.metadata.origin[1]-z);
-    for(let c=0;c<3;c++)colors[i+c]*=tint[c];
+    if(openGeo!==EMPTY_GEO){
+      const tint=groundTint(openGeo,mesh.metadata.origin[0]+x,mesh.metadata.origin[1]-z);
+      for(let c=0;c<3;c++)colors[i+c]*=tint[c];
+    }
   }
   const surfaces=await groundCover(district,profile,materials.roadAsphalt,grass,normal,checked);
   const {road,lot,shoulder}=surfaces;
@@ -224,8 +226,10 @@ export async function surfaces(scene,terrain,materials,district,cover,profile,ch
     const light=outer(x,z)*(.89+.09*Math.sin(x*.07+z*.02));
     const field=outer(x,z,2);
     tones.set([light*(.64+field*.94),light*(1.06-field*.14),light*(.99-field*.27)],i);
-    const tint=groundTint(openGeo,mesh.metadata.origin[0]+x,mesh.metadata.origin[1]-z);
-    for(let c=0;c<3;c++)tones[i+c]*=tint[c];
+    if(openGeo!==EMPTY_GEO){
+      const tint=groundTint(openGeo,mesh.metadata.origin[0]+x,mesh.metadata.origin[1]-z);
+      for(let c=0;c<3;c++)tones[i+c]*=tint[c];
+    }
   }
   const outerLawn=new T.Mesh(geometry({...frame,colors:tones}),surfaces.lawn);
   outerLawn.receiveShadow=true;
