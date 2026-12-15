@@ -694,3 +694,11 @@ Implemented opt-in hybrid fitting, independently sampled tree roots and crown-sl
 - **Result / evidence:** 50 reconstruction tests and baseline passed at 7b1e90c (49640735034 / 49640734427), including raw class-1 LiDAR-only and supplemental DOM roof volumes, additional terrain coverage, unresolved conflicts and incompatible rival rejection. Empty photo tile regression added at 9101cc8 (49641078125). No actual survey data or renderer validation. No multi-campaign vegetation authority or canonical promotion.
 - **Changed:** reconstruction_ground_fusion.py, reconstruction_roof_fusion.py, reconstruction_cli.py, reconstruction_ingest.py, test_multisource_reconstruction.py, docs.
 - **Next:** when the real uploaded source package is available, verify actual binary hashes, native resolution, CRS/datum and acquisition metadata, then run A/B with explicit ground and roof source contribution reports.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 phase 19
+- **What:** read-only CI inventory and four real-input terrain probes, release and member digest validation, compound GeoTIFF CRS compatibility fix with regression.
+- **Why:** actual 1km release clips now available; first real raster probe failed on GDAL EPSG:5972 WKT (49643759667).
+- **Result / evidence:** 47,779,333 point records, eight height rasters; zero classified roof/vegetation points in four LiDAR clouds. Actual terrain probe passed at 7f4e01e (49644553408), 51 reconstruction tests (49644553423) and baseline (49644553400) passed. Four 100m tiles at 20cm: 16,839 new ground conflicts and 64,947 cells selected from secondary class-2 LiDAR, no new valid coverage; primary DTM already near complete. No full-area or building/vegetation reconstruction claim. No original native raster resolution or exact acquisition intervals verified from release alone.
+- **Changed:** release inventory and probe modules/workflow, reconstruction_ingest, reconstruction_cli, tests, documentation. Raw data remain release assets.
+- **Next:** identify causes of local ground disagreement without erasing evidence, resolve source-native metadata, supply verified footprint geometry and implement dual-photo campaign handling before full reconstruction.
