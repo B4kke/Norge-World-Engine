@@ -27,7 +27,7 @@ from .reconstruction_canopy_inference import infer_canopy_returns
 from .reconstruction_roof_detail import roof_detail
 from .reconstruction_completion import complete_from_surface
 from .reconstruction_segmented_roof import segmented_roof_preview
-from .reconstruction_roof_fusion import fuse_roof_evidence, roof_source_codes
+from .reconstruction_roof_fusion import fuse_roof_evidence, roof_source_codes, audit_fused_roof
 from .reconstruction_asset_fit import fit_tree_assets
 from .reconstruction_object_fit import object_candidates, building_fidelity, clearance_checker
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
@@ -400,6 +400,11 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     candidate=segmented_roof_preview(lg,geom,mixed,base,support_cell=scale)
                     candidate.update(method="compatible-multisource-piecewise-planar",source="multisource-roof-hypothesis",
                         original_status=record["status"],source_contributions=qa,prior_completion_failure=old_preview)
+                    if candidate["status"]=="preview-candidate":
+                        candidate["source_residual_audit"]=audit_fused_roof(lg,mixed,code,candidate)
+                        if candidate["source_residual_audit"]["status"]!="consistent":
+                            candidate.update(status="unresolved",reason="per-source-residual-failed")
+                            candidate.pop("shell",None)
                     if candidate["status"]=="preview-candidate":
                         qa["used_in_preview"]=True
                         record["preview_completion"]=candidate
