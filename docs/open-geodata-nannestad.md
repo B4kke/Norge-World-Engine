@@ -241,3 +241,32 @@ not nearest geometry or fabricated signal timings.
   individual source dimensions. No pinned dataset is silently promoted.
 - `test_road_network.mjs` is part of the viewer build; browser QA is
   still required at Torg, roundabout, sidewalks and local road junctions.
+
+
+### Reduced NPC vehicle dynamics and intersection admission
+
+- NPC movement uses vehicle-specific mass/power, wheelbase, track and centre
+  of gravity where the existing vehicle presets provide them; bus parameters
+  are approximate. A deterministic driver variation adjusts comfortable
+  acceleration and cruise target. The 60 Hz reduced solver includes grade,
+  wet/gravel grip, combined lateral/longitudinal acceleration limits and
+  jerk-limited pedal response with emergency and hard-stop protection.
+- Near-LOD wheels use Ackermann steering; body pitch and roll respond to
+  acceleration and cornering in addition to terrain slope and crossfall.
+  Path tracking is kinematic: NPCs do not run the player's full four-wheel
+  tire, suspension or collision impulse model. Player driving now also
+  consumes the accepted NVDB surface mapping on matched width overlays.
+- Graph nodes with at least three distinct connected neighbours are marked
+  as potential junctions. Network vehicles request admission before the
+  conflict zone, wait for another owner or a nearby player/legacy vehicle,
+  retain occupancy until clear, and use approximate turn indicators.
+  Arrival-order admission is a conservative simulation fallback, not legal
+  right-hand priority, signal, stop-sign or priority-road enforcement.
+- Network dead ends may recycle only when both original spawn and terminal
+  are out of sight and the spawn area is clear; visible U-turns remain
+  unimplemented. Roundabout traffic retains its existing authored routes.
+- Added regression coverage for acceleration, uphill response, wet/corner
+  braking, steering, stop bounds and junction tickets. Build and live NVDB
+  coverage regressions from the preceding head were corrected (terminal
+  export and explicit set of 13 source types). Browser evidence still
+  required on the new head.
