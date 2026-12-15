@@ -618,7 +618,8 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
   for(const p of roadsArtifact?.paths??[])if(['Fortau','Gangveg','Gang- og sykkelveg'].includes(p.road_type)){
     for(let i=1;i<p.points.length;i++)walks.push({a:p.points[i-1],b:p.points[i],halfWidthM:Math.max(.6,Math.min(2.5,(Number(p.width_m)||1.8)/2))});
   }
-  const clearance=createSignClearance(widthSegments,walks,roadsArtifact?.buildingFootprints??[]);
+  const linearClearance=createSignClearance(widthSegments,walks,roadsArtifact?.buildingFootprints??[]);
+  const clearance=(p,r)=>{const c=linearClearance(p,r);return {...c,safe:c.safe&&(roadsArtifact?.pavedClearance?.(p,r)??true)};};
   const valid=p=>{
     const bounds=roadsArtifact?.worldBounds??terrainPayload.mesh.metadata.bounds;
     return !bounds||(p[0]>=bounds[0]+.1&&p[0]<=bounds[2]-.1&&p[1]>=bounds[1]+.1&&p[1]<=bounds[3]-.1);
