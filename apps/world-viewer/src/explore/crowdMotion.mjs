@@ -38,7 +38,7 @@ export function walkingDecision(p,{end,desired,preferred,neighbors=[],cars=[],bl
   let best=null;
   // Consider plausible side steps with a finite lateral velocity, and
   // progressively slower trajectories. Keep right unless passing requires it.
-  for(const offset of offsets)for(const factor of [1,.75,.5,.25,0]){
+  candidates: for(const offset of offsets)for(const factor of [1,.75,.5,.25,0]){
     const speed=desired*factor;
     let score=0,valid=true;
     for(const t of [.25,.5,1,1.5]){
@@ -64,6 +64,7 @@ export function walkingDecision(p,{end,desired,preferred,neighbors=[],cars=[],bl
     if(!valid)continue;
     score+= (1-factor)*4+Math.abs(offset-preferred)*1.7+Math.abs(offset-current)*.6;
     if(!best||score<best.score)best={speed,offset,score};
+    if(score<1e-8)break candidates;
   }
   if(!best)return {speed:0,offset:current,reason:'obstruction',emergency:true};
   // Safety check for the next actual integration step, independent of
