@@ -11,7 +11,7 @@ from shapely import contains_xy, polygons, covers, area
 from shapely.affinity import translate
 from .reconstruction_roof import closed_building_shell, robust_fit
 
-def local_boundary_height(q,points,heights,tree,*,radius,gradient_limit,residual_limit):
+def local_boundary_height(q,points,heights,tree,*,radius,gradient_limit,residual_limit,piecewise=False):
     """Validated local linear/quadratic estimate. No tolerance relaxation."""
     d,ids=tree.query(q,k=min(48,len(points)),distance_upper_bound=radius)
     ok=np.isfinite(d);d,ids=d[ok],ids[ok]
@@ -24,7 +24,17 @@ def local_boundary_height(q,points,heights,tree,*,radius,gradient_limit,residual
     linear=np.column_stack((np.ones(len(z)),xy))
     quadratic=np.column_stack((linear,xy[:,0]**2,xy[:,0]*xy[:,1],xy[:,1]**2))
     candidates=[]
-    for design in (linear,quadratic):
+    designs=[(linear,None),(quadratic,None)]
+    if piecewise and len(z)>=16:
+        # Continuous two-plane hinge: shared ridge, separate slopes. The
+        # hypotheses are fixed before fitting; spatial holdout selects them.
+        for theta in np.arange(12)*np.pi/12:
+            normal=np.array([np.cos(theta),np.sin(theta)])
+            t=xy@normal
+            for offset in (0.,-.2,.2):
+                if min((t<offset).sum(),(t>offset).sum())<5:continue
+                designs.append((np.column_stack((linear,np.maximum(t-offset,0.))), (normal,offset)))
+    for design,hinge in designs:
         if train.sum()<design.shape[1]+2:continue
         if np.linalg.cond(design[train])>200:continue
         coef=robust_fit(design[train],z[train]-center)
@@ -33,7 +43,8 @@ def local_boundary_height(q,points,heights,tree,*,radius,gradient_limit,residual
         if err>residual_limit:continue
         full=robust_fit(design,z-center)
         if full is None or np.linalg.norm(full[1:3])>gradient_limit:continue
-        value=float(full[0]+center)
+        if hinge is not None and np.linalg.norm(full[1:3]+full[3]*hinge[0])>gradient_limit:continue
+        value=float(full[0]+center+(full[3]*max(-hinge[1],0.) if hinge is not None else 0.))
         if not z.min()-gradient_limit*d[0]-.05<=value<=z.max()+gradient_limit*d[0]+.05:continue
         if np.quantile(np.abs(design@full+center-z),.9)>residual_limit:continue
         candidates.append((err+.025*(design.shape[1]-3),value,design.shape[1],err))
@@ -107,7 +118,12 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
     if len(p)+len(boundary)>max_points:return reject("roof-point-budget")
     tree=cKDTree(p)
     d,idx=tree.query(boundary,k=min(12,len(p)))
-    if np.max(d[:,0])>max_gap_m:return reject("roof-boundary-gap",max_boundary_gap_m=float(np.max(d[:,0])))
+    gap=d[:,0]>max_gap_m
+    report["roof_boundary_diagnostics"]={"samples":len(boundary),"unsupported_samples":int(gap.sum()),
+        "distance_p50_m":float(np.median(d[:,0])),"distance_p90_m":float(np.quantile(d[:,0],.9)),
+        "max_distance_m":float(np.max(d[:,0])),
+        "unsupported_locations":[{"xy":(boundary[i]+origin).tolist(),"nearest_observation_m":float(d[i,0])} for i in np.flatnonzero(gap)[::max(1,int(np.ceil(gap.sum()/256)))]]}
+    if gap.any():return reject("roof-boundary-gap",max_boundary_gap_m=float(np.max(d[:,0])))
     # Local plane at each boundary point, evaluated only within the bounded
     # nearest-source distance. Reject unstable extrapolation, e.g. eaves
     # with mixed ground/roof points. Interior samples retain their exact Z.
@@ -117,8 +133,9 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
         pp=p[ids[keep]]-q;hh=h[ids[keep]]
         a=np.column_stack((np.ones(len(hh)),pp));fit=robust_fit(a,hh) if len(hh)>=5 else None
         if fit is None or np.linalg.norm(fit[1:])>max_step_slope or np.quantile(np.abs(a@fit-hh),.9)>.35:
-            alt=local_boundary_height(q,p,h,tree,radius=max_gap_m,gradient_limit=max_step_slope,residual_limit=.35) if adaptive_roof_edges else None
-            if alt is None:return reject("unstable-boundary-height" if len(hh)>=4 else "insufficient-local-boundary-support")
+            alt=local_boundary_height(q,p,h,tree,radius=max_gap_m,gradient_limit=max_step_slope,residual_limit=.35,piecewise=True) if adaptive_roof_edges else None
+            if alt is None:return reject("unstable-boundary-height" if len(hh)>=4 else "insufficient-local-boundary-support",
+                failed_boundary_xy=(q+origin).tolist(),nearest_observation_m=float(dist[0]),local_roof_samples=len(hh))
             bh.append(alt[1]);adaptive_edge_count+=1
         else:bh.append(float(fit[0]))
     xy=np.vstack((p,boundary));zz=np.r_[h,bh]
