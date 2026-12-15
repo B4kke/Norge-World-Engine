@@ -604,7 +604,7 @@ class ReconstructionTests(unittest.TestCase):
                          classification=np.where(inside,1,2)[mask].astype(np.uint8))
             m["sources"]["lidar"]["sha256"]=digest(root/"lidar.npz")
             for filename,z in (("dom.tif",np.where(inside&(v<16),np.nan,dom)),
-                               ("extra-dom.tif",np.where(inside&(v>=15),np.nan,dom)),
+                               ("extra-dom.tif",np.where(inside&(v>=17),np.nan,dom)),
                                ("extra-dtm.tif",base),("empty-dom.tif",np.full(g.shape,np.nan))):
                 with rasterio.open(root/filename,"w",driver="GTiff",width=g.width,height=g.height,count=1,
                     dtype="float32",crs="EPSG:25832",transform=from_origin(g.west,g.north,g.cell,g.cell),nodata=np.nan) as ds:ds.write(z.astype("float32"),1)
@@ -623,9 +623,9 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(c["sources"]["roof_lidar_second"]["class_counts"].get("6",0),0)
             self.assertIn("roof_dom_second_minus_roof_dtm_second",c["grid_artifacts"])
             codes=np.load(root/"multi"/"roof_fusion_source.npy")
-            mapping=c["multisource_roof_fusion"]["source_codes"]
-            self.assertTrue(any(mapping[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
-            self.assertTrue(any(mapping[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
+            code_map=c["multisource_roof_fusion"]["source_codes"]
+            self.assertTrue(any(code_map[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
+            self.assertTrue(any(code_map[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
 
     def test_temporal_full_compiler(self):
         from shapely.geometry import box
