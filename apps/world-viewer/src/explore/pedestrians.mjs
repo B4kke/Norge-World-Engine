@@ -494,7 +494,9 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     return people.map(p=>{
       if(p.rag){const pos=p.rag.positions().pelvis;return {x:pos[0],z:pos[2]};}
       const turn=(p.dir>0?0:Math.PI)+Math.PI*T.MathUtils.smoothstep(p.wait,0,.65);
-      return p.path.pose(p.m,Math.cos(turn)*p.offset,.42);
+      const pose=p.path.pose(p.m,Math.cos(turn)*p.offset,.42);
+      const next=p.path.pose(Math.max(0,Math.min(p.path.length,p.m+(p.wait>0?0:p.dir*p.speed*.25))),Math.cos(turn)*p.offset,.42);
+      return {...pose,vx:(next.x-pose.x)*4,vz:(next.z-pose.z)*4};
     }).filter(p=>!blocked(p.x,p.z,.29));
   }
   return {trafficContacts,activePlayer,cycleAvatar,playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,
