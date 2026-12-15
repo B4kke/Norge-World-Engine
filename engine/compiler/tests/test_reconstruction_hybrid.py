@@ -231,7 +231,7 @@ class HybridTests(unittest.TestCase):
         ground=np.full(g.shape,100.)
         exact=110+.1*x+.05*y
         photo=np.where(inside,exact,np.nan)
-        photo[inside&(x>10)&(x<14)]=np.nan
+        photo[inside&(x>10.4)&(x<13.6)]=np.nan
         photo[60,45]=100. # A measured low surface is not a missing cell.
         dom=np.where(inside&(y>12),exact,np.nan)
         lidar=np.full(g.shape,np.nan)
@@ -249,6 +249,7 @@ class HybridTests(unittest.TestCase):
         self.assertGreater(qa["unclassified_lidar"]["accepted_bins"],0)
         self.assertGreater(qa["donors"]["lidar"]["admitted_cells"],0,qa)
         self.assertGreater(qa["donors"]["dom"]["admitted_cells"],0,qa)
+        self.assertTrue(np.any(codes==4));self.assertTrue(np.any(codes==3))
         self.assertTrue(np.all(np.isfinite(mixed[codes>0])))
         original=photo[sl]
         np.testing.assert_array_equal(mixed[np.isfinite(original)],original[np.isfinite(original)])
@@ -256,6 +257,10 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(segmented_roof_preview(g,footprint,photo,ground)["status"],"unresolved")
         result=segmented_roof_preview(lg,footprint,mixed,base,support_cell=.6)
         self.assertEqual(result["status"],"preview-candidate",result)
+        # A larger gap remains unsupported even after compatible donors.
+        broad=np.where(inside,exact,np.nan);broad[inside&(x>9)&(x<15)]=np.nan
+        l,m,b,c,q,_=run({**surfaces,"photogeometry":broad})
+        self.assertEqual(segmented_roof_preview(l,footprint,m,b,support_cell=.6)["status"],"unresolved")
         # An old roof 2m above the current geometry must not fill the gap.
         _,_,_,c,q,_=run({**surfaces,"dom":dom+2})
         self.assertEqual(q["donors"]["dom"]["admitted_cells"],0)
