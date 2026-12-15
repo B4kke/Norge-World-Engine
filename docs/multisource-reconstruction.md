@@ -131,3 +131,45 @@ on 4043f3c (13 tests, reported unittest duration 2.231 s, run 49530477429).
 Existing preview3 real-data workflow had HTTP 504 during external source
 acquisition on 8ebad66, independently of the synthetic compiler tests.
 No actual Ramstad reconstruction, web rendering, or runtime promotion.
+
+
+## Phase 4: observed façade and surface evidence
+
+Set manifest `measure_facades: true` with the normalized photogeometry NPZ.
+The compiler retains a spatial index of near-vertical triangles (absolute
+vertical normal component <=0.28), queries each oriented footprint edge
+including courtyard rings, rejects normals misaligned with the wall and
+vertices more than 0.65 m off that wall. It clips projected triangles
+in local wall coordinates (distance from edge start, absolute NN2000 Z)
+to a ground/roof profile sampled every <=0.25 m. Exact union area prevents
+duplicate or overlapping triangles from exaggerating coverage. At least
+55% coverage is required for the observed-wall-support label. Per-edge
+coverage polygon, measured area, source-triangle count and median normal
+offset are exported. Missing coverage never establishes doors/windows.
+Wall edges remain inferred footprint references; this is a support
+analysis, not a surveyed 3D façade reconstruction or mesh replacement.
+
+Optionally set photogeometry `vertex_color_encoding: "sRGB"` and provide
+`vertex_rgb` as Nx3 uint8 array matching vertices. The per-wall colour
+is a clipped-area-weighted median of triangle vertex colours (overlap
+may affect colour weights even though it cannot inflate coverage).
+It is observed colour, not calibrated albedo, material or texture atlas.
+Vertical-only meshes still require roof/surface evidence elsewhere;
+the current mesh input must contain at least one covered raster cell.
+
+Optional source `landcover`: projected EPSG:25832 GeoJSON FeatureCollection
+with unique IDs and explicit properties.surface values: asphalt, gravel,
+grass, soil, rock, water, forest, paved, building, wetland. Source contract
+requires dataset, snapshot, licence, attribution and digest as usual.
+Overlapping different labels produce -1, no label 0; same-label overlap
+does not conflict. Unknown labels remain unresolved and are reported.
+
+Set `measure_surface_evidence: true` to export independent evidence even
+without landcover. Ground cover products include source codes, distinct
+label counts, low/tall surface bits, elevated classified vegetation and
+green appearance from optional aligned RGB. A tall surface over a road
+or other low cover label is diagnostic (canopy/overpass possible), never
+an automatic reclassification. Image RGB and validity export separately.
+No asphalt/gravel discrimination from RGB alone, no claim of exact grass
+or tree species, no material promotion. Image resampling is nearest
+neighbour, not a new texture or invented detail.
