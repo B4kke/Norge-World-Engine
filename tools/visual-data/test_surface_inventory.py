@@ -41,6 +41,18 @@ class SurfaceInventoryTest(unittest.TestCase):
             with self.subTest(p=p), self.assertRaises(ValueError):
                 safe_path(self.root, p)
 
+    def test_shared_original_variant_requires_consistent_receipts(self):
+        self.row.pop("path")
+        self.row["files"] = {"diffuse.jpg": self.receipt}
+        self.assertEqual(material(self.root, self.row)["variants"][0]["sha256"],
+                         self.receipt["sha256"])
+        for key, value in (("sha256", "0" * 64), ("byte_size", 999)):
+            with self.subTest(field=key):
+                self.row["variant_files"]["diffuse.jpg"].update(self.receipt)
+                self.row["variant_files"]["diffuse.jpg"][key] = value
+                with self.assertRaisesRegex(ValueError, "conflicting original/variant receipt"):
+                    material(self.root, self.row)
+
     def test_rejects_color_space_mismatch(self):
         self.row["variant_files"]["diffuse.jpg"]["color_space"] = "linear"
         with self.assertRaisesRegex(ValueError, "color space"):

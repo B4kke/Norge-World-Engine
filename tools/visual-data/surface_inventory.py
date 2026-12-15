@@ -83,7 +83,13 @@ def material(root, row):
             raise ValueError(f"invalid dimensions in receipt: {name}")
         if rec.get("color_space") != space:
             raise ValueError(f"unexpected color space in receipt: {name}")
-        digest = rec["sha256"] if name in originals else file_verified(root, name, rec)
+        if name in originals:
+            original = originals[name]
+            if any(rec.get(field) != original[field] for field in ("sha256", "byte_size")):
+                raise ValueError(f"conflicting original/variant receipt: {name}")
+            digest = original["sha256"]
+        else:
+            digest = file_verified(root, name, rec)
         variants.append({"role": role, "path": name, "sha256": digest, "pixels": pixels,
                          "color_space": space, "bytes": rec["byte_size"]})
     missing = sorted(REQUIRED - {v["role"] for v in variants})
