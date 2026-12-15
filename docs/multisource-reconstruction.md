@@ -1273,3 +1273,51 @@ Material-ready regression and combined real A/B/C run at d2d792d
 PR92 local inventory comment reports 229 PBR sets, 60 decals,
 18 models, 12 HDRIs; not integrated, and review identifies a
 JSON key-order dependent web test. No changes to PR92 or renderer.
+
+
+## Phase 24: bounded roof fusion work and exact-input replay
+
+Phase 23 final CI at b225cec passed 56 reconstruction tests
+(49654417123), baseline (49654416931) and real A/B/C
+(49654417097, artifact 16933148684). A/B/C closed geometry remains
+5/40 centre and 7/13 Ramstad. Inspection of actual C candidates shows
+centre native TIN rejection reasons: 14 roof-boundary-gap,
+8 insufficient-native-holdout-support, 6 insufficient-native-roof-support,
+4 incompatible-low-surface-evidence, 2 native-roof-holdout-failed,
+1 insufficient-native-holdout. Ramstad: 3 unstable-boundary-height,
+1 roof-boundary-gap, 1 insufficient-local-boundary-support,
+1 insufficient-native-roof-support. No geographic accuracy or
+photorealism claim.
+
+Real baseline compile times (seconds), A/B/C:
+centre 15.896/264.389/263.240; Ramstad 8.459/19.975/20.744.
+The local donor fusion loop repeatedly fits anchor planes for the
+same cell and radius, and previously computed donor fits even when
+mandatory anchor-to-donor height/cross-prediction gates already failed.
+At 79fb626, a per-building 4096-entry LRU reuses immutable anchor
+neighborhood/fit results keyed by row, column and radius. Existing
+height and donor-support cross-prediction gates run before donor
+regression. No source choice, thresholds, coordinate transform or
+canonical grid policy changes are intended. Counters in fit_work
+record actual anchor fits, cache hits, donor fits and early rejects.
+Regression with overlapping incompatible donor checks unchanged
+admitted geometry/source codes and cache hits (9eca514).
+
+The exact-input experiment at c75cc6d replays the prior raw OSM
+snapshot via artifact 16933148684 and the original release members.
+It compares complete per-building candidate records, metrics, exact
+ground hashes and GLB JSON/binary geometry, excluding only fit_work
+and candidate canonical digest. Timing output is a runner-level
+comparison, not a physical-device benchmark. Real replay
+49659869326 and reconstruction CI 49659869329 initiated.
+No measured speedup or equivalence claimed until completion.
+Follow-up 0787973 makes replay optional via workflow_dispatch
+replay_run_id, preventing an expired seven-day artifact from becoming
+a permanent dependency of ordinary PR CI. Its workflow change is
+not part of the already running pinned benchmark.
+
+SURFACE draft PR #93 reports inventory verification of 229 PBR sets,
+174 without declared physical scale, and correction of #92's key-order
+test on the stacked branch. No edits to SURFACE, asset binaries, or
+renderer; no integration or promotion. Next: verify replay and hand
+off C-material-ready GLB for the visual slice.
