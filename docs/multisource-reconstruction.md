@@ -620,3 +620,39 @@ nonplanar or steep perimeter ground (4/5/6); use local perimeter
 foundation models and roof edge evidence in a subsequent phase,
 not blanket threshold relaxation. No local source data or real GPU
 validation performed by this agent.
+
+
+## Phase 13: adaptive foundations, roof edges and material preparation
+
+Manifest additions (explicit experimental opt-in):
+```json
+{
+  "infer_unclassified_canopy": true,
+  "complete_building_previews": true,
+  "adaptive_building_foundations": true,
+  "adaptive_roof_edges": true,
+  "prepare_ground_materials": true
+}
+```
+When the existing single perimeter plane fails, estimate each boundary
+height independently using local linear or quadratic robust fits, at
+most 48 returns and radius max(1m,3 cells), <=0.35m residual gate,
+local gradient <=1.5, condition-number and interleaved point holdout
+checks. Interpolate the inferred underside from boundary values;
+no survey under the building. Unsupported perimeter still rejects.
+When a roof edge fit fails, try local linear/quadratic candidates within
+the existing gap radius and residual limit; no wholesale relaxation.
+The original source conflict status remains. Synthetic curved terrain
+test passed, including a missing perimeter rejection (43f3b15,
+39 tests, CI 49588757848). Actual Ramstad data not yet rerun.
+
+Ground presentation exports ground_pbr_mask_flags, ground_pbr_replace_weight,
+and ground_material_role as separate grids. Flags are footprint, crown
+candidate, elevated surface and possible adjacent shadow. Shadow
+heuristic requires RGB and known same-class neighborhood; uncertain
+appearance remains a hypothesis. Unknown or conflicting landcover roles
+remain 0. Blend weight fades over 0.6m outside mask. No source imagery
+is modified, no true albedo recovered. Without aligned RGB, geometry
+mask still exists; Frank can use it against the locally aligned
+photogeometry RGB texture. Renderer integration required. Poly Haven
+acquisition is separate PR92; material roles are presentation-only.
