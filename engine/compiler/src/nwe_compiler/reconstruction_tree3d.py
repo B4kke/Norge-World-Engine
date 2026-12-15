@@ -37,7 +37,8 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns, *, ground_i
         lo,hi=ranges.get(ident,(0,0)); p=xyz[lo:hi]; z=h[lo:hi]
         record={"crown_id":ident,"raw_vegetation_returns":len(p),"returns_over_inferred_ground":int(inferred_returns[lo:hi].sum()),"status":"insufficient-3d-support",
                 "authority":"classified-return-shape-not-species-or-surveyed-stem"}
-        if len(p)<40:
+        if len(p)<8:
+            record["reason"]="fewer-than-eight-classified-returns"
             result.append(record);continue
         apex=np.asarray(crown["apex_xy"]); xy=p[:,:2]-apex
         ac=int(np.floor((apex[0]-grid.west)/grid.cell));ar=int(np.floor((grid.north-apex[1])/grid.cell))
@@ -45,6 +46,23 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns, *, ground_i
         height=float(np.quantile(z,.98))
         if height<2.5:
             result.append(record);continue
+        # Horizontal crown dimensions can be supported even when airborne
+        # returns only see the upper canopy. Do not require trunk returns.
+        upper=z>=max(2.5,height*.55)
+        q=p[upper,:2]; footprint=None
+        if len(q)>=8:
+            center=np.median(q,axis=0);delta=q-center
+            radius=np.linalg.norm(delta,axis=1)
+            cov=delta.T@delta/len(q)
+            eig,vec=np.linalg.eigh(cov);axis=vec[:,1]
+            quadrants=len(np.unique((delta[:,0]>=0).astype(int)+2*(delta[:,1]>=0)))
+            spread=float(np.quantile(radius,.9))
+            if quadrants>=3 and eig[0]>.025 and spread>=.4:
+                footprint={"center_xy":center.tolist(),"radius_major_m":spread,
+                           "radius_minor_m":float(spread*np.clip(np.sqrt(eig[0]/eig[1]),.25,1)),
+                           "azimuth_deg":float(np.degrees(np.arctan2(axis[0],axis[1]))%180),
+                           "returns":int(len(q)),"support_quadrants":int(quadrants),
+                           "authority":"upper-return-horizontal-extent-not-full-crown"}
         # Equal relative height slices; keep unsupported slices explicit.
         bins=np.minimum(9,np.floor(z/height*10).astype(int))
         sections=[]
@@ -89,7 +107,8 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns, *, ground_i
         taper=None
         if len(middle)>=2 and len(upper)>=2 and np.median(middle)>.1:
             taper=float(np.median(upper)/np.median(middle))
-        record.update(status="profiled" if len(supported)>=4 else "partial-profile",
+        record.update(status="profiled" if len(p)>=40 and len(supported)>=4 else "partial-profile",
+                      horizontal_crown_support=footprint,
                       apex_xy=apex.tolist(),anchor_ground_z_m=anchor,
                       anchor_ground_inferred=bool(inferred[ar,ac]) if anchor is not None else None,
                       height_p98_m=height, height_p50_m=float(np.median(z)),
