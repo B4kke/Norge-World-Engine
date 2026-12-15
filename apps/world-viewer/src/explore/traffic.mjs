@@ -72,6 +72,24 @@ export function trafficPaths(paths,origin,limits=new Map(),surfaces=new Map()){
   return {driving,walking};
 }
 
+// Small paved landing under the two already modelled shelters. The shelter
+// model provides the footprint; margin and concrete finish are estimates.
+function shelterLanding(scene,station,ground){
+  station.updateMatrixWorld(true);
+  const bounds=new T.Box3().setFromObject(station);
+  if(bounds.isEmpty())return;
+  const x0=bounds.min.x-.5,x1=bounds.max.x+.5,z0=bounds.min.z-.5,z1=bounds.max.z+.5;
+  const positions=[],indices=[],steps=8;
+  for(let j=0;j<=steps;j++)for(let i=0;i<=steps;i++){
+    const x=x0+(x1-x0)*i/steps,z=z0+(z1-z0)*j/steps;
+    positions.push(x,ground(x,z)+.085,z);
+    if(i<steps&&j<steps){const k=j*(steps+1)+i;indices.push(k,k+steps+1,k+1,k+1,k+steps+1,k+steps+2);}
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals();
+  const pad=new T.Mesh(geo,new T.MeshStandardMaterial({color:0x777775,roughness:.94}));
+  pad.receiveShadow=true;pad.name='NWE_Shelter_Paved_Landing_Estimate';scene.add(pad);
+}
+
 export async function traffic(scene,paths,origin,ground,fleet,personModels,limits=new Map(),volumes=new Map(),widthFeatures=[],nvdbFeatures=[],surfaces=new Map()){
   const {driving}=trafficPaths(paths,origin,limits,surfaces);
   const loader=new GLTFLoader();
@@ -98,6 +116,8 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
       o.receiveShadow=true;
     }});
     scene.add(station);
+    shelterLanding(scene,station,ground);
+    station.position.y+=.085;
     path.stop=best.m;
   }
   const graph=buildRoadNetwork(paths,origin,limits,surfaces,nvdbFeatures);
