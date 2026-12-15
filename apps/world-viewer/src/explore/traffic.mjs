@@ -4,12 +4,14 @@ import { addDriver,cast } from './pedestrians.mjs';
 import { cars } from './car.mjs';
 import {box, overlap} from './vehicleContact.mjs';
 import {segmentSpeed} from './nvdbSpeed.mjs';
+import {npcVehicle,npcState,npcStep,npcWheelPose,routeCurvature} from './npcMotion.mjs';
+import {junctionReservations,upcomingJunction,turnIntent} from './npcJunctions.mjs';
 import {buildRoadNetwork,networkTrips} from './roadNetwork.mjs';
 import {routeVolume} from './nvdbVolume.mjs';
 import {routeBumps} from './nvdbBumps.mjs';
 import {segmentSurface} from './nvdbSurface.mjs';
 import {conditions,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
-import {busPlan,advanceBounded,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget,pedestrianCorridorTarget} from './npcDriving.mjs';
+import {busPlan,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget,pedestrianCorridorTarget} from './npcDriving.mjs';
 
 // Arc length is in metres. Smooth the bearing across sample joins without
 // rounding the centreline or moving a path across a junction.
@@ -41,7 +43,8 @@ export function route(points){
   }
   const ringIndices=line.map((p,i)=>p[5]==='ring'?i:-1).filter(i=>i>=0);
   const ring=ringIndices.length>1?{entry:lengths[Math.max(0,ringIndices[0]-1)],exit:lengths[Math.min(line.length-1,ringIndices.at(-1)+1)],arc: ringIndices.map(i=>line[i].slice(0,2))}:null;
-  return {length,pose,ring,points:line,advisorySpeed(m){const i=segmentAt(m);return Math.min(line[i-1]?.[7]??Infinity,line[i]?.[7]??Infinity)/3.6;},surface(m){const i=segmentAt(m);return segmentSurface(line[i-1],line[i]);},speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
+  const junctions=line.flatMap((p,i)=>p[8]!=null?[{id:p[8],m:lengths[i],x:p[0],z:p[1]}]:[]);
+  return {length,pose,ring,junctions,points:line,advisorySpeed(m){const i=segmentAt(m);return Math.min(line[i-1]?.[7]??Infinity,line[i]?.[7]??Infinity)/3.6;},surface(m){const i=segmentAt(m);return segmentSurface(line[i-1],line[i]);},speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
 }
 
 export function trafficPaths(paths,origin,limits=new Map(),surfaces=new Map()){
@@ -144,13 +147,14 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
       const {car:model,pose:animate,signalSides}=fleet.create(id,actors.length+1);
       if(personModels)addDriver(model,personModels[cast[actors.length%cast.length]],actors.length);
       scene.add(model);
-      actors.push({id:'traffic:'+actors.length,path,coach,model,animate,m:startM,speed:0,networkTrip:path.networkTrip??null,
+      actors.push({id:'traffic:'+actors.length,path,coach,model,animate,m:startM,speed:0,networkTrip:path.networkTrip??null,initialPath:path,initialTrip:path.networkTrip??null,dynamics:npcVehicle(id,actors.length),motion:npcState(),
         busState:{phase:'approach'},signal:null,signalSides,odometer:0,sound:{id:actors.length,coach}});
     }
   });
   const nearbySound=[], bodies=[];
   let pedestrians=[],wet=0,visibility=1,viewer=null;
-  const junction=roundaboutController();
+  const junction=roundaboutController(),networkJunctions=junctionReservations();
+  let junctionWaiting=0;
   let waiting=0,occupied=0,recycled=0,clock=0;
   function playerOnRing(playerBox){
     if(!playerBox)return false;
@@ -176,11 +180,31 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   return {
     contacts:()=>bodies,
     setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;},
-    stats:()=>({networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
+    stats:()=>({junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player,playerBox){
       clock+=dt;
       const reservation=junction.decide(actors.filter(a=>a.path.ring).map(a=>({id:a.id,m:a.m,ring:a.path.ring,halfLength:a.coach?6.05:2.35})),playerOnRing(playerBox));
       const allowed=reservation.allowed;waiting=reservation.waiting;occupied=reservation.occupied;
+      const requests=[],blocked=new Set(),requestById=new Map();
+      for(let i=0;i<actors.length;i++){
+        const a=actors[i],b=bodies[i],j=upcomingJunction(a.path,a.m,b.halfLength);
+        if(!j)continue;
+        const request={zone:j.id,id:a.id,inside:Math.abs(j.m-a.m)<=7+b.halfLength,j};
+        requests.push(request);requestById.set(a.id,request);
+      }
+      for(const req of requests){
+        const {j,zone}=req;
+        if(playerBox&&Math.hypot(playerBox.x-j.x,playerBox.z-j.z)<9+playerBox.halfLength)blocked.add(zone);
+        for(const b of bodies){
+          if(requestById.get(b.id)?.zone===zone)continue;
+          const dx=j.x-b.x,dz=j.z-b.z,along=dx*b.fx+dz*b.fz;
+          const lateral=Math.abs(dx*b.fz-dz*b.fx);
+          if(Math.hypot(dx,dz)<7+b.halfLength||
+            (along>0&&along<12+b.halfLength&&lateral<4&&Math.hypot(b.vx,b.vz)>1))blocked.add(zone);
+        }
+      }
+      const admitted=networkJunctions.decide(requests,blocked);
+      junctionWaiting=requests.filter(q=>!admitted.has(q.id)).length;
       const proposedBodies=[];
       // Snapshot neighbours; accepted proposals also prevent simultaneous overlaps.
       for(let i=0;i<actors.length;i++){
@@ -207,7 +231,15 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         const policy=conditions({wet,visibility,surface:path.surface(a.m)});
         const ring=path.ring,inside=ring&&a.m+b.halfLength>=ring.entry&&a.m-b.halfLength<=ring.exit;
         let cap=path.length;
-        let target=inside?5:coach?9:10.7;
+        let target=(inside?5:coach?9:10.7)*a.dynamics.cruiseScale;
+        const nextJunction=upcomingJunction(path,a.m,b.halfLength);
+        if(nextJunction){
+          const stop=nextJunction.m-8-b.halfLength;
+          if(a.m<=stop&&(requestById.get(a.id)?.zone!==nextJunction.id||!admitted.has(a.id))){
+            cap=Math.min(cap,stop);target=Math.min(target,stoppingTarget(stop-a.m,0,policy.decel));
+          }
+          if(Math.abs(nextJunction.m-a.m)<14)target=Math.min(target,5);
+        }
         if(a.networkTrip){
           if(path.speedLimit(a.m)==null)target=Math.min(target,7);
           target=Math.min(target,path.advisorySpeed(a.m));
@@ -259,7 +291,10 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         if(playerBox)brakeFor({...playerBox,vx:Math.sin(player.yaw)*player.speed,vz:-Math.cos(player.yaw)*player.speed},b.halfLength+playerBox.halfLength);
         for(const p of pedestrians)target=Math.min(target,pedestrianCorridorTarget(b,p,policy,stoppingTarget,a.speed));
         if(player.mode==='walk')target=Math.min(target,pedestrianCorridorTarget(b,{...player,vx:player.walkVX,vz:player.walkVZ},policy,stoppingTarget,a.speed));
-        let {m,speed}=advanceBounded(a.m,a.speed,target,dt,cap,{accel:coach?1.15:1.8,brake:5});
+        const span=a.dynamics.wheelbase/2;
+        const grade=(ground(x+sn*span,z-cs*span)-ground(x-sn*span,z+cs*span))/(2*span);
+        const curvature=routeCurvature(path,a.m,coach?5:3);
+        let {m,speed}=npcStep(a.motion,a.dynamics,{m:a.m,speed:a.speed,target,dt,cap,grade,curvature,wet,surface:path.surface(a.m)});
         if(playerBox&&Math.hypot(x-player.x,z-player.z)<15){
           const current=overlap(b,playerBox);
           const proposed=overlap(bodyOf(a,poseOf(a,m)),playerBox);
@@ -271,20 +306,21 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
           const next=overlap(proposal,other),current=overlap(b,other);
           if(next&&(!current||next.depth>=current.depth-1e-6)){m=a.m;speed=0;break;}
         }
-        a.braking=speed<a.speed-.05||target<speed-.1||a.busState.phase==='dwell';
+        if(m===a.m&&speed===0)a.motion.accel=0;
+        a.braking=a.motion.accel<-.2||speed<a.speed-.05||target<speed-.1||a.busState.phase==='dwell';
         a.odometer+=Math.max(0,m-a.m);
         // Fixed demo routes have no verified successor. Do not visibly teleport
         // or spawn into an occupied lane. Hold at the terminal if observed.
-        if(!a.networkTrip&&m>=path.length-.001&&a.m>=path.length-.001){
-          const start=poseOf(a,0),end=poseOf(a,path.length),spawn=bodyOf(a,start);
+        if((!a.networkTrip||a.noSuccessor)&&m>=path.length-.001&&a.m>=path.length-.001){
+          const start=a.initialPath.pose(0),end=poseOf(a,path.length),spawn=bodyOf(a,start);
           const clear=![...bodies,...proposedBodies,...(playerBox?[playerBox]:[])].some(other=>other.id!==b.id&&overlap(spawn,other))
             &&!pedestrians.some(p=>Math.hypot(p.x-start.x,p.z-start.z)<8);
           if(canRecycle(start,end,viewer,clear)&&Math.hypot(start.x-player.x,start.z-player.z)>15){
-            m=0;speed=0;a.busState={phase:'approach'};a.previewAge=1;recycled++;
+            m=0;speed=0;a.path=a.initialPath;a.networkTrip=a.initialTrip;a.noSuccessor=false;a.motion=npcState();a.busState={phase:'approach'};a.previewAge=1;recycled++;
           }
         }
         a.speed=speed;a.m=m;
-        a.signal=roundaboutExitSignal(path,m,speed);
+        a.signal=roundaboutExitSignal(a.path,m,speed)??turnIntent(a.path,m,speed);
         proposedBodies.push(bodyOf(a,poseOf(a,m)));
       }
       updateBodies();
@@ -297,12 +333,13 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         const yaw=Math.atan2(sn,cs),span=coach?3.4:1.35;
         const front=ground(x+sn*span,z-cs*span),back=ground(x-sn*span,z+cs*span);
         model.position.set(x,(front+back)/2+.064,z);
-        model.rotation.set(Math.atan2(front-back,2*span),-yaw,0,'YXZ');
+        const track=a.dynamics.track/2;
+        const left=ground(x-cs*track,z-sn*track),right=ground(x+cs*track,z+sn*track);
+        model.rotation.set(Math.atan2(front-back,2*span)+a.motion.pitch,-yaw,Math.atan2(right-left,2*track)+a.motion.roll,'YXZ');
         const distance=model.position.distanceTo(camera);
         model.visible=distance<490;
         if(model.visible){
-          const delta=path.pose(a.m+span*2).yaw-yaw;
-          a.animate(distance,a.odometer,Math.atan2(Math.sin(delta),Math.cos(delta)),a.braking,undefined,a.signal,clock);
+          a.animate(distance,a.odometer,a.motion.steer,a.braking,npcWheelPose(a.motion,a.dynamics),a.signal,clock);
         }
         if(Math.hypot(x-player.x,z-player.z)<114){
           Object.assign(a.sound,{x,y:model.position.y,z,yaw,speed:a.speed});
