@@ -9,28 +9,13 @@ from .reconstruction_grid import Grid,lidar_layers,grid_points,relative_height
 from .reconstruction_ingest import read_las_tile,align_raster,NoTileCoverage
 from .reconstruction_ground_fusion import ground_fusion
 from .reconstruction_ground_conflict import conflict_ground_preview
+from .reconstruction_release_layers import extract_release_layers
 from .reconstruction_ground_audit import audit_ground_pairs,audit_points_against_raster
 
 def probe(path):
     with TemporaryDirectory() as tmp,zipfile.ZipFile(path) as z:
         root=Path(tmp)
-        manifests=[i for i in z.infolist() if PurePosixPath(i.filename).name=="manifest.json"]
-        if len(manifests)!=1 or manifests[0].file_size>1_000_000:raise ValueError("expected one source manifest")
-        m=json.loads(z.read(manifests[0]));prefix=PurePosixPath(manifests[0].filename).parent
-        files={}
-        for key,layer in m["layers"].items():
-            c=layer.get("coverage")
-            if c is None:continue
-            name=c["file"]
-            if Path(name).name!=name or ":" in name or "\\" in name:raise ValueError("invalid layer path")
-            info=z.getinfo(str(prefix/name))
-            if info.file_size!=c["byte_size"] or info.file_size>1_000_000_000:raise ValueError("layer size mismatch")
-            target=root/name
-            with z.open(info) as src,target.open("xb") as dst:
-                while chunk:=src.read(1024*1024):dst.write(chunk)
-            with target.open("rb") as f:sha=hashlib.file_digest(f,"sha256").hexdigest()
-            if sha!=c["sha256"]:raise ValueError("layer digest mismatch")
-            files[key]=target
+        m,files=extract_release_layers(z,root)
         # Select samples by actual secondary-DTM coverage, not location IDs.
         # 100m square at 20cm; no claim of full area reconstruction.
         with rasterio.open(files["dtm-5pkt"]) as ds:
