@@ -16,6 +16,7 @@ from .reconstruction_appearance import sample_roof_colour, validate_rgb, aligned
 from .reconstruction_cover import source_cover, surface_evidence
 from .reconstruction_photogeometry import read_mesh, mesh_arrays
 from .reconstruction_facade import FacadeIndex
+from .reconstruction_point_facade import PointFacadeIndex
 from .reconstruction_ingest import read_las_tile, align_raster, check_crs
 from .reconstruction_resolution import resolution_plan, split_grid, crown_support_grid, expand_crown_labels
 from .reconstruction_raw_roof import RoofPointIndex
@@ -102,7 +103,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
             raw_roof["lidar"]=RoofPointIndex(xyz[cls==6])
         for key in ("ground","roof","vegetation","surface"):
             raw_grids["lidar_"+key+"_return_count"]=layers[key+"_count"]
-    mesh_grids={}; facade_index=None
+    mesh_grids={}; facade_index=None;point_facade_index=None
     if "photogeometry" in paths:
         if paths["photogeometry"].suffix.lower()==".npz":
             a,spread,count,report=read_mesh(paths["photogeometry"],grid,sources["photogeometry"])
@@ -121,7 +122,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 if rgb is not None: provenance["photogeometry"]["vertex_color_encoding"]="sRGB"
         elif paths["photogeometry"].suffix.lower() in (".las",".laz"):
             photo_xyz,photo_cls,report=read_las_tile(paths["photogeometry"],grid,sources["photogeometry"])
-            photo_xyz=photo_xyz[~np.isin(photo_cls,[7,18])]
+            valid_photo=~np.isin(photo_cls,[7,18])
+            photo_xyz,photo_cls=photo_xyz[valid_photo],photo_cls[valid_photo]
+            if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
+                point_facade_index=PointFacadeIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
             surface["photogeometry"],photo_count=grid_points(grid,photo_xyz,quantile=.9,min_count=1)
             if not np.isfinite(surface["photogeometry"]).any(): raise ValueError("no valid photogeometry returns")
             raw_grids["photogeometry_return_count"]=photo_count
@@ -217,6 +221,8 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 record.update(status="inferred",selected_source=name,model=model,model_disagreement_rmse_m=disagreements,
                               roof_triangles=roof_facets(model,geom))
                 record['shell']=closed_building_shell(record['roof_triangles'],ground_at)
+                if point_facade_index is not None:
+                    record['point_facade_support']=point_facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y))
                 if facade_index is not None:
                     record['facade_support']=facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y),retain_patches=manifest.get('retain_facade_patches') is True)
         if manifest.get("retain_roof_detail") is True and "photogeometry" in roof_sources:
