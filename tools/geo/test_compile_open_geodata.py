@@ -1,0 +1,58 @@
+"""Offline synthetic contract tests; no provider requests."""
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from urllib.parse import urlsplit
+import numpy as np
+import rasterio
+from rasterio.transform import from_bounds
+from pyproj import Transformer
+import compile_open_geodata as m
+
+class OpenGeoTests(unittest.TestCase):
+    def test_raster_mapping_nodata_checksum_and_license(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); path=root/"species.tif"
+            with rasterio.open(path,"w",driver="GTiff",height=2,width=2,count=1,
+                    dtype="uint8",crs=m.CRS,transform=from_bounds(*m.BOUNDS,2,2),nodata=255) as ds:
+                ds.write(np.array([[1,2],[255,3]],dtype=np.uint8),1)
+            spec=dict(kind="species",path=path.name,source="fixture",source_url="https://example.org",
+                      attribution="fixture",edition="synthetic",license="NLOD-1.0",
+                      sha256=m.sha(path),codes={"1":"spruce","2":"pine","3":"broadleaf"})
+            layer=m.compile_grid(spec,root)
+            a=np.array(layer["values"]).reshape(300,300)
+            self.assertEqual([a[0,0],a[0,-1],a[-1,0],a[-1,-1]],[1,2,0,3])
+            self.assertEqual(layer["known_cells"],67500)
+            for bad in [dict(spec,sha256="0"*64),dict(spec,license="restricted")]:
+                with self.assertRaises(ValueError): m.compile_grid(bad,root)
+    def test_polygon_conflict_is_unknown(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); path=root/"land.json"
+            polygon={"type":"Polygon","coordinates":[[[610000,6676000],[613000,6676000],[613000,6679000],[610000,6679000],[610000,6676000]]]}
+            smaller={"type":"Polygon","coordinates":[[[610000,6676000],[611500,6676000],[611500,6679000],[610000,6679000],[610000,6676000]]]}
+            path.write_text(json.dumps({"type":"FeatureCollection","features":[
+                {"type":"Feature","properties":{"code":"a"},"geometry":polygon},
+                {"type":"Feature","properties":{"code":"b"},"geometry":smaller}]}))
+            spec=dict(kind="landcover",format="geojson",crs=m.CRS,field="code",path=path.name,
+                      source="fixture",source_url="https://example.org",attribution="fixture",edition="synthetic",
+                      license="CC-BY-4.0",sha256=m.sha(path),codes={"a":"forest","b":"field"})
+            layer=m.compile_grid(spec,root)
+            a=np.array(layer["values"]).reshape(300,300)
+            self.assertEqual(a[0,0],0);self.assertEqual(a[0,-1],1)
+            self.assertEqual(layer["known_cells"],45000)
+    def test_nvdb_explicit_geometry_and_unplaced(self):
+        x,y=Transformer.from_crs(m.CRS,m.nv.SOURCE_CRS,always_xy=True).transform(611000,6677000)
+        def fetch(url):
+            type_id=int(urlsplit(url).path.rsplit("/",1)[-1])
+            objects=[{"id":1,"geometri":{"srid":5973,"wkt":f"POINT ({x} {y})","egengeometri":True}},
+                     {"id":2,"geometri":{"srid":25832,"wkt":"POINT (611000 6677000)"}}] if type_id==83 else []
+            return json.dumps({"objekter":objects,"metadata":{"returnert":len(objects)}}).encode()
+        result=m.compile_nvdb(fetch)
+        self.assertEqual(len(result["snapshots"]),len(m.TYPES))
+        self.assertEqual(len(result["features"]),1)
+        self.assertTrue(result["features"][0]["own_geometry"])
+        self.assertAlmostEqual(result["features"][0]["geometry"]["coordinates"][0],611000,places=3)
+        self.assertEqual(next(s for s in result["snapshots"] if s["type_id"]==83)["unplaced"],1)
+if __name__=="__main__": unittest.main()
