@@ -220,6 +220,33 @@ class HybridTests(unittest.TestCase):
         self.assertTrue(all(f.get("canopy_return_authority")=="geometric-hypothesis" for f in fits if f["status"]=="fit-candidate"))
         self.assertFalse(np.isfinite(crown_support_grid(g,p,cls,ground,5)[1]).any())
 
+    def test_segmented_roof_supported_missing_edge(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_segmented_roof import segmented_roof_preview
+        from collections import Counter
+        g=Grid(0,24,.2,120,120);x,y=g.xy()
+        footprint=box(3,3,21,21)
+        inside=(x>3)&(x<21)&(y>3)&(y<21)
+        ground=np.full(g.shape,100.)
+        # Unequal roof planes, two break lines, missing eaves. No local IDs.
+        roof=np.where(inside,114-.6*np.abs(x-12)-.3*np.maximum(y-12,0),np.nan)
+        roof[(x<4)&inside]=np.nan
+        old=complete_from_surface(g,footprint,roof,ground,adaptive_roof_edges=True)
+        self.assertEqual(old["reason"],"roof-boundary-gap")
+        result=segmented_roof_preview(g,footprint,roof,ground)
+        self.assertEqual(result["status"],"preview-candidate",result)
+        self.assertGreaterEqual(result["hinges"],2)
+        self.assertLessEqual(result["holdout_rmse_m"],.35)
+        self.assertGreater(result["max_unsupported_distance_m"],.75)
+        faces=result["shell"]["triangles"];edges=Counter(tuple(sorted((a,b))) for face in faces for a,b in zip(face,face[1:]+face[:1]))
+        self.assertTrue(all(v==2 for v in edges.values()))
+        # Large interior gap is not a supported extension.
+        missing=roof.copy();missing[(x>9)&(x<15)&(y>9)&(y<15)]=np.nan
+        self.assertEqual(segmented_roof_preview(g,footprint,missing,ground)["status"],"unresolved")
+        # An incompatible alternating height pattern cannot be treated as a plane.
+        noisy=roof+np.where(np.floor(x/.4)%2==0,2.,-2.)
+        self.assertEqual(segmented_roof_preview(g,footprint,noisy,ground)["status"],"unresolved")
+
     def test_piecewise_roof_edge_and_gap_diagnostics(self):
         from scipy.spatial import cKDTree
         from shapely.geometry import box
