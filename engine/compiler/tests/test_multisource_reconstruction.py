@@ -634,6 +634,47 @@ class ReconstructionTests(unittest.TestCase):
             self.assertTrue(any(code_map[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
             self.assertTrue(any(code_map[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
 
+    def test_raw_supported_ground_conflict_preview(self):
+        from nwe_compiler.reconstruction_ground_conflict import conflict_ground_preview
+        g=Grid(500000,7000010,.2,50,50);x,y=g.xy()
+        truth=100+.03*(x-g.west)+.02*(y-g.north)
+        # Two independently sampled regular grids; neither is a resampled DTM.
+        def samples(step,shift,dz=0):
+            u,v=np.meshgrid(np.arange(shift,10,step),np.arange(shift,10,step))
+            return np.column_stack((g.west+u.ravel(),g.north-v.ravel(),100+.03*u.ravel()-.02*v.ravel()+dz))
+        raw={"first":samples(.5,.1),"second":samples(.4,.18,.02)}
+        region=(x>g.west+3)&(x<g.west+7)&(y<g.north-3)&(y>g.north-7)
+        wrong=truth.copy();wrong[region]+=.7
+        rasters={"first_dtm":truth,"second_dtm":wrong}
+        original=fuse_candidates(g,rasters,tolerance_m=.35,priority=list(rasters))
+        before=original["height"].copy()
+        z,code,reason,q=conflict_ground_preview(g,original,rasters,raw)
+        self.assertEqual(q["selected_cells"],int(region.sum()))
+        self.assertTrue(np.all(code[region]==1))
+        self.assertTrue(np.all(reason[region]==5))
+        self.assertTrue(np.isnan(z[~region]).all())
+        np.testing.assert_array_equal(z[region],truth[region])
+        np.testing.assert_array_equal(original["height"],before)
+        np.testing.assert_array_equal(original["conflict"],region)
+        # A uniform cross-campaign shift is not evidence for either DTM.
+        bad={**raw,"second":samples(.4,.18,.5)}
+        self.assertEqual(conflict_ground_preview(g,original,rasters,bad)[3]["selected_cells"],0)
+        self.assertEqual(conflict_ground_preview(g,original,rasters,{"first":raw["first"]})[3]["selected_cells"],0)
+        # Two matching raster candidates plus a conflicting third source:
+        # no forced choice between compatible values.
+        ambiguous={**rasters,"third_dtm":truth+.02}
+        self.assertEqual(conflict_ground_preview(g,original,ambiguous,raw)[3]["selected_cells"],0)
+        # No extrapolation beyond the support hull.
+        sparse={k:p[p[:,0]<g.west+2] for k,p in raw.items()}
+        self.assertEqual(conflict_ground_preview(g,original,rasters,sparse)[3]["selected_cells"],0)
+        # Same result when source insertion order changes.
+        again=conflict_ground_preview(g,original,dict(reversed(list(rasters.items()))),dict(reversed(list(raw.items()))))
+        np.testing.assert_array_equal(again[0],z)
+        np.testing.assert_array_equal(again[1],code)
+        # A shifted terrain hypothesis must not simply be made continuous.
+        neither={"first_dtm":truth+.5,"second_dtm":truth-.5}
+        self.assertEqual(conflict_ground_preview(g,original,neither,raw)[3]["selected_cells"],0)
+
     def test_ground_pair_audit_preserves_disagreements(self):
         from nwe_compiler.reconstruction_ground_audit import audit_ground_pairs,audit_points_against_raster,sample_bilinear
         g=Grid(500000,7000020,.25,80,80);x,y=g.xy()
