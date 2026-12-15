@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot} from './src/explore/citizenLife.mjs';
-import {createSignClearance,solveSignPlacement} from './src/signPlacement.mjs';
+import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './src/explore/citizenLife.mjs';
+import {createSignClearance,solveSignPlacement,createPavementClearance} from './src/signPlacement.mjs';
 const line=(a,b)=>{const length=Math.hypot(b[0]-a[0],b[1]-a[1]),yaw=Math.atan2(b[0]-a[0],a[1]-b[1]);return {length,pose(m,offset=0){const t=m/length;return {x:a[0]+t*(b[0]-a[0])+offset*Math.cos(yaw),z:a[1]+t*(b[1]-a[1])+offset*Math.sin(yaw),yaw};}};};
 const routes=[line([0,0],[20,0]),line([20,0],[20,25]),line([20,25],[40,25]),line([100,100],[140,100])];
 const network=createCitizenNetwork(routes,[{id:'bus',kind:'transit',x:37,z:25}]);
@@ -36,3 +36,13 @@ assert.equal(none.clearanceUnresolved,true);
 const surveyed=solveSignPlacement({point:[12,9],axis:{...axis,closestEN:[12,0],signedLateralM:9},halfWidth:3,clearance});
 assert.deepEqual(surveyed.pointEN,[12,9]);
 console.log('Citizen itineraries, safe stops and sign clearance regressions passed');
+
+const pavement=createPavementClearance([{bounds:[0,0,10,10],coords:[0,0,1000,0,0,1000]}]);
+assert.equal(pavement([1,9]),false);
+assert.equal(pavement([9,1]),true);
+const sa={path:routes[0],m:4,style:5,dir:1,offset:0,speed:1.3},sb={...sa,m:5.3,style:2};
+initCitizen(sa);initCitizen(sb);
+sa.activity='social-pause';sb.activity='look-around';sa.timer=sb.timer=5;
+assert.equal(socialEncounters([sa,sb],0),1);
+assert.equal(sa.socialPartner,'citizen:2');assert.equal(sb.socialPartner,'citizen:5');
+assert.equal(socialEncounters([sa,sb],1),0);
