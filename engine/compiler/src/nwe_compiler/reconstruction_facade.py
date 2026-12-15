@@ -5,9 +5,8 @@ are deliberately not inferred from missing triangle coverage.
 """
 from __future__ import annotations
 import numpy as np
-from shapely.geometry import Polygon, box
+from shapely.geometry import Polygon
 from shapely.ops import unary_union
-from scipy.spatial import cKDTree
 
 class FacadeIndex:
     def __init__(self, vertices, triangles, *, cell=8., max_triangles=2_000_000):
@@ -57,13 +56,17 @@ class FacadeIndex:
                 length=float(np.linalg.norm(b-a))
                 if length<.7: continue
                 tangent=(b-a)/length; normal=np.array([tangent[1],-tangent[0]])
-                base=[ground_at(*p) for p in (a,b)]
-                top=[roof_at(*p) for p in (a,b)]
+                # Sample the roof profile along the whole edge, including
+                # intermediate gable peaks, not merely its two corners.
+                u=np.linspace(0,length,max(2,int(np.ceil(length/.25))+1))
+                xy=a+u[:,None]*tangent
+                base=[ground_at(*p) for p in xy]
+                top=[roof_at(*p) for p in xy]
                 item={"ring":ring_id,"edge":edge_id,"start_xy":a.tolist(),"end_xy":b.tolist(),
                       "outward_normal_xy":normal.tolist(),"length_m":length}
                 if any(v is None or not np.isfinite(v) for v in (*base,*top)) or min(np.array(top)-base)<1:
                     result.append({**item,"status":"unresolved-height"});continue
-                bounds=Polygon([(0,base[0]),(length,base[1]),(length,top[1]),(0,top[0])])
+                bounds=Polygon(list(zip(u,base))+list(zip(u[::-1],top[::-1])))
                 polys=[]; offsets=[]; ids=[]
                 for i in self.nearby(a,b,tolerance):
                     if abs(self.normals[i,:2]@normal)<.92: continue
