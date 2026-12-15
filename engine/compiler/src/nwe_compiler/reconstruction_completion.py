@@ -19,21 +19,24 @@ def local_boundary_height(q,points,heights,tree,*,radius,gradient_limit,residual
     xy=points[ids]-q;z=heights[ids];center=float(np.median(z))
     # Fit on independent spatial cells and evaluate withheld points.
     # Holdout groups use a stable interleaving of sorted local coordinates.
-    order=np.lexsort((xy[:,1],xy[:,0]));hold=order[::4]
-    train=np.ones(len(z),bool);train[hold]=False
+    order=np.lexsort((xy[:,1],xy[:,0]))
+    # New multi-hypothesis path reserves an additional, untouched test set.
+    # Do not use test residuals to select ridge orientation or position.
+    independent=piecewise and len(z)>=16
+    hold=order[::5] if independent else order[::4]
+    test=order[2::5] if independent else np.empty(0,dtype=int)
+    train=np.ones(len(z),bool);train[hold]=False;train[test]=False
     linear=np.column_stack((np.ones(len(z)),xy))
     quadratic=np.column_stack((linear,xy[:,0]**2,xy[:,0]*xy[:,1],xy[:,1]**2))
-    candidates=[]
     designs=[(linear,None),(quadratic,None)]
-    if piecewise and len(z)>=16:
-        # Continuous two-plane hinge: shared ridge, separate slopes. The
-        # hypotheses are fixed before fitting; spatial holdout selects them.
+    if independent:
         for theta in np.arange(12)*np.pi/12:
             normal=np.array([np.cos(theta),np.sin(theta)])
             t=xy@normal
             for offset in (0.,-.2,.2):
-                if min((t<offset).sum(),(t>offset).sum())<5:continue
+                if min((t[train]<offset).sum(),(t[train]>offset).sum())<5:continue
                 designs.append((np.column_stack((linear,np.maximum(t-offset,0.))), (normal,offset)))
+    candidates=[]
     for design,hinge in designs:
         if train.sum()<design.shape[1]+2:continue
         if np.linalg.cond(design[train])>200:continue
@@ -41,14 +44,30 @@ def local_boundary_height(q,points,heights,tree,*,radius,gradient_limit,residual
         if coef is None:continue
         err=float(np.quantile(np.abs(design[hold]@coef+center-z[hold]),.9))
         if err>residual_limit:continue
+        if np.linalg.norm(coef[1:3])>gradient_limit:continue
+        if hinge is not None and np.linalg.norm(coef[1:3]+coef[3]*hinge[0])>gradient_limit:continue
+        candidates.append((err+.025*(design.shape[1]-3),len(candidates),design,hinge,err))
+    if not candidates:return None
+    if independent:
+        candidates=[min(candidates,key=lambda c:(c[0],c[1]))]
+    results=[]
+    for score,_,design,hinge,err in candidates:
+        if independent:
+            # Refit training+validation, then evaluate the independently
+            # reserved samples exactly once. A failure rejects the estimate.
+            development=np.ones(len(z),bool);development[test]=False
+            coef=robust_fit(design[development],z[development]-center)
+            if coef is None:return None
+            err=max(err,float(np.quantile(np.abs(design[test]@coef+center-z[test]),.9)))
+            if err>residual_limit:return None
         full=robust_fit(design,z-center)
         if full is None or np.linalg.norm(full[1:3])>gradient_limit:continue
         if hinge is not None and np.linalg.norm(full[1:3]+full[3]*hinge[0])>gradient_limit:continue
         value=float(full[0]+center+(full[3]*max(-hinge[1],0.) if hinge is not None else 0.))
         if not z.min()-gradient_limit*d[0]-.05<=value<=z.max()+gradient_limit*d[0]+.05:continue
         if np.quantile(np.abs(design@full+center-z),.9)>residual_limit:continue
-        candidates.append((err+.025*(design.shape[1]-3),value,design.shape[1],err))
-    return min(candidates) if candidates else None
+        results.append((score,value,design.shape[1],err))
+    return min(results) if results else None
 
 
 def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
