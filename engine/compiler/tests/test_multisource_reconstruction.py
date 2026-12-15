@@ -700,6 +700,21 @@ class ReconstructionTests(unittest.TestCase):
             m["sources"]["roof_dom_dense"]["sha256"]=digest(root/"extra-dom.tif")
             rejected=compile_candidate(m,root)["buildings"][0]
             self.assertEqual(rejected["historical_roof_attempt"]["reason"],"rival-surface-conflict")
+            # Pure raw class-1 geometry, with no DOM. Flat roof exercises
+            # the local plane hypothesis without a crease classification gap.
+            del m["sources"]["roof_dom_dense"]
+            flat=base+8
+            np.savez(root/"lidar.npz",xyz=np.column_stack((x[sample],y[sample],np.where(inside,flat,base)[sample])),classification=cls)
+            m["sources"]["lidar"]["sha256"]=digest(root/"lidar.npz")
+            raw=compile_candidate(m,root)["buildings"][0]
+            self.assertEqual(raw["preview_completion"]["status"],"preview-candidate",raw)
+            self.assertEqual(raw["preview_completion"]["source"],"lidar")
+            self.assertGreater(raw["preview_completion"]["inferred_lidar_cells"],0)
+            # An unresolved LFS pointer is never accepted as the dataset.
+            pointer="version https://git-lfs.github.com/spec/v1\\noid sha256:"+"a"*64+"\\nsize 1234\\n"
+            (root/"pointer.laz").write_text(pointer)
+            m["sources"]["lidar"].update(path="pointer.laz",sha256=digest(root/"pointer.laz"))
+            with self.assertRaisesRegex(ValueError,"unmaterialized Git LFS source"):compile_candidate(m,root)
 
     def test_temporal_full_compiler(self):
         from shapely.geometry import box
