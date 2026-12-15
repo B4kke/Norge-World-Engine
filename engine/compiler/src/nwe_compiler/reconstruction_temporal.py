@@ -74,7 +74,29 @@ def control_alignment(grid, photo, lidar_ground, footprints, *, support_m=1.):
         report["status"]="consistent" if abs(report["median_delta_m"])<=.15 and report["absolute_p90_m"]<=.35 else "inconsistent"
     return report
 
-def roof_epoch_decision(epochs, alignment, inside, surface, ground, fits, *, model_conflicts=()):
+def supported_heights(inside,relative,*,grid_cell,support_cell):
+    """Equal-area support bins, not filled geometry.
+
+    A bin is supported by observed cells only. Weight coverage by the
+    number of footprint cells in that bin, including clipped boundaries.
+    Return one median per supported bin, plus actual raw coverage.
+    """
+    if not np.isfinite([grid_cell,support_cell]).all() or grid_cell<=0 or support_cell<grid_cell:
+        raise ValueError("invalid support scale")
+    rr,cc=np.nonzero(inside)
+    if not len(rr):return np.empty(0),np.empty(0),0.
+    factor=max(1,int(np.ceil(support_cell/grid_cell-1e-9)))
+    bins=np.column_stack((rr//factor,cc//factor))
+    _,inv,counts=np.unique(bins,axis=0,return_inverse=True,return_counts=True)
+    values=relative[rr,cc];ok=np.isfinite(values)
+    if not ok.any():return np.empty(0),np.empty(0),0.
+    ids=inv[ok];z=values[ok];order=np.lexsort((z,ids));ids,z=ids[order],z[order]
+    keys,starts,n=np.unique(ids,return_index=True,return_counts=True)
+    med=(z[starts+(n-1)//2]+z[starts+n//2])/2
+    return med,counts[keys]/len(rr),float(ok.sum()/len(rr))
+
+
+def roof_epoch_decision(epochs, alignment, inside, surface, ground, fits, *, model_conflicts=(),grid_cell=1.,support_cell=None):
     """Resolve only photo-supported building changes; all meaningful rivals
     must be demonstrably older. Preserve all original conflict evidence.
     """
@@ -88,8 +110,13 @@ def roof_epoch_decision(epochs, alignment, inside, surface, ground, fits, *, mod
     observed=domain&np.isfinite(photo)
     roof=observed&(photo-ground>1.8)&(photo-ground<100)
     low=observed&(np.abs(photo-ground)<=.35)
-    rec.update(photo_coverage=float(observed.sum()/total),photo_roof_coverage=float(roof.sum()/total),
-               photo_groundlike_coverage=float(low.sum()/total))
+    scale=grid_cell if support_cell is None else max(grid_cell,support_cell)
+    rel=np.where(observed,photo-ground,np.nan)
+    heights,weights,raw=supported_heights(inside,rel,grid_cell=grid_cell,support_cell=scale)
+    rec.update(photo_coverage=float(weights.sum()),photo_roof_coverage=float(weights[(heights>1.8)&(heights<100)].sum()),
+               photo_groundlike_coverage=float(weights[np.abs(heights)<=.35].sum()),
+               raw_photo_coverage=raw,raw_photo_roof_coverage=float(roof.sum()/total),
+               support_cell_m=float(scale),support_bins=len(heights))
     rivals=[];disagreements=[]
     for name,a in sorted(surface.items()):
         if name=="photogeometry":continue
@@ -106,14 +133,14 @@ def roof_epoch_decision(epochs, alignment, inside, surface, ground, fits, *, mod
         return {**rec,"reason":"rival-epoch-unknown-overlapping-or-not-older"}
     # A current footprint with a newer low surface can be stale. Never
     # assert demolition, but do not resurrect an old roof in this mode.
-    if rec["photo_groundlike_coverage"]>=.85 and any(d["median_delta_m"]<-.8 and fits.get(d["source"],{}).get("status")=="inferred" for d in disagreements):
+    if rec["support_bins"]>=20 and rec["photo_groundlike_coverage"]>=.85 and any(d["median_delta_m"]<-.8 and fits.get(d["source"],{}).get("status")=="inferred" for d in disagreements):
         return {**rec,"status":"withhold-historical-roof","reason":"newer-groundlike-surface"}
     fit=fits.get("photogeometry",{})
-    if rec["photo_roof_coverage"]<.75 or fit.get("status")!="inferred" or fit.get("holdout_rmse_m",float("inf"))>.35:
+    if rec["support_bins"]<20 or rec["photo_roof_coverage"]<.75 or fit.get("status")!="inferred" or fit.get("holdout_rmse_m",float("inf"))>.35:
         return {**rec,"reason":"insufficient-newer-roof-evidence"}
     return {**rec,"status":"prefer-newer-photo","reason":"supported-newer-roof","possible_change":bool(disagreements or model_conflicts)}
 
-def crown_epoch_check(grid,crown,profile,photo,ground,epochs,alignment):
+def crown_epoch_check(grid,crown,profile,photo,ground,epochs,alignment,*,support_cell=None):
     """Historical LiDAR structure is retained; do not assert current trees
     when newer surface coverage disagrees or cannot corroborate."""
     if photo is None or not newer(epochs,"photogeometry","lidar"):
@@ -127,12 +154,15 @@ def crown_epoch_check(grid,crown,profile,photo,ground,epochs,alignment):
     inside=contains_xy(poly,grid.west+(cc+.5)*grid.cell,grid.north-(rr+.5)*grid.cell)
     z=photo[r0:r1,c0:c1]-ground[r0:r1,c0:c1]
     valid=inside&np.isfinite(z)
-    coverage=float(valid.sum()/max(1,inside.sum()))
-    rec={"status":"unverified","photo_coverage":coverage,"authority":"surface-height-consistency-not-tree-identity"}
-    if valid.sum()<8 or coverage<.65:return {**rec,"reason":"insufficient-newer-crown-coverage"}
+    scale=grid.cell if support_cell is None else max(grid.cell,support_cell)
+    heights,weights,raw=supported_heights(inside,z,grid_cell=grid.cell,support_cell=scale)
+    coverage=float(weights.sum())
+    rec={"status":"unverified","photo_coverage":coverage,"raw_photo_coverage":raw,
+         "support_cell_m":float(scale),"support_bins":len(heights),"authority":"surface-height-consistency-not-tree-identity"}
+    if len(heights)<8 or coverage<.65:return {**rec,"reason":"insufficient-newer-crown-coverage"}
     old=profile.get("height_p98_m",crown.get("height_p95_m"))
     if old is None or not np.isfinite(old) or old<=0:return {**rec,"reason":"invalid-historical-height"}
-    new=float(np.quantile(z[valid],.95));delta=new-old
+    new=float(np.quantile(heights,.95));delta=new-old
     rec.update(lidar_height_m=float(old),photo_height_p95_m=new,delta_m=float(delta))
     if new<2 or abs(delta)>max(1.,.15*old):
         return {**rec,"status":"potential-change","reason":"newer-crown-height-disagreement"}
