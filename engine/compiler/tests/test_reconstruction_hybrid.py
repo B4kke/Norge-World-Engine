@@ -220,6 +220,33 @@ class HybridTests(unittest.TestCase):
         self.assertTrue(all(f.get("canopy_return_authority")=="geometric-hypothesis" for f in fits if f["status"]=="fit-candidate"))
         self.assertFalse(np.isfinite(crown_support_grid(g,p,cls,ground,5)[1]).any())
 
+    def test_piecewise_roof_edge_and_gap_diagnostics(self):
+        from scipy.spatial import cKDTree
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_completion import local_boundary_height
+        xx,yy=np.meshgrid(np.arange(-.65,.66,.12),np.arange(.06,.67,.12))
+        p=np.column_stack((xx.ravel(),yy.ravel()))
+        z=110-1.7*np.abs(p[:,0])+.2*p[:,1]
+        tree=cKDTree(p)
+        q=np.array([0.,0.])
+        estimate=local_boundary_height(q,p,z,tree,radius=.75,gradient_limit=2.5,residual_limit=.12,piecewise=True)
+        self.assertIsNotNone(estimate)
+        self.assertLess(abs(estimate[1]-110.),.12)
+        self.assertLessEqual(estimate[3],.12)
+        g=Grid(0,20,.2,100,100);x,y=g.xy()
+        footprint=box(3,3,17,17)
+        inside=(x>3)&(x<17)&(y>3)&(y<17)
+        roof=np.where(inside,110.,np.nan)
+        roof[(x>3)&(x<4.1)&(y>7)&(y<13)]=np.nan
+        result=complete_from_surface(g,footprint,roof,np.full(g.shape,100.),adaptive_roof_edges=True)
+        self.assertEqual(result["reason"],"roof-boundary-gap")
+        qa=result["roof_boundary_diagnostics"]
+        self.assertGreater(qa["unsupported_samples"],0)
+        self.assertGreater(qa["max_distance_m"],.75)
+        self.assertTrue(all(3-1e-8<=r["xy"][0]<=17+1e-8 for r in qa["unsupported_locations"]))
+        self.assertTrue(all(r["nearest_observation_m"]>.75 for r in qa["unsupported_locations"]))
+        self.assertNotIn("shell",result)
+
     def test_invalid_tree_isolation(self):
         valid=profile(1);oversized=profile(2,radius=35.775)
         crowns=[{"crown_id":1,"area_m2":12},{"crown_id":2,"area_m2":4000}]
