@@ -12,6 +12,7 @@ import { torgObstacles } from './torg.mjs';
 import { schoolPlanting,schoolPoint,schoolKerb } from './schoolyard.mjs';
 import { parking } from './parked.mjs';
 import { weatherMarkings } from './groundCover.mjs';
+import {createPavementClearance} from '../signPlacement.mjs';
 import { roadEdges,missingSidewalkDetails } from './streetAlignment.mjs';
 import { traffic, trafficPaths } from './traffic.mjs';
 import { createPedestrians, loadPedestrianCast, addDriver } from './pedestrians.mjs';
@@ -225,9 +226,10 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       return [e+(x-e)*scale,n+(y-n)*scale];
     });
     curbs(scene,[...streetFeatures,...teieCurbs(origin),schoolKerb(origin),{source_type_id:9,properties:{Materialtype:'Granitt'},points:rim}],origin,ground);
+    const pavedClearance=createPavementClearance([{coords:district.surfaces_cm_from_nw.street,bounds:terrain.mesh.metadata.bounds},{coords:ring.street,bounds:ring.bounds}]);
     function streetLayer(data,terrainPayload){
       const artifact={...data,features:data.features.filter(f=>![9,87,181].includes(f.source_type_id))};
-      const layer=createThreeStreetDetailLayer({artifact,terrainPayload,profile,roadsArtifact:{paths,buildingFootprints:[...features,...ring.buildings],worldBounds:ring.bounds,ground}});
+      const layer=createThreeStreetDetailLayer({artifact,terrainPayload,profile,roadsArtifact:{paths,buildingFootprints:[...features,...ring.buildings],worldBounds:ring.bounds,ground,pavedClearance}});
       weatherMarkings(layer.root,materials.roadAsphalt);
       scene.add(layer.root);
       return layer;
