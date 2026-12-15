@@ -372,7 +372,7 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 
 ## NWE-RECON-01 — Multisource reconstruction candidate (user-directed)
 **Owner:** FORGE
-**Status:** IMPLEMENTED EXPERIMENT / EXPANDED EIGHT-TEST CI + BASELINE PASS (e01fec7) / FINAL GRID EXPORT GATE PENDING / REAL DATA NOT ADMITTED
+**Status:** IMPLEMENTED EXPERIMENT / EXPANDED EIGHT-TEST CI + BASELINE PASS (e01fec7) / FINAL NINE-TEST GRID EXPORT + BASELINE CI PASS (4378db9) / REAL DATA NOT ADMITTED
 **Scope:** Direct LAS/LAZ and explicit UTM32/33 raster normalization; diagnostic LiDAR/photogeometry/DTM/DOM fusion; independently validated flat/shed/gable/hip/pyramid models and closed shells; watershed crown candidates; opt-in terrain inference and hashed grid export. Separate from accepted runtime data and active Unreal/renderer PRs.
 **Exit gate:** synthetic source contract and geometry regressions pass, then real Ramstad tile metrics and source/datum/transform provenance are required before promotion. See [multisource reconstruction](multisource-reconstruction.md).
 **Next:** Normalize and run the real Ramstad source package, measuring coverage and independent roof residuals.
