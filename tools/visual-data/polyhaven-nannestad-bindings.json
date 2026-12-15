@@ -1,0 +1,18 @@
+{
+  "terrain": {
+    "variant_key": "forest_ground_04/2k",
+    "tile_size_m": 4
+  },
+  "road_asphalt": {
+    "variant_key": "asphalt_track/2k",
+    "tile_size_m": 2
+  },
+  "building_walls": {
+    "variant_key": "weathered_plank_siding/2k",
+    "tile_size_m": 4
+  },
+  "building_roofs": {
+    "variant_key": "grey_roof_01/2k",
+    "tile_size_m": 4
+  }
+}
