@@ -80,6 +80,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
             raise ValueError("source provenance incomplete: "+name)
         path=(root/source["path"]).resolve()
+        # A checkout with Git LFS pointers is not an actual survey file.
+        with path.open("rb") as stream:
+            if stream.read(43).startswith(b"version https://git-lfs.github.com/spec/v1"):
+                raise ValueError("unmaterialized Git LFS source: "+name+"; fetch actual object before compiling")
         actual=digest(path)
         if actual!=source["sha256"]: raise ValueError("source digest mismatch: "+name)
         paths[name]=path
@@ -429,7 +433,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
             indices=dict(supplemental_indices)
             if unclassified_roof_index is not None:indices["lidar"]=unclassified_roof_index
             historical=roof_without_photo(grid,geom,ground["height"],fusion_surfaces,source_scales,epochs,
-                generic_surfaces={**surface,**supplemental_surface},raw_indices=indices,roles=donor_roles)
+                generic_surfaces={**surface,**supplemental_surface},raw_indices=indices)
             if historical["status"]=="preview-candidate":
                 historical["original_status"]=record["status"]
                 record["preview_completion"]=historical
