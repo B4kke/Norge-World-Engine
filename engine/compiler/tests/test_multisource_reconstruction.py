@@ -544,7 +544,12 @@ class ReconstructionTests(unittest.TestCase):
             old=compile_candidate(m,root,grid_output=root/"old")
             self.assertEqual(old["buildings"][0]["status"],"source-conflict")
             m["temporal_fusion"]=True
+            sources["photogeometry"]["native_resolution"]={"pixel_size_m":[.5,.5],"evidence":"synthetic original raster"}
             a=compile_candidate(m,root,grid_output=root/"new")
+            self.assertEqual(a["sources"]["photogeometry"]["normalization"]["input_pixel_size_m"],[.2,.2])
+            self.assertEqual(a["sources"]["photogeometry"]["normalization"]["native_pixel_size_m"],[.5,.5])
+            self.assertEqual(a["buildings"][0]["fits"]["photogeometry"]["support_cell_m"],.5)
+            self.assertTrue(a["temporal_fusion"]["spatial_enabled"])
             b=a["buildings"][0]
             self.assertEqual(a["temporal_fusion"]["ground_control"]["status"],"consistent")
             self.assertEqual(b["status"],"inferred")
@@ -588,6 +593,42 @@ class ReconstructionTests(unittest.TestCase):
             self.assertNotIn("preview_completion",a["buildings"][0])
             with self.assertRaisesRegex(ValueError,"no exportable"):glb_bytes(a,completed_preview=True)
             print("temporal proof: newer roof selected, unknown/newer rival and global bias rejected, historical roof withheld")
+
+    def test_spatial_controls_isolate_contamination_and_bias(self):
+        from nwe_compiler.reconstruction_spatial_control import SpatialGroundControl
+        from nwe_compiler.reconstruction_temporal import control_alignment
+        from shapely.geometry import box
+        # Two different neighbourhoods, independent of any named location.
+        g=Grid(500000,7000100,.5,240,200);x,y=g.xy()
+        terrain=100+.02*(x-g.west)+.015*(g.north-y)
+        photo=terrain.copy()
+        photo[x>g.west+80]+=.8
+        # Independently nonplanar canopy contaminates broad ground statistics.
+        canopy=(x>g.west+38)&(x<g.west+58)&(y>g.north-85)&(y<g.north-15)
+        photo[canopy]+=8+2*np.sin(x[canopy]*3)*np.cos(y[canopy]*3)
+        features={"features":[]}
+        broad=control_alignment(g,photo,terrain,features)
+        self.assertEqual(broad["status"],"inconsistent")
+        spatial=SpatialGroundControl(g,photo,terrain,features)
+        good=spatial.at(g.west+22,g.north-50)
+        bad=spatial.at(g.west+100,g.north-50)
+        self.assertEqual(good["status"],"consistent",good)
+        self.assertEqual(bad["status"],"inconsistent",bad)
+        self.assertGreater(spatial.report["rejected_blocks"]["nonplanar-or-steep"],0)
+        self.assertTrue(np.isnan(spatial.residual[canopy]).any())
+        self.assertEqual(spatial.at(g.west-80,g.north)["status"],"insufficient-control")
+        # Independent geometry mask must NOT filter a uniform cross-sensor shift.
+        shifted=SpatialGroundControl(g,terrain+.8,terrain,features)
+        self.assertEqual(shifted.at(g.west+40,g.north-50)["status"],"inconsistent")
+        self.assertAlmostEqual(shifted.report["median_delta_m"],.8)
+        # Sparse controls all on one side cannot authorize an object.
+        sparse=terrain.copy();sparse[x>g.west+30]=np.nan
+        unilateral=SpatialGroundControl(g,sparse,terrain,features)
+        self.assertEqual(unilateral.at(g.west+40,g.north-50)["status"],"insufficient-control")
+        # World-aligned controls invariant to grid crop (within shared support).
+        cropped=Grid(g.west+10,g.north-10,.5,200,160)
+        cut=SpatialGroundControl(cropped,photo[20:180,20:220],terrain[20:180,20:220],features)
+        self.assertEqual(cut.at(g.west+22,g.north-50)["status"],"consistent")
 
     def test_temporal_intervals_and_crowns(self):
         from nwe_compiler.reconstruction_temporal import acquisition_epochs,newer,crown_epoch_check,control_alignment
