@@ -33,7 +33,7 @@ def newer(epochs,new,old):
     if new not in epochs or old not in epochs:return False
     return (date.fromisoformat(epochs[new]["start"])-date.fromisoformat(epochs[old]["end"])).days>=MIN_EPOCH_GAP_DAYS
 
-def control_alignment(grid, photo, lidar_ground, footprints):
+def control_alignment(grid, photo, lidar_ground, footprints, *, support_m=1.):
     """Cross-sensor ground check, not georegistration or accuracy calibration.
 
     Classified LiDAR ground and photo surface outside mapped buildings.
@@ -43,6 +43,8 @@ def control_alignment(grid, photo, lidar_ground, footprints):
     """
     report={"status":"insufficient-control","authority":"cross-sensor-ground-consistency-not-registration-proof"}
     if photo is None or lidar_ground is None:return report
+    if not np.isfinite(support_m) or support_m<=0:raise ValueError("invalid control support scale")
+    support_m=max(1.,grid.cell,support_m)
     a=np.asarray(photo,float);b=np.asarray(lidar_ground,float)
     if a.shape!=grid.shape or b.shape!=grid.shape:raise ValueError("unaligned epoch control")
     from rasterio.features import rasterize
@@ -57,7 +59,7 @@ def control_alignment(grid, photo, lidar_ground, footprints):
     rr,cc=np.nonzero(np.isfinite(a)&np.isfinite(b)&~excluded)
     if not len(rr):return report
     xy=np.column_stack((cc*grid.cell,rr*grid.cell))
-    bins=np.floor(xy).astype(np.int64)
+    bins=np.floor(xy/support_m).astype(np.int64)
     _,inv=np.unique(bins,axis=0,return_inverse=True)
     order=np.argsort(inv,kind="stable")
     delta=(a[rr,cc]-b[rr,cc])[order];ids=inv[order]
@@ -65,8 +67,8 @@ def control_alignment(grid, photo, lidar_ground, footprints):
     # Vectorized median per spatial bin, sorting by bin then residual.
     order=np.lexsort((delta,ids));delta=delta[order]
     med=(delta[starts+(counts-1)//2]+delta[starts+counts//2])/2
-    blocks=len(np.unique(np.floor(xy/5).astype(np.int64),axis=0))
-    report.update(control_cells=len(rr),control_bins=len(med),spatial_blocks=blocks,
+    blocks=len(np.unique(np.floor(xy/max(5.,5*support_m)).astype(np.int64),axis=0))
+    report.update(control_cells=len(rr),control_bins=len(med),spatial_blocks=blocks,support_m=float(support_m),
                   median_delta_m=float(np.median(med)),absolute_p90_m=float(np.quantile(np.abs(med),.9)))
     if len(med)>=20 and blocks>=4:
         report["status"]="consistent" if abs(report["median_delta_m"])<=.15 and report["absolute_p90_m"]<=.35 else "inconsistent"
@@ -104,7 +106,7 @@ def roof_epoch_decision(epochs, alignment, inside, surface, ground, fits, *, mod
         return {**rec,"reason":"rival-epoch-unknown-overlapping-or-not-older"}
     # A current footprint with a newer low surface can be stale. Never
     # assert demolition, but do not resurrect an old roof in this mode.
-    if rec["photo_groundlike_coverage"]>=.85 and any(d["median_delta_m"]<-.8 for d in disagreements):
+    if rec["photo_groundlike_coverage"]>=.85 and any(d["median_delta_m"]<-.8 and fits.get(d["source"],{}).get("status")=="inferred" for d in disagreements):
         return {**rec,"status":"withhold-historical-roof","reason":"newer-groundlike-surface"}
     fit=fits.get("photogeometry",{})
     if rec["photo_roof_coverage"]<.75 or fit.get("status")!="inferred" or fit.get("holdout_rmse_m",float("inf"))>.35:
@@ -128,7 +130,8 @@ def crown_epoch_check(grid,crown,profile,photo,ground,epochs,alignment):
     coverage=float(valid.sum()/max(1,inside.sum()))
     rec={"status":"unverified","photo_coverage":coverage,"authority":"surface-height-consistency-not-tree-identity"}
     if valid.sum()<8 or coverage<.65:return {**rec,"reason":"insufficient-newer-crown-coverage"}
-    old=profile.get("height_p98_m",crown["height_p95_m"])
+    old=profile.get("height_p98_m",crown.get("height_p95_m"))
+    if old is None or not np.isfinite(old) or old<=0:return {**rec,"reason":"invalid-historical-height"}
     new=float(np.quantile(z[valid],.95));delta=new-old
     rec.update(lidar_height_m=float(old),photo_height_p95_m=new,delta_m=float(delta))
     if new<2 or abs(delta)>max(1.,.15*old):
