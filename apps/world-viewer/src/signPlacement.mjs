@@ -68,3 +68,23 @@ export function solveSignPlacement({point,axis,halfWidth=3.5,side=null,facing=[]
   }
   return best??{pointEN:point,movedM:0,sideSign:preferred,targetLateralM:target,keptSourceLateral:false,clearanceUnresolved:true};
 }
+
+// Test against the same projected triangles actually rendered as asphalt.
+// A centreline width approximation alone misses irregular junction aprons.
+export function createPavementClearance(layers){
+  const cells=new Map(),size=12;
+  for(const {coords,bounds} of layers){
+    if(!Array.isArray(coords)||!bounds)continue;
+    const [west,, ,north]=bounds;
+    for(let i=0;i+5<coords.length;i+=6){
+      const ring=[0,2,4].map(j=>[west+coords[i+j]*.01,north-coords[i+j+1]*.01]);
+      if(!ring.flat().every(Number.isFinite))continue;
+      const xs=ring.map(p=>p[0]),ys=ring.map(p=>p[1]);
+      for(let x=Math.floor((Math.min(...xs)-3)/size);x<=Math.floor((Math.max(...xs)+3)/size);x++)
+        for(let y=Math.floor((Math.min(...ys)-3)/size);y<=Math.floor((Math.max(...ys)+3)/size);y++){
+          const k=x+':'+y;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(ring);
+        }
+    }
+  }
+  return (p,r=.3)=>!(cells.get(Math.floor(p[0]/size)+':'+Math.floor(p[1]/size))??[]).some(ring=>polygonDistance(p,ring)<Math.min(3,r));
+}
