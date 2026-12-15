@@ -23,7 +23,7 @@ from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidate
 from .reconstruction_vegetation import canopy_candidates, individual_crowns
 from .reconstruction_tree3d import tree_profiles
 from .reconstruction_asset_fit import fit_tree_assets
-from .reconstruction_object_fit import object_candidates, building_fidelity
+from .reconstruction_object_fit import object_candidates, building_fidelity, clearance_checker
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 
 def digest(path):
@@ -53,12 +53,12 @@ def compile_candidate(manifest, root, *, grid_output=None):
         resolution["coarser_than_suggested"]=grid.cell>resolution["suggested_grid_cell_m"]+1e-9
     high_detail=manifest.get("preserve_sparse_returns") is True or grid.cell<=.25
     min_count=1 if high_detail else 2
-    allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto","landcover","objects"}
+    allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto","landcover","objects","object_clearance"}
     sources=manifest["sources"]
     if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
     paths={}; provenance={}
     for name,source in sorted(sources.items()):
-        if source.get("horizontal_crs") not in (("EPSG:25832",) if name in ("footprints","landcover","objects") else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto","landcover","objects") and source.get("vertical_datum")!="NN2000"):
+        if source.get("horizontal_crs") not in (("EPSG:25832",) if name in ("footprints","landcover","objects","object_clearance") else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto","landcover","objects") and source.get("vertical_datum")!="NN2000"):
             raise ValueError("source datum/CRS missing or mismatched: "+name)
         if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
             raise ValueError("source provenance incomplete: "+name)
@@ -274,9 +274,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
         def root_inferred(x,y):
             c=int(np.floor((x-grid.west)/grid.cell));r=int(np.floor((grid.north-y)/grid.cell))
             return bool(inferred_mask[r,c]) if 0<=r<grid.height and 0<=c<grid.width else False
+        blocked=clearance_checker(json.loads(paths["object_clearance"].read_text(encoding="utf-8"))) if "object_clearance" in paths else None
         hybrid={"tree_fits":fit_tree_assets(tree_records,crowns,ground_at,ground_is_inferred=root_inferred),
                 "building_fidelity":[building_fidelity(b,landmark=b["source_id"] in landmarks) for b in sorted(buildings,key=lambda b:b["source_id"])],
-                "object_candidates":object_candidates(json.loads(paths["objects"].read_text(encoding="utf-8")),grid,ground_at) if "objects" in paths else [],
+                "object_candidates":object_candidates(json.loads(paths["objects"].read_text(encoding="utf-8")),grid,ground_at,blocked=blocked) if "objects" in paths else [],
                 "authority":"experimental-fit-plan-not-runtime-admission"}
     grids={**mesh_grids,**cover_grids,**tree_grids,**raw_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
