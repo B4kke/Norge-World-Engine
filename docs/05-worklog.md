@@ -1464,3 +1464,9 @@ Bruker: «Jobb grundigere med bilfysikken. Den skal være avansert, finn inspira
 - Changed: logical-tick gait and idle blending, stable per-citizen animation profile, stationary stall detection and additive diagnostics. Existing player and vehicle interfaces retained.
 - Evidence: existing renderer-neutral citizen/sign suite plus gait tests executed against edited module text in JS (14828 assertions including per-tick checks); rig/adapter source syntax parsed. Node/Vite/full-rig/browser CI not executed here.
 - Next: exact-head CI and browser captures for gait, stop, social and LOD transitions, terrain foot contact and sustained crowd performance on the 3×3 km world.
+
+### 2026-12-15 — NPC-BRAIN-01 (PR #90)
+
+- Added renderer-neutral citizenBrain with staggered nearby perception, bounded attention and failed-goal memory, cautious speed preference, utility intent and fatigue hysteresis. Integrated in logical citizen step independently of render slots; no changes to safety guards.
+- Evidence: existing citizen/sign/gait suite and new brain scenarios evaluated from edited source in JS (14845 assertions); adapter syntax parsed. Full Node/CI/browser performance pending.
+- Next: real-map diagnostics and profiling, genuine occlusion-aware perception, conversation lifecycle and route-level obstacle memory. No production merge.

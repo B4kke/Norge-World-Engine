@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {senseCitizen,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './src/explore/citizenBrain.mjs';
 import {walkingDecision,walkingPose,crowdIndex} from './src/explore/crowdMotion.mjs';
 import {worldClock,routineIntent,trafficDemand,updateNeeds} from './src/explore/citizenRoutine.mjs';
 import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './src/explore/citizenLife.mjs';
@@ -134,3 +135,36 @@ const identity={...stopped};initCitizen(identity);assert.deepEqual(identity.gait
 const alternate={...stopped,style:7};initCitizen(alternate);assert.notDeepEqual(alternate.gaitVariation,stopped.gaitVariation);
 const oldPhase=stopped.gait;stepCitizen(stopped,simpleNetwork,0);assert.equal(stopped.gait,oldPhase);
 console.log('NPC gait stop/restart, activity blend and stable identity regressions passed');
+
+
+// Brain tests use synthetic observations. Collision guards remain independent.
+const mindful={path:broad,m:8,style:0,dir:1,offset:0,speed:1.4};
+initCitizen(mindful);mindful.timer=0;mindful.profile.chronotype=0;mindful.needs.energy=.8;
+const at={x:0,z:0,yaw:0};
+const approachingCar={id:'car',x:8,z:0,vx:-5,vz:0,halfLength:2.35,halfWidth:.98};
+assert.equal(senseCitizen(mindful,at,{cars:[approachingCar]}).threat.id,'car');
+assert.equal(senseCitizen(mindful,at,{cars:[{...approachingCar,vx:5}]}).threat,null);
+assert.equal(senseCitizen(mindful,at,{cars:[{...approachingCar,z:12}]}).threat,null);
+tickAwareness(mindful,1/60,at,()=>({cars:[approachingCar]}));
+assert.equal(brainSnapshot(mindful).attention,'traffic');assert.ok(brainSpeed(mindful)<1);
+for(let i=0;i<100;i++)tickAwareness(mindful,1/60,at,()=>({}));
+assert.equal(brainSnapshot(mindful).attention,null);
+assert.ok(mindful.brain.samples<6);
+assert.equal(chooseIntent(mindful,{hour:8,scheduled:'transit'}),'transit');
+mindful.intent='transit';mindful.needs.energy=.1;
+assert.equal(chooseIntent(mindful,{hour:8,scheduled:'transit'}),'home');
+mindful.intent='home';mindful.needs.energy=.3;
+assert.equal(chooseIntent(mindful,{hour:8,scheduled:'transit'}),'home');
+mindful.needs.energy=.8;
+for(let i=0;i<900;i++)tickAwareness(mindful,1/60,at,()=>({}));
+assert.equal(chooseIntent(mindful,{hour:8,scheduled:'transit'}),'transit');
+for(let i=0;i<12;i++)rememberBlockedGoal(mindful,'goal:'+i);
+assert.equal(mindful.brain.blockedGoals.length,8);assert.equal(goalPenalty(mindful,'goal:11'),8);
+for(let i=0;i<1000;i++)tickAwareness(mindful,1/60,at,()=>({}));
+assert.equal(goalPenalty(mindful,'goal:11'),0);
+const observer={path:broad,m:8,style:0,dir:1,offset:0,speed:1.4};
+initCitizen(observer);observer.timer=2;observer.activity='wait-bus';
+const old=observer.m;
+for(let i=0;i<60;i++)stepCitizen(observer,simpleNetwork,1/60,{perceive:()=>({neighbors:[{id:'player',x:8,z:2}]})});
+assert.equal(observer.m,old);assert.equal(brainSnapshot(observer).attention,'player');assert.ok(Number.isFinite(observer.face));
+console.log('NPC brain perception, reaction expiry, intent hysteresis, bounded memory and stationary attention passed');

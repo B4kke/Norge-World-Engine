@@ -3,6 +3,7 @@
 // no claim of a real resident, timetable, shop opening or door access.
 import {advanceGait,activityWeights,gaitVariation} from './gait.mjs';
 import {walkingPose} from './crowdMotion.mjs';
+import {initBrain,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './citizenBrain.mjs';
 import {initRoutine,routineIntent,updateNeeds,recordVisit,rememberEncounter} from './citizenRoutine.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const hash=n=>(Math.imul((n|0)+73,2654435761)>>>0)/4294967296;
@@ -85,7 +86,7 @@ export function createCitizenNetwork(routes,places=[]){
     const pool=all.filter(a=>a.id!==p.goal?.id&&(a.edge!==edge||Math.abs(a.m-p.m)>5));
     if(!pool.length)return null;
     const ranked=pool.map(a=>({a,score:hash(p.style*1009+p.serial*43+a.edge.id*13+Math.round(a.m))*2+
-      (a.kind===preferred?3:0)+(a.kind==='walk'&&intent==='exercise'?1:0)-((p.serial-(p.lastVisits?.[a.id]??-100))<3?1.5:0)-Math.min(3,(context.goalLoad?.get(a.id)??0)*.35)})).sort((a,b)=>b.score-a.score);
+      (a.kind===preferred?3:0)+(a.kind==='walk'&&intent==='exercise'?1:0)-((p.serial-(p.lastVisits?.[a.id]??-100))<3?1.5:0)-Math.min(3,(context.goalLoad?.get(a.id)??0)*.35)-goalPenalty(p,a.id)})).sort((a,b)=>b.score-a.score);
     for(const {a} of ranked.slice(0,8)){
       // Spread arrivals along a mapped walkway rather than stacking everyone
       // on the same landmark coordinate. No new access paths are inferred.
@@ -104,7 +105,7 @@ export function initCitizen(p){
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
   p.idleWeights=activityWeights('walk');p.gaitVariation=gaitVariation(p.style);
-  initRoutine(p);
+  initRoutine(p);initBrain(p);
 }
 export function citizenPose(p,useFace=true){
   // Fade lateral placement near joins to avoid snapping sides across paths.
@@ -130,10 +131,10 @@ function advanceCitizen(p,network,dt,context){
   const before=citizenPose(p);
   p.vx=0;p.vz=0;
   updateNeeds(p,dt);
-  p.routineAge+=dt;
-  if(p.routineAge>=2||p.serial===0){
-    p.routineAge=0;
-    const intent=Number.isFinite(context.hour)?routineIntent(p,context.hour,context.rain??0):p.intent;
+  tickAwareness(p,dt,before,context.perceive);
+  {
+    const scheduled=Number.isFinite(context.hour)?routineIntent(p,context.hour,context.rain??0):null;
+    const intent=chooseIntent(p,{...context,scheduled});
     if(intent!==p.intent){
       p.intent=intent;
       // Replan at the current position; never discard an active social encounter.
@@ -143,7 +144,9 @@ function advanceCitizen(p,network,dt,context){
   }
   if(p.timer>0){
     p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;
-    if(Number.isFinite(p.lookYaw)){const old=p.face??before.yaw;p.face=old+clamp(angle(p.lookYaw,old),-dt*2.4,dt*2.4);}
+    const attention=p.brain.attention;
+    const look=attention?.kind==='traffic'?attention.yaw:p.lookYaw??attention?.yaw;
+    if(Number.isFinite(look)){const old=p.face??before.yaw;p.face=old+clamp(angle(look,old),-dt*2.4,dt*2.4);}
     if(p.timer===0){p.activity='walk';p.socialPartner=null;p.busObserved=null;p.lookYaw=null;}
     return;
   }
@@ -161,7 +164,7 @@ function advanceCitizen(p,network,dt,context){
   const previousLateral=p.lateral;
   // Do not walk backward on a path to avoid a car; wait for the gap.
   const jog=p.role==='jogger'&&(context.rain??0)<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
-  const desired=p.speed*(jog?1.85:p.intent==='transit'?1.16:1)*(.78+.22*p.needs.energy)*(context.rain>.65?1.08:1);
+  const desired=p.speed*(jog?1.85:p.intent==='transit'?1.16:1)*(.78+.22*p.needs.energy)*(context.rain>.65?1.08:1)*brainSpeed(p);
   const aheadM=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),Math.max(.65,p.actualSpeed*dt+.35));
   const fade=clamp(Math.min(aheadM,p.path.length-aheadM)/2,0,1);
   const ahead=p.path.pose(aheadM,p.lateral*fade,.42);
@@ -207,6 +210,7 @@ function recordStall(p,dt,metres){
   if(metres/dt>=.08||p.activity!=='yield'){p.stall=0;return;}
   p.stall+=dt;
   if(p.stall>8*p.profile.patience){
+    rememberBlockedGoal(p,p.goal?.id);
     p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.stall=0;p.actualSpeed=0;
   }
 }
@@ -214,7 +218,7 @@ export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
     destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,path:network.links.get(p.path)?.id??null,
-    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.stall};
+    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.stall,brain:brainSnapshot(p)};
 }
 
 // Pair already stationary citizens only, never teleport a character to a

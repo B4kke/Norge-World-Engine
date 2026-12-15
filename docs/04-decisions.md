@@ -144,3 +144,8 @@ semantics remain open. See
 **Status:** Implemented candidate; hosted validation pending (2026-11-21).
 **Decision:** Test original neutral plaster and standing-seam PBR maps with source-ID/type-derived presentation slots, grouped indices and existing CC0 surfaces. Maximum two material groups per wall/roof/height group; no per-house materials. No source appearance claim or change to geometry. Do not promote higher-resolution imagery without exact legal admission; Geonorge's new Norge i bilder WMTS is access controlled, and individual datasets must be evaluated separately.
 **Consequence:** Up to four extra building draw candidates, up to six 256² RGBA textures (1.5 MiB base, before mipmaps), zero new texture network bytes. Performance/visual quality on physical hardware remains open.
+
+## NPC-BRAIN-01 — bounded decision experiment
+
+**Status:** Candidate implemented, synthetic validation only (2026-12-15).
+**Decision:** Evaluate deterministic utility intent and local attention on existing citizen state rather than LLM calls or a new ECS. Retain separate high-frequency motion safety; proximity is not visual line-of-sight. Bound memory and stagger perception. **Consequences:** portable pure module, no network dependency; perception ranges, utility weights, 12 s commitment, fatigue thresholds and caution scale require map/CPU evidence before promotion. No engine-wide architecture decision yet.
