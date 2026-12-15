@@ -9,6 +9,8 @@ from shapely.geometry import Polygon, mapping
 from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from nwe_compiler.reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 from nwe_compiler.reconstruction_vegetation import canopy_candidates, individual_crowns
+from nwe_compiler.reconstruction_tree3d import tree_profiles
+from nwe_compiler.reconstruction_scene import crown_envelope, glb_bytes
 from nwe_compiler.reconstruction_appearance import sample_roof_colour, aligned_rgb
 from nwe_compiler.reconstruction_facade import FacadeIndex
 from nwe_compiler.reconstruction_cover import source_cover, surface_evidence
@@ -286,6 +288,82 @@ class ReconstructionTests(unittest.TestCase):
         reversed_collection={**collection,"features":list(reversed(collection["features"]))}
         np.testing.assert_array_equal(source_cover(g,reversed_collection)[0],codes)
 
+    def test_tree_3d_and_scene(self):
+        import struct
+        from shapely.geometry import box
+        g=Grid(611000,6678000,.5,40,40)
+        apex=np.array([611010.,6677990.])
+        ground=np.full(g.shape,100.)
+        labels=np.ones(g.shape,np.int32)
+        theta=np.arange(16)*2*np.pi/16
+        points=[]
+        for i,r in enumerate([.2,.2,.2,1.2,3,3,3,1.5,1.5,.3]):
+            xy=apex+np.column_stack((r*np.cos(theta),r*np.sin(theta)))
+            points.extend(np.column_stack((xy,np.full(16,101+2*i))))
+        points=np.asarray(points)
+        classes=np.full(len(points),5,np.uint8)
+        crowns=[{"crown_id":1,"apex_xy":apex.tolist(),"area_m2":40.,"touches_tile_edge":False}]
+        prof=tree_profiles(g,points,classes,ground,labels,crowns)[0]
+        self.assertEqual(prof["status"],"profiled")
+        self.assertEqual(prof["supported_slices"],10)
+        self.assertEqual(prof["raw_vegetation_returns"],160)
+        self.assertAlmostEqual(prof["upper_to_middle_radius_ratio"],.5,places=6)
+        self.assertIsNotNone(prof["stem_candidate"])
+        self.assertIsNone(prof["stem_candidate"]["dbh_m"])
+        self.assertIsNone(prof["species"])
+        self.assertEqual(prof,tree_profiles(g,points[::-1],classes[::-1],ground,labels,crowns)[0])
+        self.assertEqual(tree_profiles(g,points,classes,ground,np.zeros_like(labels),crowns)[0]["status"],"insufficient-3d-support")
+        self.assertEqual(tree_profiles(g,points,np.full(len(points),6),ground,labels,crowns)[0]["raw_vegetation_returns"],0)
+        high=crown_envelope(prof,24)
+        low=crown_envelope(prof,6)
+        self.assertGreater(len(high["triangles"]),len(low["triangles"]))
+        self.assertIsNone(crown_envelope({**prof,"touches_tile_edge":True}))
+        for mesh in (high,low):
+            edges={}
+            for a,b,c in mesh["triangles"]:
+                for x,y in ((a,b),(b,c),(c,a)):
+                    edges.setdefault(tuple(sorted((x,y))),[]).append((x,y))
+            self.assertTrue(all(len(e)==2 and e[0]==e[1][::-1] for e in edges.values()))
+        roof=[[[611001,6677998,105],[611003,6677998,105],[611003,6677999,105]],
+              [[611001,6677998,105],[611003,6677999,105],[611001,6677999,105]]]
+        shell=closed_building_shell(roof,lambda x,y:100)
+        candidate={"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
+                   "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":g.__dict__,
+                   "buildings":[{"source_id":"test","status":"inferred","shell":shell,
+                    "model":{"kind":"flat"},"roof_image_colour":{"status":"observed-image-colour",
+                    "image_geometry":"true-ortho","median_srgb":[155,70,48]}}],
+                   "tree_profiles_3d":[prof]}
+        data=glb_bytes(candidate,crown_sides=6)
+        self.assertEqual(data,glb_bytes(candidate,crown_sides=6))
+        magic,version,size=struct.unpack_from("<4sII",data)
+        self.assertEqual((magic,version,size),(b"glTF",2,len(data)))
+        n,kind=struct.unpack_from("<I4s",data,12)
+        self.assertEqual(kind,b"JSON")
+        doc=json.loads(data[20:20+n])
+        self.assertEqual(len(doc["meshes"]),2)
+        self.assertEqual(doc["extras"]["origin_enu_m"],[611000.,6678000.,0.])
+        self.assertEqual(doc["extras"]["triangle_count"],len(shell["triangles"])+len(low["triangles"]))
+        self.assertEqual(doc["extras"]["candidate_canonical_sha256"],__import__("hashlib").sha256(canonical_bytes(candidate)).hexdigest())
+        size,kind=struct.unpack_from("<I4s",data,20+n)
+        self.assertEqual(kind,b"BIN\\x00")
+        self.assertEqual(size,doc["buffers"][0]["byteLength"])
+        for a in doc["accessors"]:
+            view=doc["bufferViews"][a["bufferView"]]
+            self.assertEqual(view["byteLength"],a["count"]*12)
+            self.assertLessEqual(view["byteOffset"]+view["byteLength"],size)
+        self.assertRaises(ValueError,glb_bytes,candidate,max_triangles=1)
+
+    def test_crown_label_raster(self):
+        g=Grid(0,20,.5,40,40)
+        x,y=g.xy()
+        h=np.maximum(14-1.6*np.hypot(x-7,y-10),13-1.6*np.hypot(x-13,y-10))
+        v=np.where(h>=3,100+h,np.nan)
+        crowns,labels=individual_crowns(g,v,np.full(g.shape,100.),return_labels=True)
+        self.assertEqual(len(crowns),2)
+        self.assertEqual(set(np.unique(labels)),{0,1,2})
+        self.assertTrue((labels[~np.isfinite(v)]==0).all())
+        self.assertEqual(crowns,individual_crowns(g,v,np.full(g.shape,100.)))
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); grid=Grid(611000,6678000,.5,40,32)
@@ -329,6 +407,19 @@ class ReconstructionTests(unittest.TestCase):
             self.assertIn("surface_evidence_bits",mesh_candidate["grid_artifacts"])
             self.assertIn("facade_support",mesh_candidate["buildings"][0])
             self.assertEqual(mesh_candidate["sources"]["photogeometry"]["normalization"]["covered_cells"],1280)
+            self.assertEqual(glb_bytes(mesh_candidate)[:4],b"glTF")
+            # Exercise actual tree attribution through the compiler, with
+            # synthetic classified returns away from the footprint.
+            xyz=np.array([[611000.25+i*.1,6677999.75-j*.1,100+5+k*.3]
+                          for i in range(10) for j in range(10) for k in range(20)])
+            np.savez(root/"trees.npz",xyz=xyz,classification=np.full(len(xyz),5,np.uint8))
+            manifest["sources"]["lidar"]={"path":"trees.npz","sha256":digest(root/"trees.npz"),
+                "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","dataset":"lidar",
+                "snapshot":"synthetic","license":"test","attribution":"fixture"}
+            manifest["profile_trees_3d"]=True
+            tree_candidate=compile_candidate(manifest,root,grid_output=root/"tree-grids")
+            self.assertIn("crown_labels",tree_candidate["grid_artifacts"])
+            self.assertIn("tree_profiles_3d",tree_candidate)
             manifest["sources"]["dom"]["sha256"]="0"*64
             with self.assertRaisesRegex(ValueError,"digest mismatch"): compile_candidate(manifest,root)
 
