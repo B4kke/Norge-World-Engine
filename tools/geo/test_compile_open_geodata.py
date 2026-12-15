@@ -55,4 +55,15 @@ class OpenGeoTests(unittest.TestCase):
         self.assertTrue(result["features"][0]["own_geometry"])
         self.assertAlmostEqual(result["features"][0]["geometry"]["coordinates"][0],611000,places=3)
         self.assertEqual(next(s for s in result["snapshots"] if s["type_id"]==83)["unplaced"],1)
+    def test_speed_rule_identity_and_restrictions(self):
+        loc={"veglenkesekvensid":12,"startposisjon":0.1,"sluttposisjon":0.8}
+        obj={"id":7,"egenskaper":[{"id":2021,"verdi":"30"}],
+             "lokasjon":{"stedfestinger":[loc,dict(loc,retning="MED"),dict(loc,kjørefelt=["1"])]}}
+        rules=list(m.speed_rules(obj))
+        self.assertEqual([r["kmh"] for r in rules],[30,30,30])
+        self.assertEqual([r["unrestricted"] for r in rules],[True,False,False])
+        obj["egenskaper"]=[{"id":2021,"verdi":2738}]
+        self.assertIsNone(list(m.speed_rules(obj))[0]["kmh"])
+        obj["lokasjon"]["stedfestinger"]=[dict(loc,startposisjon=-1)]
+        self.assertEqual(list(m.speed_rules(obj)),[])
 if __name__=="__main__": unittest.main()
