@@ -88,12 +88,12 @@ export function initCitizen(p){
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.goal=null;p.itinerary=[];p.face=null;
   p.lateral=p.offset*(p.dir>0?1:-1);
 }
-export function citizenPose(p){
+export function citizenPose(p,useFace=true){
   // Fade lateral placement near joins to avoid snapping sides across paths.
   const fade=clamp(Math.min(p.m,p.path.length-p.m)/2,0,1);
   const pose=p.path.pose(p.m,p.lateral*fade,.42);
   pose.yaw+=p.dir<0?Math.PI:0;
-  if(Number.isFinite(p.face))pose.yaw=p.face;
+  if(useFace&&Number.isFinite(p.face))pose.yaw=p.face;
   return pose;
 }
 function arrive(p){
@@ -107,7 +107,7 @@ export function stepCitizen(p,network,dt,context={}){
   const before=citizenPose(p);
   if(p.timer>0){
     p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;
-    if(p.timer===0){p.activity='walk';p.face=null;}
+    if(p.timer===0){p.activity='walk';}
     return;
   }
   if(!p.itinerary.length){
@@ -118,6 +118,8 @@ export function stepCitizen(p,network,dt,context={}){
   let leg=p.itinerary[0];
   if(leg.path!==p.path){p.path=leg.path;p.m=leg.dir>0?0:p.path.length;}
   p.dir=leg.dir;
+  const desiredOffset=p.offset*(p.dir>0?1:-1);
+  p.lateral+=clamp(desiredOffset-p.lateral,-dt*.35,dt*.35);
   // Do not walk backward on a path to avoid a car; wait for the gap.
   const jog=p.role==='jogger'&&context.rain<.7;
   const desired=p.speed*(jog?1.85:p.role==='commuter'?1.16:1)*(context.rain>.65?1.08:1);
@@ -139,7 +141,7 @@ export function stepCitizen(p,network,dt,context={}){
       if(dist(citizenPose(p),next)>.4){p.itinerary=[];arrive(p);}
     }
   }
-  const pose=citizenPose(p);
+  const pose=citizenPose(p,false);
   if(p.activity==='walk'||p.activity==='jog'){
     const old=p.face??before.yaw;p.face=old+angle(pose.yaw,old)*(1-Math.exp(-7*dt));
   }
