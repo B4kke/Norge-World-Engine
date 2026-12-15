@@ -46,3 +46,29 @@ def split_grid(grid, *, max_cells=4_000_000, halo_cells=0):
             yield {"tile_id":f"r{r0}_c{c0}","grid":tile.__dict__,
                    "global_core_rc":[r0,c0,r1,c1],"global_read_rc":[rr0,cc0,rr1,cc1],
                    "local_core_rc":[r0-rr0,c0-cc0,r1-rr0,c1-cc0]}
+
+
+def aggregate_support(grid, values, counts, factor):
+    """Coarsen only statistical support, not the primary geometry.
+
+    Values are per-cell estimates, not original raw returns. Return an
+    occupied-cell weighted mean of those estimates and exact return count.
+    Never represent a missing cell as zero elevation.
+    """
+    import numpy as np
+    v=np.asarray(values,dtype=float); n=np.asarray(counts)
+    if v.shape!=grid.shape or n.shape!=grid.shape or n.dtype.kind not in "iu":
+        raise ValueError("unaligned support grids")
+    if not isinstance(factor,int) or factor<1: raise ValueError("invalid factor")
+    rows=math.ceil(grid.height/factor);cols=math.ceil(grid.width/factor)
+    valid=np.isfinite(v)&(n>0)
+    r,c=np.nonzero(valid)
+    ids=(r//factor)*cols+c//factor
+    occupied=np.bincount(ids,minlength=rows*cols)
+    sum_z=np.bincount(ids,weights=v[r,c],minlength=rows*cols)
+    means=np.divide(sum_z,occupied,out=np.full(rows*cols,np.nan),where=occupied>0)
+    # Integer accumulation, including returns below any estimate threshold.
+    counts_out=np.zeros(rows*cols,dtype=np.int64)
+    r,c=np.nonzero(n)
+    np.add.at(counts_out,(r//factor)*cols+c//factor,n[r,c])
+    return means.reshape(rows,cols),counts_out.reshape(rows,cols),occupied.reshape(rows,cols)
