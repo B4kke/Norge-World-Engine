@@ -876,3 +876,93 @@ Review at 19ba851 checks full support and interior coverage, not just the
 bounded fitting subset. Full compiler/GLB regression added at b2223b2.
 No named location, special building ID, year or source-specific exception
 in selection. Real-data validation required before any promotion.
+
+
+## Phase 17: measurement-backed roof completion and supplemental campaigns
+
+Set `multisource_roof_previews: true` alongside the existing
+`complete_building_previews` setting. This enables diagnostic local
+roof fusion, followed by the existing segmented roof preview only when
+neither the canonical shell nor earlier completion succeeded. It does
+not promote an inferred model or change the canonical ground/surface
+grids, conflict status, temporal decision, or original LAS classes.
+
+### Independent source inputs
+The existing `lidar`, `dom`, `dtm`, `photogeometry` source contracts
+remain required where applicable. In addition, up to six supplemental
+source records can use the names `roof_lidar_<campaign>`,
+`roof_dom_<campaign>`, and `roof_dtm_<campaign>` (lowercase alphanumeric
+or underscore suffix of 1–32 characters). These are examples of arbitrary
+caller-chosen identifiers, not provider names, geographic rules, or a
+requirement to combine two campaigns. Each source needs its own path,
+hash, CRS, datum, dataset, snapshot, license, attribution and verified
+acquisition interval, and native-resolution metadata if previously
+resampled. Declare its actual nominal point density under that exact
+source key in `nominal_point_densities_m2` where available. No automatic
+directory scan, dataset download, or merging of surveys. Supplemental
+point sources retain separate classification counts and return counts.
+No coverage is recorded explicitly; wrong CRS, checksum and other
+ingestion errors still fail. Eight million supplemental point budget
+per tile, plus the existing primary source budgets.
+
+Supplemental LiDAR/DOM participate in roof donor selection. Supplemental
+DTM is currently diagnostic only, not included in canonical terrain
+selection. `roof_dom_<campaign>_minus_roof_dtm_<campaign>` and equivalent
+LiDAR pairs are caller-declared spatial height differences; matching
+suffixes are not proof of common acquisition lineage. The primary
+`dom_minus_dtm`, `lidar_minus_dtm`, and `photogeometry_minus_dtm`
+are calculated before canonical source selection, with separate negative
+height flags. No claim that these are all same-epoch heights. DOM and
+its parent LiDAR cannot be counted as independent surveys.
+
+### Geometry admission
+For each footprint, independently identify class 0/1 elevated LiDAR
+returns compatible with local planes, without reclassifying the source.
+Use native-scale bins, 8+ neighbouring bins, bounded neighbourhood
+radius, 0.25m spatial holdout residual and individual raw XYZ residual,
+and slopes <=2.5. The tested bin is excluded from its neighbour fit.
+Planarity is a geometric hypothesis, not semantic proof of a roof.
+
+Original photogeometry is the anchor. Only actually missing anchor
+cells may receive donor measurements; observed groundlike or other
+finite anchor cells are never replaced. Require at least 20 anchor bins,
+verified identical or non-overlapping older donor acquisition intervals,
+local planes independently fitted to each source, offset difference
+<=0.35m, gradient difference <=0.20, cross-prediction residual p90
+<=0.35m, and bounded distances from original anchor support (<=1.5m).
+No recursive donor chaining. Select the finest eligible donor in a
+deterministic order; incompatible admitted donors with spread >0.35m
+leave the cell unresolved. No datum correction or claim of actual
+unchanged surfaces between acquisitions. The selected roof is still a
+preview hypothesis. The segmented algorithm applies its existing
+coverage, topology, spatial holdout and gap gates at the coarsest
+contributing support scale; an additional final per-source residual
+audit prevents a good pooled fit from hiding a poor minority source.
+This audit is descriptive, not an additional independent holdout.
+
+### Auditable output
+`roof_fusion_source`, `roof_fusion_height`, `roof_fusion_overlap`
+are separate diagnostics; overlapping footprint cells are masked.
+Consult `multisource_roof_fusion.source_codes` for the exact mapping
+(1=photo, 2=classified primary LiDAR, 3=primary DOM, 4=inferred
+unclassified primary LiDAR, supplemental codes are deterministic).
+Per-object `roof_source_evidence`, `multisource_roof_evidence`,
+`preview_completion.source_contributions` and `source_residual_audit`
+separate available evidence, admitted measurements and actually used
+preview geometry. GLB extras carry the completion method, contributions
+and per-source audit. Do not treat diagnostic grids as final roof meshes.
+
+### Evidence and limitations
+Synthetic full compiler fixture: a photo-only reconstruction rejects a
+gap, but compatible raw class-1 LiDAR and DOM fill enough support for a
+closed, GLB-exportable multisource roof, while original source-conflict
+status and canonical grids remain unchanged. Wider gaps still reject.
+Unknown acquisition dates and incompatible historic heights do not
+authorize filling. Additional campaign fixture verifies simultaneous
+contributions from two LiDAR and two DOM source records, distinct
+source codes, paired supplemental DTM and explicit zero coverage.
+Initial 49-test pass at e08a858; multi-campaign pass at 4c16b9a
+(49632621348) and baseline pass (49632621277). Real source files,
+registration accuracy, genuinely changed buildings, semantic roof
+classification, full multi-campaign terrain/vegetation fusion and
+runtime verification remain open.
