@@ -1136,3 +1136,50 @@ failed during JSON serialization of a NumPy int64 rejection count.
 Conversion to native integer counters was fixed at dad00e5, with strict
 JSON regression at 2343703. This was a reporting defect; the previously
 verified 0/16,850 real conflict selection is unchanged by design.
+
+
+## Phase 21: real building reconstruction gate
+
+The new read-only workflow `real-source-building-reconstruction`
+runs `reconstruction_release_building_probe` on the two actual
+Kartverket release archives. Release digest/size and every declared
+member hash are checked. The common bounded extraction code is shared
+with the ground probe.
+
+Reuse the existing OSM map API acquisition and projected polygon
+normalizer for each archive extent. Persist the exact fetched raw JSON
+and SHA-256 and the normalized footprint context used by each compile.
+Unclosed ways, clipped source-boundary polygons and unsupported building
+relations are excluded/reported; OSM outline and existence dates are
+not independently verified wall measurements. OSM ODbL attribution
+and Kartverket/Geovekst CC BY 4.0 remain distinct; no production
+redistribution approval or runtime promotion is inferred.
+
+Select one 200m core with up to 12m halo per available photo campaign
+by the number of actual footprint centroids in occupied 10m photo cells
+(tie-break: number of owned buildings, stable grid order). Do not
+select based on reconstruction success. Only fully covered outlines
+whose centroids lie in the core are evaluated/exported. Neighboring
+footprints provide context. The 20cm grid is an analysis grid, not
+native survey accuracy. Project-year intervals are coarse metadata
+from release README; exact local flight dates remain unverified.
+A 0.5m minimum support scale for 416 raster data is a conservative
+assumption from prior local metadata, not a verified original header.
+
+A uses primary 416 DTM/DOM/LiDAR and one photo campaign with existing
+completion/segmented methods. B enables multisource roof previews and
+supplemental 417 sources; no terrain fusion or temporal promotion is
+enabled. Exported ground observed/candidate/source NPY hashes must
+match byte-for-byte between A and B. Compare actual GLB mesh source
+IDs, not mere model candidate counts; preserve every owned rejection,
+source evidence and completion failure. The photo campaigns are
+separate anchors, not yet a single combined multi-photo model.
+
+Artifacts include raw OSM snapshot, exact per-variant manifest,
+footprints, canonical candidate JSON, closed-building GLB if available,
+and per-object A/B report. All tagged EXPERIMENT_ONLY. At b6ab3d9,
+54 reconstruction tests passed (49650910682). Real building workflow
+49650910716 downloaded and validated both source releases and entered
+compilation; completed building counts are not yet verified. No
+render or admission claim. The earlier real ground report serialization
+fix is confirmed at 2343703 (49649826197, 49649826073, 49649826194).
