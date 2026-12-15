@@ -678,3 +678,11 @@ Implemented opt-in hybrid fitting, independently sampled tree roots and crown-sl
 - **Result / evidence:** 46 reconstruction tests passed on final reviewed code 1afdf07 (49606806678); DTM multi-tile plan passed (49606806609); baseline success at handoff. The first crop test removed required controls; test revised to retain relevant support and explicitly distinguish incomplete halos. No actual data validation, registration correction, calibrated uncertainty, or claim of complete roof reconstruction.
 - **Changed:** reconstruction_spatial_control.py, reconstruction_temporal.py, reconstruction_cli.py, reconstruction_tree_contract.py, reconstruction_asset_fit.py, reconstruction_runtime_plan.py, reconstruction_completion.py, tests, docs.
 - **Next:** real-data A/B with source-native metadata and sufficient halo across test areas; verify independent stable controls and compare object decisions.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 phase 17
+- **What:** local roof fusion with native-scale geometry hypotheses for LAS classes 0/1, independent donor plane matching, per-cell source provenance, independent supplemental LiDAR/DOM/DTM source contracts, source-pair height diagnostics and per-source residual audit retained in GLB.
+- **Why:** previous completion depended on photo only and excluded raw LiDAR without class 6; one-source-per-type manifest blocked multiple campaign identities.
+- **Result / evidence:** 49 reconstruction tests and baseline passed at 4c16b9a (49632621348 / 49632621277); per-source audit code passed reconstruction CI at 9c7790b (49632722388). Additional assertions at 3731614, run 49633095178. Earlier 4m-gap fixture still exceeded the 1.5m gate; positive fixture uses a supported 3.2m initial gap, larger gap remains an explicit negative test. Synthetic evidence only. Supplemental DTM/ground/vegetation are not fused into canonical candidates. No runtime promotion.
+- **Changed:** reconstruction_roof_fusion.py, reconstruction_cli.py, reconstruction_segmented_roof.py, reconstruction_scene.py, test_multisource_reconstruction.py, test_reconstruction_hybrid.py, docs.
+- **Next:** local A/B with both verified LiDAR/DOM/DTM campaigns separately declared, compare actual donor contributions and completed-preview geometry against source observations.
