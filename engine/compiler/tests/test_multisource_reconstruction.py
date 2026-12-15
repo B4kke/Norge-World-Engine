@@ -553,6 +553,13 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(b["shell"]["status"],"candidate")
             self.assertTrue(b["cell_disagreements"])
             self.assertTrue(b["temporal_selection"]["possible_change"])
+            import struct
+            glb=glb_bytes(a,completed_preview=True)
+            size=struct.unpack_from("<I",glb,12)[0]
+            extra=json.loads(glb[20:20+size])["meshes"][0]["extras"]
+            self.assertEqual(extra["original_status"],"source-conflict")
+            self.assertEqual(extra["selected_source"],"photogeometry")
+            self.assertEqual(extra["temporal_selection"]["status"],"prefer-newer-photo")
             original=np.load(root/"new"/"surface_original_conflict.npy")
             resolved=np.load(root/"new"/"surface_temporal_selection.npy")
             self.assertEqual(int(resolved.sum()),int(inside.sum()))
@@ -579,6 +586,7 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(a["buildings"][0]["status"],"historical-roof-withheld")
             self.assertNotIn("shell",a["buildings"][0])
             self.assertNotIn("preview_completion",a["buildings"][0])
+            with self.assertRaisesRegex(ValueError,"no exportable"):glb_bytes(a,completed_preview=True)
             print("temporal proof: newer roof selected, unknown/newer rival and global bias rejected, historical roof withheld")
 
     def test_temporal_intervals_and_crowns(self):
