@@ -135,7 +135,7 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
     if native_support_cell is not None:
         from .reconstruction_native_roof import native_roof_support
         support=native_roof_support(x,y,inside,mask,zs,max(grid.cell,float(native_support_cell)),
-                                    min_coverage=min_coverage,max_gap_m=max_gap_m)
+                                    footprint=poly,min_coverage=min_coverage,max_gap_m=max_gap_m)
         report["native_support"]=support
         if support["status"]!="validated":return reject(support["reason"])
         # Groundlike measured cells cannot be silently reinterpreted as
