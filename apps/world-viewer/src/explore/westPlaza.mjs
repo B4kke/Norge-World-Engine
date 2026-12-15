@@ -36,7 +36,9 @@ export function pad(x,z,angle,l,r,n,f){
   };
 }
 export const rema=pad(90.784,-207.594,Math.atan2(.2588,.9659),-18,24,32.5,53.5);
-// Approximate apron extension toward mapped OSM bus station node 6373567073\n// (EPSG:25832 611547.73, 6677587.15); platform outline needs surveyed QA.\nexport const terminal=pad(66.685,-82.251,Math.atan2(.2619,.9659),-23,9,-17,16);
+// Approximate apron extension toward mapped OSM bus station node 6373567073
+// (EPSG:25832 611547.73, 6677587.15); platform outline needs surveyed QA.
+export const terminal=pad(66.685,-82.251,Math.atan2(.2619,.9659),-23,9,-17,16);
 export const retailPaved=(x,z)=>plazaPaved(x,z)||rema.contains(x,z)||terminal.contains(x,z);
 export const remaBays=Array.from({length:15},(_,i)=>[
   ...rema.point(-16.1+i*2.6,39.5),rema.angle,[1,3,4,8,12,14].includes(i)?i*7+2:-1,1.3
