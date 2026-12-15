@@ -384,3 +384,67 @@ The 20 cm raster is now optional as the geometry representation, not
 a bottleneck for native TIN vertices. Output remains experimental:
 no constrained road/ditch breaklines, independent survey validation,
 multi-tile native TIN seam handling, or renderer admission yet.
+
+
+## Phase 9: hybrid fidelity and individually fitted assets
+
+Enable `hybrid_asset_fitting: true` in the existing compiler manifest
+(automatically enables raw tree profiling). The candidate contains
+hybrid_assets.tree_fits, building_fidelity and object_candidates.
+This is an offline experimental plan, not a runtime asset replacement.
+
+Tree fitting uses supported crown slices, independently sampled stem/root
+terrain, major/minor crown radii, orientation, center drift and absolute
+elevation. A lower-column stem hypothesis is preferred; otherwise the
+apex projection is an explicitly uncertain root hypothesis. Trunk radius
+is an illustrative bounded allometric proxy, never measured DBH. Shape
+groups narrow-tapered, raised-crown, broad-crown and unknown are simple
+heuristics, not species identification. Partial/tile-edge/unsupported
+profiles remain unresolved. The crown deformation interpolates supported
+ellipses and their axes; the trunk tapers independently and bends toward
+the lowest crown center. The continuous geometry between observed slices
+is illustrative. Crown top extends to the p98 height or last supported
+slice, whichever is higher. No foliage mesh is invented by this compiler.
+
+Licensed external template library schema nwe.tree-template-library/0.1:
+assets array with asset_id, shape_group, path (relative to catalog),
+sha256, license and attribution. NPZ has vertices Nx3 (metric normalized
+XY unit disk, Z 0..1), part N (0 trunk, 1 crown), triangles Mx3 integer,
+uv Nx2, face_material M integer. Normalize trunk and crown separately.
+Every face belongs to one part; no UV seam welding. Catalog picks only
+matching shape groups and stable variant selection. Output preserves
+triangle topology, UV coordinates and material slots; recompute normals
+after deformation in the consumer. Original textures/material definitions
+remain external and must be licensed and bound separately. No matching
+asset is an explicit unexported crown, never substituted by a random
+species. No production template library included.
+
+```sh
+python -m nwe_compiler.reconstruction_cli manifest.json candidate.json --grid-output grids
+python -m nwe_compiler.reconstruction_asset_library candidate.json catalog.json fitted-trees
+```
+
+Object inputs: optional sources objects and object_clearance, each
+projected EPSG:25832 GeoJSON with standard source hash/provenance;
+no vertical datum required for 2D vectors. Objects need unique source ID,
+point geometry, object_type (traffic_sign, light_pole, bench, bus_shelter,
+bollard, waste_bin, utility_cabinet), explicit height_m, width_m, depth_m,
+and azimuth_deg for oriented objects. Ground must be available.
+Clearance features are Polygon/MultiPolygon with role coverage or
+exclusion. Entire conservative bounding disk must lie in declared
+coverage and not touch exclusion. Uncovered or conflicting objects
+are not admitted, moved or silently repaired. Object templates can
+be deformed with deform_object (XY [-.5,.5], Z [0,1], +Y forward).
+No automatic NVDB conversion or detection of objects absent from source.
+
+Building footprint properties.landmark=true routes that building to a
+specific validated asset. All existing shell geometry is diagnostic;
+non-landmark candidates with incomplete facade evidence are marked
+needs-facade-evidence; even >=80% measured support and every evaluated
+edge supported is geometry-candidate, not photorealistic admission.
+No existing curated building model is removed or overwritten. The
+legacy GLB exporter explicitly refuses hybrid candidates unless
+--allow-diagnostic is supplied; its proxy geometry is labelled as such.
+The viewer/Unreal runtime still needs a consumer of these plans and
+actual assets. No actual Ramstad/Nannestad rendering or visual validation
+performed in this phase.
