@@ -394,6 +394,7 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
         ground = signGround(placed?.pointEN ?? feature.point);
         if(!Number.isFinite(ground.y))throw Error('invalid sign terrain');
       } catch {
+        mesh?.setMatrixAt(index,new THREE.Matrix4().makeScale(1e-8,1e-8,1e-8));
         return;
       }
       const mount = signMountHeight(feature);
@@ -417,6 +418,7 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
         ground = signGround(placed?.pointEN ?? feature.point);
         if(!Number.isFinite(ground.y))throw Error('invalid sign terrain');
       } catch {
+        signPlates?.setMatrixAt(index,new THREE.Matrix4().makeScale(1e-8,1e-8,1e-8));
         return;
       }
       const mount = signMountHeight(feature);
