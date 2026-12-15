@@ -227,13 +227,14 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     curbs(scene,[...streetFeatures,...teieCurbs(origin),schoolKerb(origin),{source_type_id:9,properties:{Materialtype:'Granitt'},points:rim}],origin,ground);
     function streetLayer(data,terrainPayload){
       const artifact={...data,features:data.features.filter(f=>![9,87,181].includes(f.source_type_id))};
-      const layer=createThreeStreetDetailLayer({artifact,terrainPayload,profile,roadsArtifact:{paths}});
+      const layer=createThreeStreetDetailLayer({artifact,terrainPayload,profile,roadsArtifact:{paths,buildingFootprints:[...features,...ring.buildings],worldBounds:ring.bounds,ground}});
       weatherMarkings(layer.root,materials.roadAsphalt);
       scene.add(layer.root);
       return layer;
     }
     const street=streetLayer({...extra.street_detail,features:centralLines},terrain);
     const outerStreet=streetLayer({...ring.details,features:outerLines},ring.terrain);
+    app.dataset.signPlacementUnresolved=String((street.stats.traffic_signs?.roadside_clearance_unresolved_count??0)+(outerStreet.stats.traffic_signs?.roadside_clearance_unresolved_count??0));
     app.dataset.openNvdbManholes=String(addOpenRoadDetails(scene,openGeo,origin,ground,ring.bounds));
     features.push(...ring.buildings);
     const vehicleId=cars.includes(params.get('vehicle'))?params.get('vehicle'):cars[0];
