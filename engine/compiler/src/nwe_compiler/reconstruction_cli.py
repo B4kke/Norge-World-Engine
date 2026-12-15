@@ -174,7 +174,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
     nhm,negative=relative_height(ground["height"],top["height"])
     features=json.loads(paths["footprints"].read_text(encoding="utf-8"))
     if features.get("type")!="FeatureCollection": raise ValueError("GeoJSON FeatureCollection required")
-    control_support=max([1.,grid.cell,*provenance.get("photogeometry",{}).get("normalization",{}).get("native_pixel_size_m",[])])
+    photo_support=max([grid.cell,*provenance.get("photogeometry",{}).get("normalization",{}).get("native_pixel_size_m",[])])
+    if density.get("photogeometry"):photo_support=max(photo_support,1.2/np.sqrt(float(density["photogeometry"])))
+    control_support=max(1.,photo_support)
     temporal_control=control_alignment(grid,surface.get("photogeometry"),terrain.get("lidar"),features,support_m=control_support) if temporal_enabled else {"status":"disabled"}
     spatial_enabled=temporal_enabled and manifest.get("spatial_temporal_control",True) is True
     spatial_control=SpatialGroundControl(grid,surface.get("photogeometry"),terrain.get("lidar"),features,lidar_surface=surface.get("lidar"),support_m=control_support) if spatial_enabled else None
@@ -259,7 +261,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
             local_control=spatial_control.at(geom.centroid.x,geom.centroid.y) if spatial_control is not None else temporal_control
             decision=roof_epoch_decision(epochs,local_control,inside,
                 {k:v[r0:r1,c0:c1] for k,v in surface.items()},ground["height"][r0:r1,c0:c1],fits,
-                model_conflicts=record.get("model_disagreement_rmse_m",[]) if record["status"]=="source-conflict" else [])
+                model_conflicts=record.get("model_disagreement_rmse_m",[]) if record["status"]=="source-conflict" else [],grid_cell=grid.cell,support_cell=photo_support)
             decision["ground_control"]=local_control
             record["temporal_selection"]=decision
             if decision["status"] in ("prefer-newer-photo","withhold-historical-roof"):
@@ -351,7 +353,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
             crown=by_id[profile["crown_id"]]
             local_control=spatial_control.at(*crown["apex_xy"]) if spatial_control is not None else temporal_control
             profile["temporal_check"]=crown_epoch_check(grid,crown,profile,
-                surface.get("photogeometry"),ground["height"],epochs,local_control)
+                surface.get("photogeometry"),ground["height"],epochs,local_control,support_cell=photo_support)
             profile["temporal_check"]["ground_control"]=local_control
     cover_grids={}; cover_report={}
     if "landcover" in paths or manifest.get("measure_surface_evidence") is True or manifest.get("prepare_ground_materials") is True:
