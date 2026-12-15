@@ -139,6 +139,27 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(candidate["buildings"][0]["status"],"source-conflict")
         print("completed complex roof",a["source_samples"],"samples",a["roof_triangles"],"roof triangles")
 
+    def test_ground_material_masks(self):
+        from shapely.geometry import box,mapping
+        from nwe_compiler.reconstruction_cover import ground_presentation_masks
+        g=Grid(0,20,.2,100,100)
+        features={"features":[{"geometry":mapping(box(4,4,7,7))}]}
+        crowns=[{"geometry":mapping(box(11,11,14,14))}]
+        h=np.zeros(g.shape);h[5:10,5:10]=3
+        codes=np.full(g.shape,3);codes[:4]=-1
+        rgb=np.full((3,*g.shape),120,np.uint8);valid=np.ones(g.shape,bool)
+        before=rgb.copy()
+        masks,report=ground_presentation_masks(g,features,crowns,h,codes,rgb=rgb,rgb_valid=valid)
+        flags=masks["ground_pbr_mask_flags"];blend=masks["ground_pbr_replace_weight"]
+        self.assertEqual(flags[70,27]&1,1)
+        self.assertEqual(flags[35,62]&2,2)
+        self.assertEqual(flags[7,7]&4,4)
+        self.assertEqual(blend[70,27],1.)
+        self.assertEqual(blend[90,90],0.)
+        self.assertTrue((masks["ground_material_role"][:4]==0).all())
+        np.testing.assert_array_equal(rgb,before)
+        self.assertEqual(report["flag_counts"]["8"],0)
+
     def test_adaptive_foundation_and_edge(self):
         from shapely.geometry import box
         from scipy.spatial import cKDTree
