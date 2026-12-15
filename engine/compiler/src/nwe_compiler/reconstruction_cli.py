@@ -407,6 +407,15 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     completion=alternate
                 else:
                     completion["segmented_roof_attempt"]=alternate
+            if completion["status"]!="preview-candidate" and manifest.get("native_roof_tin_previews") is True:
+                alternate=complete_from_surface(grid,geom,roof_sources["photogeometry"],ground["height"],
+                    adaptive_foundation=manifest.get("adaptive_building_foundations") is True,
+                    adaptive_roof_edges=manifest.get("adaptive_roof_edges") is True,native_support_cell=photo_support)
+                alternate["method"]="native-support-validated-roof-tin"
+                if alternate["status"]=="preview-candidate":
+                    alternate["prior_completion_failure"]=completion
+                    completion=alternate
+                else:completion["native_roof_tin_attempt"]=alternate
             completion.update(source="photogeometry",original_status=record["status"],
                               source_normalization=provenance["photogeometry"].get("normalization",{}))
             record["preview_completion"]=completion
