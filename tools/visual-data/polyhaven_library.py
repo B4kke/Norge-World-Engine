@@ -97,7 +97,7 @@ def stage(plan,output,opener=request):
             receipt[name]={**d,"sha256":sha.hexdigest()}
         (root/"manifest.json").write_text(json.dumps({**plan,"files":receipt},indent=2,sort_keys=True)+"\n")
         root.rename(output)
-def material_catalog(receipt,bindings):
+def material_catalog(receipt,bindings,root):
     """Project a verified library receipt into the existing four-role schema.
     Additional roles are preserved; existing consumers choose supported roles.
     Tile sizes are explicit presentation choices, not inferred from metadata.
@@ -105,7 +105,7 @@ def material_catalog(receipt,bindings):
     required={"terrain","road_asphalt","building_walls","building_roofs"}
     if receipt.get("schema")!="nwe.polyhaven-acquisition/1" or not required<=set(bindings):
         raise ValueError("missing required material roles or acquisition receipt")
-    assets={}
+    assets={};root=Path(root).resolve()
     for role,b in sorted(bindings.items()):
         identifier(role)
         a=receipt["assets"][b["variant_key"]];size=b["tile_size_m"]
@@ -116,6 +116,11 @@ def material_catalog(receipt,bindings):
             name=relative(a["roles"][m]);d=receipt["files"][name]
             if not name.endswith(".jpg") or not re.fullmatch("[a-f0-9]{64}",d["sha256"]):
                 raise ValueError("existing material catalog requires verified JPEG maps")
+            file=(root/name).resolve()
+            if not file.is_relative_to(root) or file.stat().st_size!=d["byte_size"]:
+                raise ValueError("local material size or path mismatch")
+            with file.open("rb") as stream:
+                if hashlib.file_digest(stream,"sha256").hexdigest()!=d["sha256"]:raise ValueError("local material hash mismatch")
             maps[m]={"path":name,"byte_size":d["byte_size"],"md5":d["md5"],"sha256":d["sha256"]}
         assets[role]={"asset_id":a["asset_id"],"source_page":a["source_page"],"tile_size_m":size,"maps":maps}
     return {"schema":"nwe.polyhaven-material-catalog/0.1","license":"CC0-1.0",
@@ -131,7 +136,7 @@ def main():
     args=p.parse_args()
     selection=json.loads(args.selection.read_text())
     if args.material_bindings:
-        result=material_catalog(selection,json.loads(args.material_bindings.read_text()))
+        result=material_catalog(selection,json.loads(args.material_bindings.read_text()),args.selection.parent)
         with args.output.open("x") as f:json.dump(result,f,indent=2,sort_keys=True)
         return
     catalog=api("/assets");cache={}
