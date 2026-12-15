@@ -5,6 +5,8 @@ on:
       - '.github/workflows/real-source-release-inventory.yml'
       - 'engine/compiler/src/nwe_compiler/reconstruction_release_inventory.py'
       - 'engine/compiler/src/nwe_compiler/reconstruction_release_ground_probe.py'
+      - 'engine/compiler/src/nwe_compiler/reconstruction_ingest.py'
+      - 'engine/compiler/src/nwe_compiler/reconstruction_ground_fusion.py'
   workflow_dispatch:
 permissions:
   contents: read
