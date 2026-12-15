@@ -529,6 +529,25 @@ class ReconstructionTests(unittest.TestCase):
             self.assertTrue(tree_candidate["tree_profiles_3d"])
             self.assertGreater(tree_candidate["tree_profiles_3d"][0]["raw_vegetation_returns"],40)
             self.assertGreater(np.count_nonzero(np.load(root/"tree-grids"/"crown_labels.npy")),0)
+            manifest["hybrid_asset_fitting"]=True
+            manifest["profile_trees_3d"]=False
+            from shapely.geometry import box
+            objects={"type":"FeatureCollection","features":[{"type":"Feature","id":"bench",
+                "geometry":{"type":"Point","coordinates":[611019,6677990]},
+                "properties":{"object_type":"bench","height_m":.9,"width_m":1.5,"depth_m":.5,"azimuth_deg":90}}]}
+            clearance={"type":"FeatureCollection","features":[{"type":"Feature",
+                "geometry":mapping(box(611000,6677984,611020,6678000)),"properties":{"role":"coverage"}}]}
+            for name,data in [("objects",objects),("object_clearance",clearance)]:
+                file=name+".json";(root/file).write_text(json.dumps(data))
+                manifest["sources"][name]={"path":file,"sha256":digest(root/file),"horizontal_crs":"EPSG:25832",
+                    "dataset":name,"snapshot":"synthetic","license":"test","attribution":"fixture"}
+            hybrid=compile_candidate(manifest,root)
+            self.assertTrue(hybrid["settings"]["profile_trees_3d"])
+            self.assertTrue(hybrid["hybrid_assets"]["tree_fits"])
+            self.assertEqual(hybrid["hybrid_assets"]["object_candidates"][0]["status"],"fit-candidate")
+            self.assertEqual(hybrid["hybrid_assets"]["building_fidelity"][0]["status"],"needs-facade-evidence")
+            with self.assertRaisesRegex(ValueError,"diagnostic export"): glb_bytes(hybrid)
+            self.assertEqual(glb_bytes(hybrid,allow_diagnostic=True)[:4],b"glTF")
             manifest["sources"]["dom"]["sha256"]="0"*64
             with self.assertRaisesRegex(ValueError,"digest mismatch"): compile_candidate(manifest,root)
 
