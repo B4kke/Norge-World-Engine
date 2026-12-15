@@ -13,6 +13,7 @@ import { drapeRoadOnTerrain } from '../roadTerrainDrape.mjs';
 import { geometry } from './architecture.mjs';
 import { foliageMap } from './foliageMaps.mjs';
 import { grassField,grassLayout } from './grassField.mjs';
+import { fitKind } from './hybridTrees.mjs';
 import { createNatureLod } from './natureLod.mjs';
 import { groundLight } from './groundLight.mjs';
 import { groundCover } from './groundCover.mjs';
@@ -274,7 +275,7 @@ export function loadPlantTextures(checked){
   return Promise.all([...names,'meadow'].map(name=>foliageMap(checked,name)));
 }
 
-export function plants(scene,terrain,district,ground,mask,profile,maps,realTrees,wind,openGeo=EMPTY_GEO){
+export function plants(scene,terrain,district,ground,mask,profile,maps,realTrees,wind,openGeo=EMPTY_GEO,hybridFits=new Map()){
   const [e,n]=terrain.mesh.metadata.origin;
   let seed=121;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -282,7 +283,14 @@ export function plants(scene,terrain,district,ground,mask,profile,maps,realTrees
     const x=east-e,z=n-north;
     const pick=rand(), needle=h>9&&pick<(x>0&&z<170?.29:.65);
     const yaw=rand()*Math.PI*2, width=.87+rand()*.26, tone=.85+rand()*.23;
-    const kind=treeKind(openGeo.sample('species',east,north),needle?(id%5===0?2:3):id%3===0?1:0,id);
+    let kind=treeKind(openGeo.sample('species',east,north),needle?(id%5===0?2:3):id%3===0?1:0,id);
+    const fit=hybridFits.get(id);
+    if(fit){
+      kind=fitKind(fit,kind);
+      const [re,rn]=fit.root_xy,fx=re-e,fz=n-rn;
+      const height=Math.max(fit.height_m,fit.anchor_ground_z_m+fit.crown_top_m-fit.root_ground_z_m);
+      return {id,x:fx,z:fz,y:ground(fx,fz),height,yaw,width:fit.crown_diameter_major_m/(height*crownWidths[kind]),tone,kind,species:species[kind]+'-tree',fit};
+    }
     return {id,x,z,y:ground(x,z)-.023,height:h,yaw,width:width*(kind===0?1.15:.97),tone,kind,species:species[kind]+'-tree'};
   });
   const counts=species.map((_,kind)=>trees.filter(t=>t.kind===kind).length);
