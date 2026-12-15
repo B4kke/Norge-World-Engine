@@ -139,6 +139,33 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(candidate["buildings"][0]["status"],"source-conflict")
         print("completed complex roof",a["source_samples"],"samples",a["roof_triangles"],"roof triangles")
 
+    def test_adaptive_foundation_and_edge(self):
+        from shapely.geometry import box
+        from scipy.spatial import cKDTree
+        from nwe_compiler.reconstruction_completion import local_boundary_height
+        g=Grid(0,20,.2,100,100);x,y=g.xy()
+        footprint=box(3,3,17,17)
+        inside=(x>3)&(x<17)&(y>3)&(y<17)
+        ground=100+1.1*np.sin(x*.45)+.3*np.cos(y*.4)
+        ground[inside]=np.nan
+        roof=np.where(inside,112+.2*np.sin(x*.6),np.nan)
+        self.assertEqual(complete_from_surface(g,footprint,roof,ground)["reason"],"nonplanar-or-steep-ground")
+        a=complete_from_surface(g,footprint,roof,ground,adaptive_foundation=True,adaptive_roof_edges=True)
+        self.assertEqual(a["status"],"preview-candidate",a.get("reason"))
+        self.assertGreater(a["foundation_height_range_m"],1.)
+        self.assertLessEqual(a["foundation_holdout_p90_max_m"],.35)
+        vertices=np.asarray(a["shell"]["vertices"])
+        self.assertGreater(np.ptp(vertices[len(vertices)//2:,2]),1.)
+        missing=ground.copy();missing[(x<5)&(y>7)&(y<13)]=np.nan
+        self.assertEqual(complete_from_surface(g,footprint,roof,missing,adaptive_foundation=True)["status"],"unresolved")
+        # Curved supported edge and a distant unsupported query.
+        xx,yy=np.meshgrid(np.arange(.1,.61,.1),np.arange(-.5,.51,.1))
+        p=np.column_stack((xx.ravel(),yy.ravel()));z=110+.3*p[:,0]+1.8*p[:,1]**2
+        v=local_boundary_height(np.array([0.,0.]),p,z,cKDTree(p),radius=.75,gradient_limit=2.5,residual_limit=.15)
+        self.assertIsNotNone(v)
+        self.assertLess(abs(v[1]-110),.15)
+        self.assertIsNone(local_boundary_height(np.array([9.,9.]),p,z,cKDTree(p),radius=.75,gradient_limit=2.5,residual_limit=.15))
+
     def test_unclassified_canopy_hypothesis(self):
         from shapely.geometry import box,mapping
         from nwe_compiler.reconstruction_canopy_inference import infer_canopy_returns
