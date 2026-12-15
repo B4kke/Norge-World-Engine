@@ -229,6 +229,11 @@ def probe(archive,output,*,osm_replay=None):
                 if blob is not None:
                     path=target/(variant+".glb");path.write_bytes(blob)
                     summary["glb_sha256"]=digest(path);summary["glb_bytes"]=len(blob)
+                    if variant=="C":
+                        ready=target/"C-material-ready.glb"
+                        ready.write_bytes(glb_bytes(candidate,completed_preview=True,material_ready=True))
+                        summary["material_ready_glb_sha256"]=digest(ready)
+                        summary["material_ready_glb_bytes"]=ready.stat().st_size
                 sample["variants"][variant]=summary
                 checkpoint(output/"area-report.json",report)
                 print("BUILDING_VARIANT_DONE",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"exported":len(meshes),"seconds":summary["compile_seconds"]}),flush=True)
