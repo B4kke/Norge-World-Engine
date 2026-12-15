@@ -461,6 +461,8 @@ class ReconstructionTests(unittest.TestCase):
                 manifest["sources"][name]={"path":path,"sha256":digest(root/path),"horizontal_crs":"EPSG:25832",
                     "vertical_datum":"NN2000","dataset":name,"snapshot":"synthetic","license":"test","attribution":"fixture"}
             manifest["sources"]["dtm"]["alignment"]="nearest"
+            manifest["retain_roof_detail"]=True
+            manifest["measure_facades"]=True
             a=compile_candidate(manifest,root,grid_output=root/"grids")
             self.assertEqual(a["resolution"]["suggested_grid_cell_m"],.2)
             self.assertEqual(a["lidar_min_returns_per_cell"],1)
@@ -468,6 +470,15 @@ class ReconstructionTests(unittest.TestCase):
             self.assertTrue(a["sources"]["dtm"]["normalization"]["upsampled"])
             self.assertEqual(a["sources"]["photogeometry"]["normalization"]["tile_points"],10000)
             self.assertEqual(a["buildings"][0]["status"],"inferred")
+            self.assertGreater(a["buildings"][0]["observed_roof_detail"]["triangles"],0)
+            self.assertIn("point_facade_support",a["buildings"][0])
+            evidence=glb_bytes(a,evidence_only=True)
+            import struct
+            size=struct.unpack_from("<I",evidence,12)[0]
+            doc=json.loads(evidence[20:20+size])
+            self.assertTrue(doc["extras"]["evidence_only"])
+            self.assertTrue(all(m["name"].startswith("roof-evidence:") for m in doc["meshes"]))
+            self.assertEqual(a["tree_diagnostics"]["vegetation_returns"],0)
             fit=a["buildings"][0]["fits"]["lidar"]
             self.assertEqual(fit["sample_basis"],"raw-classified-xyz")
             self.assertEqual(fit["status"],"inferred")
