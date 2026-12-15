@@ -1,0 +1,212 @@
+"""Bounded real-building reconstruction experiment on verified release inputs.
+
+OSM outlines are a separately dated map snapshot, not survey truth.
+Select test windows by footprint/photo support before seeing model outcomes.
+Each photo campaign is an independent anchor, never an epoch-blind mosaic.
+"""
+from __future__ import annotations
+import argparse, json, math, struct, zipfile
+from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import laspy
+import numpy as np
+import rasterio
+from shapely.geometry import Polygon, box, mapping, shape
+from .acquisition import acquire_source, osm_contract
+from .sources.osm_buildings import normalize_osm_buildings
+from .canonical import canonical_bytes
+from .reconstruction_cli import compile_candidate, digest
+from .reconstruction_grid import Grid
+from .reconstruction_scene import glb_bytes
+from .reconstruction_release_layers import extract_release_layers
+
+CORE=200.
+HALO=12.
+CELL=.2
+# Project-year intervals only; no claim of exact local flight dates.
+DENSITIES={"lidar-416":2,"lidar-417":5,"photo-5679":25,"photo-5997":4}
+
+def footprint_snapshot(raw, bounds):
+    # Refuse open ways rather than allowing the generic normalizer to close
+    # them. It is a map adapter, not building-shape reconstruction.
+    payload=json.loads(raw)
+    elements=payload["elements"]
+    ways=[e for e in elements if e.get("type")=="way" and e.get("tags",{}).get("building")]
+    closed={e["id"] for e in ways if len(e.get("nodes",[]))>=4 and e["nodes"][0]==e["nodes"][-1]}
+    filtered={"elements":[e for e in elements if e.get("type")!="way" or e.get("id") in closed]}
+    features=[];skipped=Counter()
+    for b in normalize_osm_buildings(filtered,bounds=bounds):
+        if b.clipped:
+            skipped["source-boundary-clipped"]+=1
+            continue
+        geom=Polygon(b.polygon)
+        if not geom.is_valid or geom.is_empty:
+            skipped["invalid"]+=1
+            continue
+        features.append({"type":"Feature","id":b.source_id,"geometry":mapping(geom),"properties":{"building":b.tags.get("building","yes")}})
+    skipped["open-way"]=len(ways)-len(closed)
+    skipped["building-relations-not-supported"]=sum(e.get("type")=="relation" and bool(e.get("tags",{}).get("building")) for e in elements)
+    return features,dict(skipped)
+
+def occupied_photo_cells(path,bounds):
+    w,s,e,n=bounds
+    cols=math.ceil((e-w)/10);rows=math.ceil((n-s)/10)
+    occupied=np.zeros((rows,cols),bool)
+    with laspy.open(path) as reader:
+        for p in reader.chunk_iterator(500_000):
+            x=np.asarray(p.x);y=np.asarray(p.y);z=np.asarray(p.z)
+            good=np.isfinite(x)&np.isfinite(y)&np.isfinite(z)&~np.asarray(p.withheld,bool)&~np.isin(p.classification,[7,18])
+            good &= (x>=w)&(x<e)&(y>s)&(y<=n)
+            c=np.floor((x[good]-w)/10).astype(int);r=np.floor((n-y[good])/10).astype(int)
+            valid=(r>=0)&(r<rows)&(c>=0)&(c<cols)
+            occupied[r[valid],c[valid]]=True
+    return occupied
+
+def choose_window(bounds,features,occupied):
+    w,s,e,n=bounds
+    windows=[]
+    for row in range(math.ceil((n-s)/CORE)):
+        for col in range(math.ceil((e-w)/CORE)):
+            left=w+col*CORE;top=n-row*CORE
+            right=min(e,left+CORE);bottom=max(s,top-CORE)
+            # Bounds are integer offsets on the analysis grid, relative
+            # to the release origin, even if that origin is fractional.
+            halo=(max(w,left-HALO),max(s,bottom-HALO),min(e,right+HALO),min(n,top+HALO))
+            envelope=box(*halo)
+            owned=[];score=0
+            for f in features:
+                g=shape(f["geometry"]);c=g.centroid
+                if not (left<=c.x<right and bottom<c.y<=top and envelope.covers(g)):continue
+                owned.append(f)
+                rr=int((n-c.y)//10);cc=int((c.x-w)//10)
+                if 0<=rr<occupied.shape[0] and 0<=cc<occupied.shape[1] and occupied[rr,cc]:score+=1
+            windows.append((score,len(owned),-row,-col,halo,owned))
+    winner=max(windows,key=lambda a:a[:4])
+    if not winner[0]:return None
+    return winner[4],winner[5],winner[0]
+
+def source_record(key,layer,path):
+    project=layer["project"]
+    year=2015 if project in (416,417) else 2022
+    if project not in (416,417,5679,5997):raise ValueError("unreviewed survey project")
+    out={"path":path.name,"sha256":layer["coverage"]["sha256"],"horizontal_crs":"EPSG:25832",
+         "vertical_datum":"NN2000","dataset":"Kartverket/Geovekst project "+str(project),
+         "snapshot":"release member "+key,"license":"CC-BY-4.0","attribution":"Kartverket / Geovekst",
+         "acquisition":{"start":f"{year}-01-01","end":f"{year}-12-31","evidence":"release README project acquisition year; local interval unknown"}}
+    if key.startswith(("dtm-","dom-")):
+        out["alignment"]="nearest"
+        # Conservative support floor; the 416 originals are reported as
+        # 0.5m in earlier project metadata, but release files are 0.25m.
+        # Do not claim independently verified source-native resolution.
+        if project==416:
+            out["native_resolution"]={"pixel_size_m":[.5,.5],"evidence":"conservative support assumption based on earlier local project metadata; original raster headers not in release"}
+    return out
+
+def exported_buildings(candidate):
+    try:
+        blob=glb_bytes(candidate,completed_preview=True)
+    except ValueError as e:
+        if str(e)!="no exportable geometry":raise
+        return None,{}
+    n=struct.unpack_from("<I",blob,12)[0];doc=json.loads(blob[20:20+n])
+    meshes={m["extras"]["source_id"]:m["extras"] for m in doc["meshes"]}
+    if len(meshes)!=len(doc["meshes"]):raise ValueError("duplicate exported building identity")
+    return blob,meshes
+
+def summarize(candidate,meshes):
+    records=[]
+    for b in candidate["buildings"]:
+        p=b.get("preview_completion",{})
+        q=b.get("multisource_roof_evidence",{})
+        records.append({"source_id":b["source_id"],"status":b["status"],"exported":b["source_id"] in meshes,
+            "shell_status":b.get("shell",{}).get("status"),"preview_status":p.get("status"),
+            "preview_method":p.get("method"),"preview_reason":p.get("reason"),
+            "selected_source":meshes.get(b["source_id"],{}).get("selected_source"),
+            "donor_evidence":q,"roof_source_evidence":b.get("roof_source_evidence",{}),
+            "multisource_failure":b.get("multisource_roof_attempt",{}).get("reason"),
+            "segmented_failure":p.get("segmented_roof_attempt",{}).get("reason")})
+    return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
+            "status_counts":dict(Counter(b["status"] for b in records)),"buildings":records}
+
+def probe(archive,output):
+    with TemporaryDirectory() as temp,zipfile.ZipFile(archive) as z:
+        root=Path(temp)
+        m,files=extract_release_layers(z,root)
+        bounds=tuple(m["bounds_epsg25832"])
+        if m["vertical_datum"]!="NN2000":raise ValueError("unexpected height datum")
+        with rasterio.open(files["dtm-2pkt"]) as ds:
+            if not np.allclose(tuple(ds.bounds),bounds,rtol=0,atol=1e-6):raise ValueError("archive bounds mismatch")
+        # Reuse the project's established OSM adapter; no map imagery or
+        # invented outlines. Fetch once per clip, keep immutable raw bytes.
+        acquired=acquire_source(osm_contract(bounds),root/"osm-cache",timeout=60)
+        features,skipped=footprint_snapshot(acquired.raw_bytes,bounds)
+        output.mkdir(parents=True,exist_ok=False)
+        report={"archive":archive.name,"archive_sha256":digest(archive),"status":"EXPERIMENT_ONLY",
+            "osm":{"request_url":acquired.contract.request_url,"raw_sha256":acquired.raw_sha256,
+                   "license":"ODbL-1.0","attribution":"© OpenStreetMap contributors","normalized_count":len(features),"skipped":skipped},
+            "sampling":"one preselected 200m core per available photo campaign; 12m halo; not a census",
+            "samples":[]}
+        (output/"osm-source.json").write_bytes(acquired.raw_bytes)
+        for photo in sorted(k for k in files if k.startswith("photo-")):
+            selected=choose_window(bounds,features,occupied_photo_cells(files[photo],bounds))
+            if selected is None:
+                report["samples"].append({"photo":photo,"status":"no-footprint-photo-support"})
+                continue
+            (w,s,e,n),owned,score=selected
+            grid=Grid(w,n,CELL,round((e-w)/CELL),round((n-s)/CELL))
+            # Include neighboring outlines in halo to constrain context,
+            # but only export/evaluate objects owned by this core.
+            envelope=box(w,s,e,n)
+            context=[f for f in features if envelope.intersects(shape(f["geometry"]))]
+            fp=root/"footprints.json";fp.write_bytes(canonical_bytes({"type":"FeatureCollection","features":context}))
+            ownership={f["id"] for f in owned}
+            keys={"dtm":"dtm-2pkt","dom":"dom-2pkt","lidar":"lidar-416","photogeometry":photo}
+            source_map={k:source_record(v,m["layers"][v],files[v]) for k,v in keys.items()}
+            source_map["photogeometry"]["allow_empty_tile"]=True
+            source_map["footprints"]={"path":fp.name,"sha256":digest(fp),"horizontal_crs":"EPSG:25832",
+                "dataset":"OpenStreetMap building ways","snapshot":acquired.raw_sha256,"license":"ODbL-1.0","attribution":"© OpenStreetMap contributors"}
+            densities={"lidar":2,"photogeometry":DENSITIES[photo]}
+            manifest={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":grid.__dict__,
+                "sources":source_map,"nominal_point_densities_m2":densities,
+                "complete_building_previews":True,"adaptive_building_foundations":True,
+                "adaptive_roof_edges":True,"segmented_roof_previews":True}
+            sample={"photo":photo,"grid":grid.__dict__,"photo_supported_centroids":score,"owned_count":len(owned),"variants":{}}
+            target=output/photo;target.mkdir()
+            (target/"footprints.json").write_bytes(fp.read_bytes())
+            for variant in ("A","B"):
+                if variant=="B":
+                    manifest["multisource_roof_previews"]=True
+                    for name,key in (("roof_lidar_secondary","lidar-417"),("roof_dom_secondary","dom-5pkt"),("roof_dtm_secondary","dtm-5pkt")):
+                        if key in files:source_map[name]=source_record(key,m["layers"][key],files[key])
+                    densities["roof_lidar_secondary"]=5
+                candidate=compile_candidate(manifest,root)
+                candidate["buildings"]=[b for b in candidate["buildings"] if b["source_id"] in ownership]
+                if len(candidate["buildings"])!=len(ownership):raise ValueError("lost owned building records")
+                blob,meshes=exported_buildings(candidate)
+                summary=summarize(candidate,meshes)
+                (target/(variant+"-manifest.json")).write_bytes(canonical_bytes(manifest))
+                (target/(variant+"-candidate.json")).write_bytes(canonical_bytes(candidate))
+                if blob is not None:
+                    path=target/(variant+".glb");path.write_bytes(blob)
+                    summary["glb_sha256"]=digest(path);summary["glb_bytes"]=len(blob)
+                sample["variants"][variant]=summary
+            a,b=sample["variants"]["A"],sample["variants"]["B"]
+            aset={x["source_id"] for x in a["buildings"] if x["exported"]}
+            bset={x["source_id"] for x in b["buildings"] if x["exported"]}
+            sample["new_closed_ids"]=sorted(bset-aset);sample["lost_closed_ids"]=sorted(aset-bset)
+            if a["metrics"]["ground_cells"]!=b["metrics"]["ground_cells"] or a["metrics"]["ground_conflicts"]!=b["metrics"]["ground_conflicts"]:
+                raise ValueError("ground policy unexpectedly changed")
+            report["samples"].append(sample)
+            print("BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),
+                "A":len(aset),"B":len(bset),"new":sample["new_closed_ids"],"lost":sample["lost_closed_ids"],
+                "reasons":dict(Counter(x["preview_reason"] or x["status"] for x in b["buildings"] if not x["exported"]))},allow_nan=False),flush=True)
+        return report
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("archives",nargs="+",type=Path);p.add_argument("--output",required=True,type=Path)
+    a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
+    reports=[probe(archive,a.output/archive.stem) for archive in a.archives]
+    (a.output/"report.json").write_text(json.dumps({"status":"EXPERIMENT_ONLY","areas":reports},indent=2,allow_nan=False)+"\n")
+if __name__=="__main__":main()
