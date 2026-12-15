@@ -486,6 +486,19 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(np.load(root/"grids"/"lidar_surface_return_count.npy").sum(),len(xyz))
             self.assertEqual(np.load(root/"grids"/"photogeometry_return_count.npy").sum(),10000)
             self.assertEqual(np.load(root/"grids"/"ground_candidate.npy").shape,(100,100))
+            # A real LAZ / NPZ / DTM compiler conflict must remain visible,
+            # while the explicitly requested photo-only preview can close.
+            xyz[cls==6,2]+=1.2
+            np.savez(root/"lidar.npz",xyz=xyz,classification=cls)
+            manifest["sources"]["lidar"]["sha256"]=digest(root/"lidar.npz")
+            manifest["complete_building_previews"]=True
+            b=compile_candidate(manifest,root)["buildings"][0]
+            self.assertEqual(b["status"],"source-conflict")
+            self.assertNotIn("shell",b)
+            self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b["preview_completion"].get("reason"))
+            self.assertEqual(b["preview_completion"]["original_status"],"source-conflict")
+            self.assertEqual(b["preview_completion"]["source"],"photogeometry")
+
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
