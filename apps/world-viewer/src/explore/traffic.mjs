@@ -6,6 +6,7 @@ import {box, overlap} from './vehicleContact.mjs';
 import {segmentSpeed} from './nvdbSpeed.mjs';
 import {routeVolume} from './nvdbVolume.mjs';
 import {routeBumps} from './nvdbBumps.mjs';
+import {segmentSurface} from './nvdbSurface.mjs';
 import {conditions,followingTarget,pedestrianTarget,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
 
 // Arc length is in metres. Smooth the bearing across sample joins without
@@ -38,16 +39,16 @@ export function route(points){
   }
   const ringIndices=line.map((p,i)=>p[5]==='ring'?i:-1).filter(i=>i>=0);
   const ring=ringIndices.length>1?{entry:lengths[Math.max(0,ringIndices[0]-1)],exit:lengths[Math.min(line.length-1,ringIndices.at(-1)+1)]}:null;
-  return {length,pose,ring,points:line,speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
+  return {length,pose,ring,points:line,surface(m){const i=segmentAt(m);return segmentSurface(line[i-1],line[i]);},speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
 }
 
-export function trafficPaths(paths,origin,limits=new Map()){
+export function trafficPaths(paths,origin,limits=new Map(),surfaces=new Map()){
   const local=([e,n])=>[e-origin[0],origin[1]-n];
   const observed=new Map(paths.filter(p=>p.width_source_object_id).map(p=>[String(p.width_source_object_id),p]));
   function chain(ids){
     return ids.flatMap(id=>{
       const path=observed.get(String(id));
-      return path.points.map(p=>[...local(p),path.width_m*.23,limits.get(String(id))??null,String(id)]);
+      return path.points.map(p=>[...local(p),path.width_m*.23,limits.get(String(id))??null,String(id),null,surfaces.get(String(id))??null]);
     });
   }
   const west=chain([1026858005,1026858004,1026858003]);
@@ -69,8 +70,8 @@ export function trafficPaths(paths,origin,limits=new Map()){
   return {driving,walking};
 }
 
-export async function traffic(scene,paths,origin,ground,fleet,personModels,limits=new Map(),volumes=new Map(),widthFeatures=[],nvdbFeatures=[]){
-  const {driving}=trafficPaths(paths,origin,limits);
+export async function traffic(scene,paths,origin,ground,fleet,personModels,limits=new Map(),volumes=new Map(),widthFeatures=[],nvdbFeatures=[],surfaces=new Map()){
+  const {driving}=trafficPaths(paths,origin,limits,surfaces);
   const loader=new GLTFLoader();
   const shelter=(await loader.loadAsync('/assets/landmarks/BusShelter.glb')).scene;
   // OSM shelter=yes stops. A stop node identifies the boarding area on the
@@ -115,7 +116,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   });
   const nearbySound=[], bodies=[];
   let pedestrians=[],wet=0,visibility=1;
-  let policy=conditions();
+
   function poseOf(a,m=a.m){
     return a.path.pose(m,0,a.coach?3:1.6);
   }
@@ -129,7 +130,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   updateBodies();
   return {
     contacts:()=>bodies,
-    setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;policy=conditions({wet,visibility});},
+    setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;},
     stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0)}),
     advance(dt,player,playerBox){
       const occupied=actors.filter(a=>a.path.ring&&a.m>=a.path.ring.entry&&a.m<=a.path.ring.exit);
@@ -141,8 +142,10 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
       for(let i=0;i<actors.length;i++){
         const a=actors[i],b=bodies[i],{path,coach}=a;
         const {x,z,fx:sn,fz}=b,cs=-fz;
+        const policy=conditions({wet,visibility,surface:path.surface(a.m)});
         const ring=path.ring,inside=ring&&a.m>=ring.entry&&a.m<=ring.exit;
         let target=inside?5:coach?9:10.7;
+        if(path.surface(a.m)==='gravel')target=Math.min(target,7.5);
         if(ring&&a.m<ring.entry&&a!==allowed&&ring.entry-a.m<45)
           target=Math.min(target,stoppingTarget(Math.max(0,ring.entry-a.m-b.halfLength-1),0,policy.decel));
         // Recompute expensive route preview at 5 Hz per actor; the immediate
