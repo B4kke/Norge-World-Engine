@@ -6,13 +6,15 @@ crown and ground is valid. No nearest-tree assignment across missing data.
 from __future__ import annotations
 import numpy as np
 
-def tree_profiles(grid, xyz, classification, ground, labels, crowns):
+def tree_profiles(grid, xyz, classification, ground, labels, crowns, *, ground_inferred_mask=None):
     xyz=np.asarray(xyz,dtype=np.float64); cls=np.asarray(classification)
     g=np.asarray(ground,dtype=float); labels=np.asarray(labels)
     if xyz.ndim!=2 or xyz.shape[1]!=3 or cls.shape!=(len(xyz),):
         raise ValueError("invalid point data")
     if g.shape!=grid.shape or labels.shape!=grid.shape or labels.dtype.kind not in "iu":
         raise ValueError("unaligned crown labels")
+    inferred=np.zeros(grid.shape,bool) if ground_inferred_mask is None else np.asarray(ground_inferred_mask,dtype=bool)
+    if inferred.shape!=grid.shape: raise ValueError("unaligned inferred ground mask")
     if len(xyz)>8_000_000: raise ValueError("point budget exceeded")
     ids={int(c["crown_id"]):c for c in crowns}
     if len(ids)!=len(crowns) or any(i<=0 for i in ids): raise ValueError("invalid crown ids")
@@ -21,17 +23,19 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns):
     r=np.floor((grid.north-xyz[:,1])/grid.cell).astype(int)
     inside=(r>=0)&(r<grid.height)&(c>=0)&(c<grid.width)
     xyz,r,c=xyz[inside],r[inside],c[inside]
-    h=xyz[:,2]-g[r,c]; assigned=labels[r,c]
+    h=xyz[:,2]-g[r,c]; assigned=labels[r,c]; inferred_returns=inferred[r,c]
     valid=np.isfinite(h)&(h>=.25)&(h<=60)&(assigned>0)
     xyz,h,assigned=xyz[valid],h[valid],assigned[valid]
+    inferred_returns=inferred_returns[valid]
     order=np.lexsort((xyz[:,2],xyz[:,1],xyz[:,0],assigned))
     xyz,h,assigned=xyz[order],h[order],assigned[order]
+    inferred_returns=inferred_returns[order]
     unique,start,n=np.unique(assigned,return_index=True,return_counts=True)
     ranges={int(i):(j,j+k) for i,j,k in zip(unique,start,n)}
     result=[]
     for ident,crown in sorted(ids.items()):
         lo,hi=ranges.get(ident,(0,0)); p=xyz[lo:hi]; z=h[lo:hi]
-        record={"crown_id":ident,"raw_vegetation_returns":len(p),"status":"insufficient-3d-support",
+        record={"crown_id":ident,"raw_vegetation_returns":len(p),"returns_over_inferred_ground":int(inferred_returns[lo:hi].sum()),"status":"insufficient-3d-support",
                 "authority":"classified-return-shape-not-species-or-surveyed-stem"}
         if len(p)<40:
             result.append(record);continue
@@ -45,7 +49,8 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns):
         bins=np.minimum(9,np.floor(z/height*10).astype(int))
         sections=[]
         for i in range(10):
-            q=xy[bins==i]
+            selected=bins==i
+            q=xy[selected]
             item={"relative_height_range":[i/10,(i+1)/10],"returns":len(q)}
             if len(q)>=8:
                 center=np.median(q,axis=0)
@@ -56,6 +61,8 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns):
                 cov=central.T@central/max(1,len(central))
                 eig,vec=np.linalg.eigh(cov);axis=vec[:,1]
                 item.update(center_offset_m=center.tolist(),
+                            relative_z_median_m=float(np.median(z[selected])),
+                            absolute_z_median_m=float(np.median(p[selected,2])),
                             radius_p90_m=float(np.quantile(radius,.9)),
                             principal_spread_m=np.sqrt(np.maximum(eig[::-1],0)).tolist(),
                             major_axis_azimuth_deg=float(np.degrees(np.arctan2(axis[0],axis[1]))%180),
@@ -84,6 +91,7 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns):
             taper=float(np.median(upper)/np.median(middle))
         record.update(status="profiled" if len(supported)>=4 else "partial-profile",
                       apex_xy=apex.tolist(),anchor_ground_z_m=anchor,
+                      anchor_ground_inferred=bool(inferred[ar,ac]) if anchor is not None else None,
                       height_p98_m=height, height_p50_m=float(np.median(z)),
                       height_p10_m=float(np.quantile(z,.1)),
                       returns_per_m2=float(len(p)/max(crown["area_m2"],.01)),
