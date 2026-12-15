@@ -752,3 +752,5 @@ Phase 23 review: combined UV regression at d2d792d failed at the final diagnosti
 - **Result / evidence:** Phase 23 56 tests/baseline/real run passed; 12/53 buildings unchanged A/B/C. Optimized code 79fb626, test 9eca514, exact replay c75cc6d (49659869326), reconstruction 49659869329. New run status must be checked; no speedup or geometry-equivalence claim yet. Replay optional for later ordinary CI (0787973); no merge or renderer change.
 - **Changed:** reconstruction_roof_fusion.py, test_reconstruction_hybrid.py, real-source-building-reconstruction.yml, docs.
 - **Next:** compare real replay with pinned artifact and supply existing material-ready GLB to SURFACE/LUMEN visual slice.
+
+Phase 24 review: all 56 reconstruction regressions passed at 9eca514 (49659833202), including cache reuse/incompatible donor rejection. Baseline at c75cc6d (49659869346) passed. Exact-input replay 49659869326 entered compilation; geometry equivalence and measured speedup remain open at review. Ordinary CI replay input change at 0787973 is not separately execution-validated yet.
