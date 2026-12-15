@@ -13,7 +13,8 @@ import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
 from .reconstruction_appearance import sample_roof_colour, validate_rgb
-from .reconstruction_photogeometry import read_mesh
+from .reconstruction_photogeometry import read_mesh, mesh_arrays
+from .reconstruction_facade import FacadeIndex
 from .reconstruction_ingest import read_las_tile, align_raster, check_crs
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from .reconstruction_vegetation import canopy_candidates, individual_crowns
@@ -78,7 +79,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
         else: raise ValueError("unsupported point source format/CRS")
         terrain["lidar"]=layers["ground"]; surface["lidar"]=layers["surface"]; roof_sources["lidar"]=layers["roof"]
     else: layers={}
-    mesh_grids={}
+    mesh_grids={}; facade_index=None
     if "photogeometry" in paths:
         if paths["photogeometry"].suffix.lower()==".npz":
             a,spread,count,report=read_mesh(paths["photogeometry"],grid,sources["photogeometry"])
@@ -86,6 +87,15 @@ def compile_candidate(manifest, root, *, grid_output=None):
             surface["photogeometry"]=a
             mesh_grids={"photogeometry_vertical_spread":spread,"photogeometry_triangle_count":count}
             provenance["photogeometry"]["normalization"]=report
+            if manifest.get("measure_facades") is True:
+                vertices,triangles=mesh_arrays(paths["photogeometry"],sources["photogeometry"])
+                rgb=None
+                if sources["photogeometry"].get("vertex_color_encoding")=="sRGB":
+                    with np.load(paths["photogeometry"],allow_pickle=False) as data:
+                        rgb=data["vertex_rgb"]
+                facade_index=FacadeIndex(vertices,triangles,vertex_rgb=rgb)
+                provenance["photogeometry"]["facade_vertical_triangles"]=facade_index.selected_count
+                if rgb is not None: provenance["photogeometry"]["vertex_color_encoding"]="sRGB"
         else:
             surface["photogeometry"]=raster("photogeometry")
         roof_sources["photogeometry"]=surface["photogeometry"]
@@ -163,6 +173,8 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 record.update(status="inferred",selected_source=name,model=model,model_disagreement_rmse_m=disagreements,
                               roof_triangles=roof_facets(model,geom))
                 record['shell']=closed_building_shell(record['roof_triangles'],ground_at)
+                if facade_index is not None:
+                    record['facade_support']=facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y))
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)
@@ -174,7 +186,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
