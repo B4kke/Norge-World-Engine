@@ -189,9 +189,17 @@ def compile_candidate(manifest, root, *, grid_output=None):
         raise ValueError("raw supported ground preview requires multisource ground fusion")
     raw_ground_campaigns={}
     seen_ground_hashes=set()
+    def register_ground_campaign(name,points):
+        ident=sources[name].get("ground_campaign")
+        if not isinstance(ident,str) or not ident.strip():
+            raise ValueError("raw supported ground preview requires explicit ground_campaign: "+name)
+        if ident in raw_ground_campaigns or provenance[name]["sha256"] in seen_ground_hashes:
+            raise ValueError("duplicate ground campaign or source bytes: "+name)
+        raw_ground_campaigns[ident]=points
+        provenance[name]["ground_campaign"]=ident
+        seen_ground_hashes.add(provenance[name]["sha256"])
     if conflict_preview_enabled and xyz is not None:
-        raw_ground_campaigns["lidar"]=xyz[cls==2]
-        seen_ground_hashes.add(provenance["lidar"]["sha256"])
+        register_ground_campaign("lidar",xyz[cls==2])
     for name,role in extra_roles.items():
         try:
             if role=="lidar":
@@ -211,9 +219,8 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 lay=lidar_layers(grid,p,k,min_count=min_count)
                 supplemental_roofs[name]=lay["roof"];supplemental_surface[name]=lay["surface"]
                 supplemental_ground[name]=lay["ground"]
-                if conflict_preview_enabled and provenance[name]["sha256"] not in seen_ground_hashes:
-                    raw_ground_campaigns[name]=p[k==2]
-                    seen_ground_hashes.add(provenance[name]["sha256"])
+                if conflict_preview_enabled:
+                    register_ground_campaign(name,p[k==2])
                 supplemental_indices[name]=RoofPointIndex(p[np.isin(k,[0,1])])
                 provenance[name]["class_counts"]={str(int(v)):int(c) for v,c in zip(*np.unique(k,return_counts=True))}
                 provenance[name]["tile_valid_surface_cells"]=int(np.isfinite(lay["surface"]).sum())
