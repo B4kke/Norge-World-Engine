@@ -625,3 +625,17 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - Run real-data candidate compilation; evaluate errors and coverage, then import an experimental scene with explicit georeference before considering runtime admission.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 — phase 6
+
+**What**
+- User requested finer than 1 m reconstruction given nominal 2/5 point LiDAR and 25 point photogeometry; retain detail now and optimize runtime later.
+- Added density plan (20 cm recommended for 25 points/m²), native classified LiDAR roof-point index, single-return preservation on fine grids, native raster resolution metadata, LAS/LAZ photogeometry import, independent crown support scale, and exact integer core/halo planning.
+
+**Result / evidence**
+- 20 synthetic reconstruction tests passed on 3c11526 (run 49534290384, unittest duration 4.057 s), including 20 cm grid, 10,000 compressed photogeometry returns, sparse LiDAR, native 1 m DTM metadata, crown segmentation and exclusive core ownership.
+- Native point spacing is not accuracy. No real Ramstad validation, full multi-file mosaic, automatic tile execution or runtime optimization.
+
+**Next**
+- Run actual datasets on fine lattice, compare source coverage, error and memory; implement tile orchestration and error-bounded runtime LOD without discarding native observations.
