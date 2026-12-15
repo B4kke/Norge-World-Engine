@@ -219,7 +219,7 @@ def audit_fused_roof(grid,heights,codes,completion):
             "authority":"final-model-per-source-residual-not-independent-holdout","source_residuals":results}
 
 
-def roof_without_photo(grid,footprint,ground,surfaces,scales,epochs,*,generic_surfaces,raw_indices,roles):
+def roof_without_photo(grid,footprint,ground,surfaces,scales,epochs,*,generic_surfaces,raw_indices):
     """Independent historical roof preview only when photo is genuinely absent.
 
     Reject rival disagreement, including observed low surfaces. Never use this
@@ -228,14 +228,13 @@ def roof_without_photo(grid,footprint,ground,surfaces,scales,epochs,*,generic_su
     for cross-epoch authority; no implicit temporal priority is used here.
     """
     from .reconstruction_segmented_roof import segmented_roof_preview
-    from .reconstruction_roof import fit_roof,roof_facets,closed_building_shell,height_at
     w,s,e,n=footprint.bounds;pad=int(np.ceil(2/grid.cell))
     c0=max(0,int(np.floor((w-grid.west)/grid.cell))-pad);c1=min(grid.width,int(np.ceil((e-grid.west)/grid.cell))+pad)
     r0=max(0,int(np.floor((grid.north-n)/grid.cell))-pad);r1=min(grid.height,int(np.ceil((grid.north-s)/grid.cell))+pad)
     sl=np.s_[r0:r1,c0:c1]
     local=Grid(grid.west+c0*grid.cell,grid.north-r0*grid.cell,grid.cell,c1-c0,r1-r0)
     x,y=local.xy();g=ground[sl];inside=contains_xy(footprint,x,y)
-    report={"status":"unresolved","authority":"historical-or-undated-roof-preview-not-current-existence","attempts":{}}
+    report={"status":"unresolved","authority":"dated-historical-roof-preview-not-current-existence","attempts":{}}
     if "photogeometry" in surfaces and np.any(inside&np.isfinite(surfaces["photogeometry"][sl])):
         return {**report,"reason":"photo-observations-present"}
     # Require explicit epoch for every rival with observed footprint support;
