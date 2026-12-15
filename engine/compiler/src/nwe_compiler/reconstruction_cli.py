@@ -189,7 +189,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     if "vegetation" in layers:
         if manifest.get("profile_trees_3d") is True:
             crowns,labels=individual_crowns(grid,layers["vegetation"],ground["height"],return_labels=True)
-            tree_records=tree_profiles(grid,xyz,cls,ground["height"],labels,crowns)
+            tree_records=tree_profiles(grid,xyz,cls,ground["height"],labels,crowns,ground_inferred_mask=inferred_mask)
             tree_grids["crown_labels"]=labels
         else:
             crowns=individual_crowns(grid,layers["vegetation"],ground["height"])
