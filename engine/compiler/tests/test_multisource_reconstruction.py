@@ -551,6 +551,7 @@ class ReconstructionTests(unittest.TestCase):
             photo=np.where(inside,roof,100.)
             photo[inside&(u>10)&(u<14)]=np.nan
             dom=np.where(inside&(v>12),roof,np.where(inside,np.nan,100.))
+            dom[inside&(v>12)&(u<9)]+=2.
             rr,cc=np.indices(g.shape);sample=(rr%3==0)&(cc%3==0)&(~inside|(v<12))
             xyz=np.column_stack((x[sample],y[sample],np.where(inside,roof,base)[sample]))
             cls=np.where(inside,1,2)[sample].astype(np.uint8)
@@ -578,7 +579,9 @@ class ReconstructionTests(unittest.TestCase):
             self.assertGreater(b["multisource_roof_evidence"]["unclassified_lidar"]["accepted_bins"],0)
             self.assertGreater(b["multisource_roof_evidence"]["donors"]["lidar"]["admitted_cells"],0)
             self.assertGreater(b["multisource_roof_evidence"]["donors"]["dom"]["admitted_cells"],0)
-            self.assertEqual(b["status"],old["buildings"][0]["status"])
+            self.assertEqual(old["buildings"][0]["status"],"source-conflict")
+            self.assertEqual(old["buildings"][0]["preview_completion"]["status"],"unresolved")
+            self.assertEqual(b["status"],"source-conflict")
             for name in ("ground_candidate","surface_candidate","surface_source"):
                 np.testing.assert_array_equal(np.load(root/"old"/(name+".npy")),np.load(root/"new"/(name+".npy")))
             codes=np.load(root/"new"/"roof_fusion_source.npy")
@@ -588,10 +591,9 @@ class ReconstructionTests(unittest.TestCase):
             self.assertGreater(float(np.nanmax(nhm)),10)
             self.assertEqual(b["roof_source_evidence"]["lidar"]["elevated_cells"],int((inside&sample).sum()))
             self.assertEqual(digest(root/"lidar.npz"),m["sources"]["lidar"]["sha256"])
-            # The accepted canonical shell is not superseded by a preview.
-            # If no shell exists, the new fused hypothesis can close it.
-            if b.get("shell",{}).get("status")!="candidate":
-                self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b)
+            self.assertNotIn("shell",b)
+            self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b["preview_completion"])
+            self.assertEqual(b["preview_completion"]["method"],"compatible-multisource-piecewise-planar")
             self.assertTrue(glb_bytes(a,completed_preview=True).startswith(b"glTF"))
 
     def test_temporal_full_compiler(self):
