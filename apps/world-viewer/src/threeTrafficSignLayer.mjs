@@ -173,7 +173,7 @@ function sequenceIdsFromSourceLocation(value) {
   return ids;
 }
 
-function buildOrientationSegments(artifact) {
+function buildOrientationSegments(artifact, roadsArtifact) {
   const segments = [];
   for (const feature of artifact?.features ?? []) {
     const typeId = Number(feature?.source_type_id);
@@ -186,6 +186,16 @@ function buildOrientationSegments(artifact) {
       segments.push({ a, b, typeId, sequenceIds: sequenceIdsFromSourceLocation(feature.source_location), penaltyM: typeId === 99 ? 0 : typeId === 519 ? 4 : 2 });
     }
   }
+  // The actual road geometry is preferred over transverse/offset markings.
+  // Retain markings only as a fallback where no mapped road axis is nearby.
+  for(const path of roadsArtifact?.paths??[]){
+    if(!['Enkel bilveg','Kanalisert veg','Rundkjøring','source-width-overlay'].includes(path.road_type))continue;
+    const points=path.points??[],sequenceIds=new Set((path.source_sequence_ids??[]).map(Number));
+    for(let i=1;i<points.length;i++){
+      if(!points[i-1]||!points[i])continue;
+      segments.push({a:points[i-1],b:points[i],typeId:0,sequenceIds,penaltyM:path.road_type==='source-width-overlay'?-1:0,roadAxis:true});
+    }
+  }
   return segments;
 }
 
@@ -193,7 +203,9 @@ function inferredRoadAxis(point, segments, preferredSequenceIds = new Set()) {
   const sequenceMatchedSegments = preferredSequenceIds.size > 0
     ? segments.filter((segment) => [...segment.sequenceIds].some((id) => preferredSequenceIds.has(id)))
     : [];
-  const candidates = sequenceMatchedSegments.length > 0 ? sequenceMatchedSegments : segments;
+  const nearbyRoads=segments.filter(s=>s.roadAxis&&distanceToSegmentSquared(point,s.a,s.b).distance2<=32**2);
+  const matchedRoads=nearbyRoads.filter(s=>[...s.sequenceIds].some(id=>preferredSequenceIds.has(id)));
+  const candidates=matchedRoads.length?matchedRoads:nearbyRoads.length?nearbyRoads:sequenceMatchedSegments.length?sequenceMatchedSegments:segments;
   let best = null;
   for (const segment of candidates) {
     const candidate = distanceToSegmentSquared(point, segment.a, segment.b);
@@ -213,7 +225,7 @@ function inferredRoadAxis(point, segments, preferredSequenceIds = new Set()) {
     yawAlongRoad: Math.atan2(-localZ, localX),
     distanceM: Math.sqrt(best.distance2),
     sourceTypeId: best.typeId,
-    sourceSequenceMatched: sequenceMatchedSegments.length > 0,
+    sourceSequenceMatched: candidates.some(s=>[...s.sequenceIds].some(id=>preferredSequenceIds.has(id))),
     tangentEN: Object.freeze([east, north]),
     closestEN: Object.freeze([...best.closest]),
     signedLateralM: relX * left[0] + relY * left[1],
@@ -234,17 +246,17 @@ const SHOULDER_OFFSET_M = 1.0;
 function buildRoadWidthSegments(roadsArtifact) {
   const segments = [];
   for (const path of roadsArtifact?.paths ?? []) {
-    if (path?.road_type !== 'source-width-overlay') continue;
+    if (!['source-width-overlay','Enkel bilveg','Kanalisert veg','Rundkjøring'].includes(path?.road_type)) continue;
     const widthM = Number(path.width_m);
     if (!Number.isFinite(widthM) || widthM <= 0) continue;
     const halfWidthM = Math.max(1.8, Math.min(7, widthM / 2));
-    const sequenceIds = new Set(path.source_sequence_ids ?? []);
+    const sequenceIds = new Set((path.source_sequence_ids ?? []).map(Number));
     const points = path.points ?? [];
     for (let index = 0; index < points.length - 1; index += 1) {
       const a = points[index];
       const b = points[index + 1];
       if (!Array.isArray(a) || !Array.isArray(b)) continue;
-      segments.push({ a: [Number(a[0]), Number(a[1])], b: [Number(b[0]), Number(b[1])], halfWidthM, sequenceIds });
+      segments.push({ a: [Number(a[0]), Number(a[1])], b: [Number(b[0]), Number(b[1])], halfWidthM, sequenceIds, measured:path.road_type==='source-width-overlay' });
     }
   }
   return segments;
@@ -256,11 +268,11 @@ function nearestRoadHalfWidth(point, segments, preferredSequenceIds = new Set())
     const candidate = distanceToSegmentSquared(point, segment.a, segment.b);
     const distanceM = Math.sqrt(candidate.distance2);
     const sequenceMatched = [...segment.sequenceIds].some((id) => preferredSequenceIds.has(id));
-    const score = distanceM + (sequenceMatched ? 0 : 25);
-    if (!best || score < best.score) best = { score, distanceM, halfWidthM: segment.halfWidthM, sequenceMatched };
+    const score = distanceM + (sequenceMatched ? 0 : 25) + (segment.measured ? 0 : 2);
+    if (!best || score < best.score) best = { score, distanceM, halfWidthM: segment.halfWidthM, sequenceMatched, measured:segment.measured };
   }
   if (best && best.distanceM <= 30) {
-    return { halfWidthM: best.halfWidthM, source: 'nvdb-width-overlay', distanceM: best.distanceM };
+    return { halfWidthM: best.halfWidthM, source: best.measured?'nvdb-width-overlay':'mapped-road-width', distanceM: best.distanceM };
   }
   return { halfWidthM: FALLBACK_HALF_WIDTH_M, source: 'fallback-3.5m', distanceM: best?.distanceM ?? null };
 }
@@ -590,7 +602,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
   const signPoints = (artifact.features ?? []).filter((feature) => Number(feature?.source_type_id) === SIGN_POINT_TYPE && feature?.geometry_type === 'point');
   const signPlates = (artifact.features ?? []).filter((feature) => Number(feature?.source_type_id) === SIGN_PLATE_TYPE && feature?.geometry_type === 'point');
   const pointById = new Map(signPoints.map((feature) => [Number(feature.source_object_id), feature]));
-  const orientationSegments = buildOrientationSegments(artifact);
+  const orientationSegments = buildOrientationSegments(artifact, roadsArtifact);
   const widthSegments = buildRoadWidthSegments(roadsArtifact);
   const placementByParentId = new Map();
   let roadsideOffsetParentCount = 0;
