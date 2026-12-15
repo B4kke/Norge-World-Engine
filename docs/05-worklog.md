@@ -717,3 +717,11 @@ failed during JSON serialization of a NumPy int64 rejection count.
 Conversion to native integer counters was fixed at dad00e5, with strict
 JSON regression at 2343703. This was a reporting defect; the previously
 verified 0/16,850 real conflict selection is unchanged by design.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 phase 21
+- **What:** shared release extraction, real OSM footprint acquisition/normalization, deterministic photo-coverage-selected cores with halo, per-campaign A/B building compiler and GLB evidence workflow, exact primary ground NPY hash comparison.
+- **Why:** previous reconstruction improvements were validated synthetically; measure actual closed-building output and per-object donor support before adding further model heuristics.
+- **Result / evidence:** 54 reconstruction tests passed at b6ab3d9 (49650910682); real workflow 49650910716 verified release download and entered building compilation, no completed geometry result verified yet. Phase 20 final real ground QA and baseline at 2343703 passed. Prior ground conflicts remain unresolved. Exact native raster metadata and independently surveyed footprints remain open; project-year intervals and conservative 416 support scale are explicitly limited.
+- **Changed:** reconstruction_release_layers.py, reconstruction_release_ground_probe.py, reconstruction_release_building_probe.py, real-source-building-reconstruction.yml, test_multisource_reconstruction.py, docs.
+- **Next:** inspect completed real A/B artifact and address the dominant measured rejection mechanism; only after that introduce same-object multi-photo arbitration. No promotion or merge.
