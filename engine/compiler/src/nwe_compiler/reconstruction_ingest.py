@@ -14,9 +14,20 @@ class NoTileCoverage(ValueError):
     """Valid source, but no usable measurements inside the requested tile."""
 
 
+def normalized_crs(crs):
+    if crs is None:raise ValueError("source has no CRS metadata")
+    # GDAL may serialize an EPSG compound CRS with a legacy local
+    # horizontal datum name; preserve the recognized EPSG authority.
+    # In particular Rasterio EPSG:5972 WKT may not resolve its horizontal
+    # component to EPSG:25832 in PROJ, even though the full ID is known.
+    if isinstance(crs,rasterio.crs.CRS):
+        code=crs.to_epsg()
+        if code is not None:return CRS.from_epsg(code)
+    return CRS.from_user_input(crs)
+
+
 def horizontal_crs(crs):
-    if crs is None: raise ValueError("source has no CRS metadata")
-    crs=CRS.from_user_input(crs)
+    crs=normalized_crs(crs)
     if crs.is_compound:
         crs=next((c for c in crs.sub_crs_list if c.is_projected),None)
     if crs is None or not crs.is_projected or crs.to_epsg() not in (25832,25833):
@@ -27,7 +38,7 @@ def check_crs(crs,source):
     actual=horizontal_crs(crs)
     if actual.to_epsg()!=CRS.from_user_input(source["horizontal_crs"]).to_epsg():
         raise ValueError("header CRS differs from manifest")
-    complete=CRS.from_user_input(crs)
+    complete=normalized_crs(crs)
     if complete.is_compound:
         vertical=[c for c in complete.sub_crs_list if c.is_vertical]
         if len(vertical)!=1 or vertical[0].to_epsg()!=5941:
