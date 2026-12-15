@@ -8,7 +8,8 @@ from rasterio.transform import from_origin
 from shapely.geometry import Polygon, mapping
 from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height
 from nwe_compiler.reconstruction_roof import fit_roof, roof_facets, closed_building_shell
-from nwe_compiler.reconstruction_vegetation import canopy_candidates
+from nwe_compiler.reconstruction_vegetation import canopy_candidates, individual_crowns
+from nwe_compiler.reconstruction_ingest import read_las_tile, align_raster
 from nwe_compiler.reconstruction_cli import compile_candidate, digest
 from nwe_compiler.canonical import canonical_bytes
 
@@ -65,6 +66,71 @@ class ReconstructionTests(unittest.TestCase):
         self.assertEqual(len(c),2)
         self.assertEqual(sorted(x["height_p95_m"] for x in c),[10,15])
         self.assertEqual(sorted(x["area_m2"] for x in c),[9,9])
+
+    def test_hip_and_pyramid(self):
+        for w,h,kind in [(16,10,"hip"),(10,10,"pyramid")]:
+            p=Polygon([(0,0),(w,0),(w,h),(0,h)])
+            x,y=np.meshgrid(np.arange(.25,w,.5),np.arange(.25,h,.5))
+            z=105+.55*np.minimum.reduce([x,w-x,y,h-y])
+            xyz=np.column_stack((x.ravel(),y.ravel(),z.ravel()))
+            m=fit_roof(xyz,p)
+            self.assertEqual(m["status"],"inferred")
+            self.assertEqual(m["kind"],kind)
+            self.assertLess(m["holdout_rmse_m"],.1)
+            tri=roof_facets(m,p)
+            self.assertAlmostEqual(sum(Polygon([(a,b) for a,b,_ in t]).area for t in tri),p.area,places=5)
+            self.assertEqual(closed_building_shell(tri,lambda x,y:100)["status"],"candidate")
+
+    def test_individual_crowns(self):
+        g=Grid(0,20,.5,40,40)
+        x,y=g.xy()
+        h=np.maximum(14-1.6*np.hypot(x-7,y-10),13-1.6*np.hypot(x-13,y-10))
+        veg=np.where(h>=3,100+h,np.nan)
+        crowns=individual_crowns(g,veg,np.full(g.shape,100.))
+        self.assertEqual(len(crowns),2)
+        self.assertTrue(all(c["height_p95_m"]>8 for c in crowns))
+        self.assertEqual(crowns,individual_crowns(g,veg,np.full(g.shape,100.)))
+
+    def test_raw_laz(self):
+        import laspy
+        from pyproj import CRS
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"raw.laz"
+            hdr=laspy.LasHeader(point_format=6,version="1.4")
+            hdr.offsets=np.array([611000.,6678000.,100.])
+            hdr.scales=np.array([.01,.01,.01])
+            hdr.add_crs(CRS.from_epsg(25832))
+            las=laspy.LasData(hdr)
+            las.x=np.array([611001.,611002.,611003.,611100.])
+            las.y=np.array([6677999.,6677998.,6677997.,6677999.])
+            las.z=np.array([100.,110.,120.,130.])
+            las.classification=np.array([2,6,5,2],dtype=np.uint8)
+            las.withheld=np.array([0,0,1,0],dtype=np.uint8)
+            las.write(path)
+            grid=Grid(611000,6678000,1,10,10)
+            source={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000"}
+            xyz,cls,report=read_las_tile(path,grid,source,chunk_size=2)
+            self.assertEqual(cls.tolist(),[2,6])
+            self.assertEqual(report["withheld_excluded"],1)
+            self.assertEqual(report["raw_points_scanned"],4)
+            self.assertEqual(len(xyz),2)
+            with self.assertRaisesRegex(ValueError,"budget exceeded"):
+                read_las_tile(path,grid,source,max_points=1)
+            with self.assertRaisesRegex(ValueError,"CRS differs"):
+                read_las_tile(path,grid,{**source,"horizontal_crs":"EPSG:25833"})
+
+    def test_raster_alignment(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"source.tif"
+            a=np.full((10,10),100,dtype=np.float32);a[4:6,4:6]=-9999
+            with rasterio.open(path,"w",driver="GTiff",width=10,height=10,count=1,dtype="float32",crs="EPSG:25832",transform=from_origin(611000,6678000,1,1),nodata=-9999) as ds: ds.write(a,1)
+            g=Grid(611000,6678000,.5,20,20)
+            source={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","alignment":"bilinear"}
+            v,report=align_raster(path,g,source)
+            self.assertTrue(np.isnan(v[9,9]))
+            self.assertAlmostEqual(v[2,2],100)
+            self.assertLess(report["valid_cells"],400)
+            with self.assertRaises(ValueError): align_raster(path,g,{**source,"alignment":"unknown"})
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
