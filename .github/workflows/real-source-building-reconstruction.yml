@@ -12,6 +12,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: real-source-building-reconstruction-profiled-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -52,9 +53,56 @@ jobs:
                   raise ValueError("archive metadata/digest mismatch")
           if len(list(root.glob("*.zip")))!=2:raise ValueError("missing release archive")
           PY
-      - name: Compile source-backed closed building previews A/B
+      - name: Replay the verified Phase 23 OSM input
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/nannestad-sentrum-kartverket-1km.zip" "$RUNNER_TEMP/nwe-releases/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence"
+          gh run download 49654417097 --repo "$GITHUB_REPOSITORY" --name real-building-reconstruction-evidence --dir "$RUNNER_TEMP/nwe-baseline-evidence"
+      - name: Compile source-backed closed building previews A/B/C
+        run: |
+          python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/nannestad-sentrum-kartverket-1km.zip" "$RUNNER_TEMP/nwe-releases/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence" --osm-replay "$RUNNER_TEMP/nwe-baseline-evidence"
+      - name: Verify unchanged geometry and report measured timing
+        run: |
+          python - "$RUNNER_TEMP/nwe-baseline-evidence" "$RUNNER_TEMP/nwe-building-evidence" <<'PY'
+          import json,sys,struct
+          from pathlib import Path
+          old,new=map(Path,sys.argv[1:])
+          def clean(v):
+              if isinstance(v,dict):return {k:clean(x) for k,x in v.items() if k!="fit_work"}
+              if isinstance(v,list):return [clean(x) for x in v]
+              return v
+          def glb(p):
+              data=p.read_bytes()
+              size=struct.unpack_from("<I",data,12)[0]
+              doc=json.loads(data[20:20+size])
+              doc["extras"].pop("candidate_canonical_sha256",None)
+              for mesh in doc["meshes"]:mesh["extras"]=clean(mesh["extras"])
+              return doc,data[20+size:]
+          paths=sorted(old.glob("*/photo-*/*-candidate.json"))
+          if not paths:raise ValueError("no baseline candidates")
+          if [p.relative_to(old) for p in paths]!=[p.relative_to(new) for p in sorted(new.glob("*/photo-*/*-candidate.json"))]:
+              raise ValueError("candidate set changed")
+          for p in paths:
+              q=new/p.relative_to(old)
+              a,b=map(lambda p:json.loads(p.read_text()),(p,q))
+              for key in ("grid","buildings","metrics"):
+                  if clean(a[key])!=clean(b[key]):raise ValueError("unexpected candidate change: "+str(q)+" "+key)
+              for suffix in (".glb","-material-ready.glb"):
+                  x=p.with_name(p.name.replace("-candidate.json",suffix))
+                  y=q.with_name(q.name.replace("-candidate.json",suffix))
+                  if x.exists()!=y.exists() or (x.exists() and glb(x)!=glb(y)):
+                      raise ValueError("GLB geometry or metadata changed "+str(y))
+          print("FUSION_REPLAY_EQUIVALENT",len(paths),"candidates; unchanged GLB geometry and metadata except work counters and candidate hash")
+          for area in sorted(old.glob("*/area-report.json")):
+              a=json.loads(area.read_text())
+              b=json.loads((new/area.relative_to(old)).read_text())
+              if a["osm"]["raw_sha256"]!=b["osm"]["raw_sha256"]:raise ValueError("OSM changed")
+              for x,y in zip(a["samples"],b["samples"],strict=True):
+                  for name,v in x.get("variants",{}).items():
+                      w=y["variants"][name]
+                      if v["ground_grid_sha256"]!=w["ground_grid_sha256"]:raise ValueError("ground changed")
+                      print("FUSION_TIMING",area.parent.name,x["photo"],name,v["compile_seconds"],w["compile_seconds"])
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
