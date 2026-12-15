@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {conditions,stoppingTarget,followingTarget,pedestrianTarget,curveTarget,dailyPopulation,routeLookahead} from './src/explore/trafficLaw.mjs';
 import {widthVolumes,routeVolume} from './src/explore/nvdbVolume.mjs';
+import {routeBumps} from './src/explore/nvdbBumps.mjs';
 const dry=conditions(),wet=conditions({wet:1,visibility:.4});
 assert.ok(stoppingTarget(20,0,wet.decel)<stoppingTarget(20,0,dry.decel));
 assert.equal(stoppingTarget(0),0);
@@ -27,4 +28,9 @@ assert.equal(volume([rule,{...rule,year:2024}]).get('1'),null);
 assert.equal(volume([{...rule,end:.5},{...rule,start:.6}]).get('1'),null);
 assert.equal(routeVolume([[0,0,0,30,'1'],[20,0,0,30,'1']],volume([rule])).aadt,1200);
 assert.equal(routeVolume([[0,0,0,30,'2'],[20,0,0,30,'2']],volume([rule])),null);
+const bump={type_id:103,id:17,geometry:{type:'Point',coordinates:[611010,6677000]},location:{stedfestinger:[{veglenkesekvensid:9,relativPosisjon:.4}]}};
+const points=[[0,0,0,30,'1'],[20,0,0,30,'1']];
+assert.deepEqual(routeBumps(points,[width],[bump],[611000,6677000]),[{id:17,m:10,advisoryMps:5}]);
+assert.equal(routeBumps(points,[width],[{...bump,location:{stedfestinger:[{veglenkesekvensid:10,relativPosisjon:.4}]}}],[611000,6677000]).length,0);
+assert.equal(routeBumps(points,[width],[{...bump,geometry:{type:'Point',coordinates:[611010,6677010]}}],[611000,6677000]).length,0);
 console.log('NPC_TRAFFIC_LAW_CONTRACT_PASS');
