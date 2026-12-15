@@ -634,6 +634,29 @@ class ReconstructionTests(unittest.TestCase):
             self.assertTrue(any(code_map[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
             self.assertTrue(any(code_map[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
 
+    def test_ground_pair_audit_preserves_disagreements(self):
+        from nwe_compiler.reconstruction_ground_audit import audit_ground_pairs,audit_points_against_raster,sample_bilinear
+        g=Grid(500000,7000020,.25,80,80);x,y=g.xy()
+        a=100+.2*(x-g.west)+.1*(y-g.north)
+        b=a.copy();b[:,40:]+=.8;b[:2,:]=np.nan
+        original=b.copy()
+        report=audit_ground_pairs(g,{"dtm":a,"secondary":b},conflict_mask=np.abs(b-a)>.35)
+        p=report["pairs"]["dtm__secondary"]
+        self.assertEqual(p["above_035_count"],78*40)
+        self.assertEqual(p["pair_exceeds_035_in_combined_conflicts"],78*40)
+        self.assertAlmostEqual(p["block_median_range_m"][1],.8)
+        self.assertAlmostEqual(p["block_median_range_m"][0],0.)
+        np.testing.assert_array_equal(b,original)
+        xyz=np.array([[g.west+3.17,g.north-4.31,100+.2*3.17-.1*4.31],
+                      [g.west+15.12,g.north-9.21,100+.2*15.12-.1*9.21],
+                      [g.west-.01,g.north-2,100.]])
+        result=audit_points_against_raster(g,a,xyz)
+        self.assertEqual(result["count"],2)
+        self.assertLess(result["absolute_p90_m"],1e-8)
+        self.assertTrue(np.isnan(sample_bilinear(g,a,xyz)[2]))
+        a[17,12]=np.nan
+        self.assertTrue(np.isnan(sample_bilinear(g,a,xyz)[0]))
+
     def test_compound_raster_authority(self):
         from nwe_compiler.reconstruction_ingest import check_crs,align_raster
         from nwe_compiler.reconstruction_cli import load_raster
