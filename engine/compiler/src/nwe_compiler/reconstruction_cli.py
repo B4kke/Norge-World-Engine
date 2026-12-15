@@ -23,6 +23,7 @@ from .reconstruction_raw_roof import RoofPointIndex
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from .reconstruction_vegetation import canopy_candidates, individual_crowns
 from .reconstruction_tree3d import tree_profiles
+from .reconstruction_canopy_inference import infer_canopy_returns
 from .reconstruction_roof_detail import roof_detail
 from .reconstruction_completion import complete_from_surface
 from .reconstruction_asset_fit import fit_tree_assets
@@ -240,19 +241,24 @@ def compile_candidate(manifest, root, *, grid_output=None):
         buildings.append(record)
     canopy=[];crowns=[];tree_records=[];tree_grids={};crown_resolution={}
     sparse_enabled=manifest.get("allow_sparse_tree_fits",manifest.get("hybrid_asset_fitting") is True) is True
+    inferred_canopy_mask=None;canopy_inference={}
+    if manifest.get("infer_unclassified_canopy") is True and xyz is not None:
+        inferred_canopy_mask,canopy_inference=infer_canopy_returns(grid,xyz,cls,ground["height"],features)
     if "vegetation" in layers:
         support=grid;veg=layers["vegetation"];base=ground["height"];factor=1
-        if high_detail:
+        if high_detail or inferred_canopy_mask is not None:
             # When nominal density is absent, estimate from finite in-tile
             # raw returns. This affects segmentation support only.
             inside=np.isfinite(xyz).all(axis=1)&(xyz[:,0]>=grid.west)&(xyz[:,0]<grid.west+grid.width*grid.cell)&(xyz[:,1]<=grid.north)&(xyz[:,1]>grid.north-grid.height*grid.cell)
             nominal=density.get("lidar")
             effective=float(nominal) if nominal else float(np.clip(inside.sum()/(grid.width*grid.height*grid.cell**2),.5,25.))
-            support,veg,base,support_count,factor=crown_support_grid(grid,xyz,cls,ground["height"],effective)
+            support,veg,base,support_count,factor=crown_support_grid(grid,xyz,cls,ground["height"],effective,inferred_canopy_mask=inferred_canopy_mask)
             tree_grids["crown_support_return_count"]=support_count
             crown_resolution={"support_grid":support.__dict__,"factor":factor,"support_density_m2":effective,"density_authority":"declared" if nominal else "tile-average-all-returns-heuristic",
                               "authority":"segmentation-support-not-fine-observed-coverage"}
         canopy=canopy_candidates(support,veg,base)
+        if inferred_canopy_mask is not None and inferred_canopy_mask.any():
+            for record in canopy: record["authority"]="mixed-classified-or-geometric-canopy-hypothesis"
         if (manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True):
             crowns,labels=individual_crowns(support,veg,base,return_labels=True)
             labels=expand_crown_labels(grid,labels,factor)
@@ -273,7 +279,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 record["support_cell_m"]=support.cell
                 record["authority"]+=";support-scale-hypothesis"
         if (manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True):
-            tree_records=tree_profiles(grid,xyz,cls,ground["height"],labels,crowns,ground_inferred_mask=inferred_mask)
+            tree_records=tree_profiles(grid,xyz,cls,ground["height"],labels,crowns,ground_inferred_mask=inferred_mask,inferred_canopy_mask=inferred_canopy_mask)
     cover_grids={}; cover_report={}
     if "landcover" in paths or manifest.get("measure_surface_evidence") is True:
         if "landcover" in paths:
@@ -306,6 +312,8 @@ def compile_candidate(manifest, root, *, grid_output=None):
                       "vegetation_returns":int(np.isin(cls,[3,4,5]).sum()) if cls is not None else 0,
                       "vegetation_cells_with_ground":int((np.isfinite(layers["vegetation"])&np.isfinite(ground["height"])).sum()) if "vegetation" in layers else 0,
                       "attributed_returns":sum(p["raw_vegetation_returns"] for p in tree_records),
+                      "canopy_inference":canopy_inference,
+                      "attributed_inferred_returns":sum(p.get("inferred_canopy_returns",0) for p in tree_records),
                       "canopy_components":len(canopy),"crown_candidates":len(crowns),
                       "profile_status":dict(Counter(p["status"] for p in tree_records)),
                       "profile_reasons":dict(Counter(p.get("reason","unspecified") for p in tree_records if p["status"]!="profiled")),
@@ -318,7 +326,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
