@@ -59,11 +59,17 @@ def fit_roof(xyz, footprint, *, max_rmse=.35, min_coverage=.55, cell=.5):
         if kind=="plane" and np.hypot(c[1],c[2])>2: return None
         if kind in ('hip','pyramid') and not .08<=c[1]<=2: return None
         return (rmse+penalty,rmse,kind,a,params)
-    candidates=[]
+    # Keep only the best design matrix. Strict comparison preserves the
+    # original min() first-winner tie break without retaining all matrices.
+    best=None
+    def consider(candidate):
+        nonlocal best
+        if candidate is not None and (best is None or candidate[0]<best[0]):
+            best=candidate
     plane=np.column_stack((np.ones(len(xy)),xy))
     for kind,a,penalty in [("flat",plane[:,:1],0),("plane",plane,.035)]:
         v=evaluate(kind,a,{},penalty)
-        if v: candidates.append(v)
+        consider(v)
     # Search a continuous two-slope hinge; allows offset/asymmetric ridges.
     for angle in range(0,180,5):
         theta=np.deg2rad(angle); normal=np.array([np.cos(theta),np.sin(theta)])
@@ -73,7 +79,7 @@ def fit_roof(xyz, footprint, *, max_rmse=.35, min_coverage=.55, cell=.5):
             if min(np.sum(t[train]<0),np.sum(t[train]>0))<7: continue
             a=np.column_stack((np.ones(len(t)),np.maximum(t,0),np.maximum(-t,0)))
             v=evaluate("gable",a,{"normal":normal.tolist(),"ridge_offset":float(ridge)},.075)
-            if v: candidates.append(v)
+            consider(v)
     # Hip and pyramid: lower envelope of four roof planes derived from
     # an oriented rectangular footprint. Vary end-vs-side pitch ratio.
     rect=footprint.minimum_rotated_rectangle
@@ -95,9 +101,9 @@ def fit_roof(xyz, footprint, *, max_rmse=.35, min_coverage=.55, cell=.5):
             ridge_length=(uu.max()-uu.min())-(vv.max()-vv.min())/ratio
             kind="pyramid" if abs(ridge_length)<cell else "hip"
             vfit=evaluate(kind,a,{"planes":planes.tolist()},.09)
-            if vfit: candidates.append(vfit)
-    if not candidates: return {"status":"unresolved"}
-    _,selection_rmse,kind,a,params=min(candidates,key=lambda x:x[0])
+            consider(vfit)
+    if best is None: return {"status":"unresolved"}
+    _,selection_rmse,kind,a,params=best
     validation_coef=robust_fit(a[~test],z[~test])
     if validation_coef is None: return {'status':'unresolved'}
     rmse=float(np.sqrt(np.mean((z[test]-a[test]@validation_coef)**2)))
