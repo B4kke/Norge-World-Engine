@@ -8,6 +8,7 @@ from rasterio.windows import Window
 from .reconstruction_grid import Grid,lidar_layers,grid_points,relative_height
 from .reconstruction_ingest import read_las_tile,align_raster,NoTileCoverage
 from .reconstruction_ground_fusion import ground_fusion
+from .reconstruction_ground_conflict import conflict_ground_preview
 from .reconstruction_ground_audit import audit_ground_pairs,audit_points_against_raster
 
 def probe(path):
@@ -50,7 +51,7 @@ def probe(path):
             for key in ("dtm-2pkt","dom-2pkt","dtm-5pkt","dom-5pkt"):
                 try:rasters[key]=align_raster(files[key],grid,source)[0]
                 except NoTileCoverage:rasters[key]=np.full(grid.shape,np.nan)
-            lidar={};photos={};counts={};point_audit={}
+            lidar={};photos={};counts={};point_audit={};raw_ground={}
             # Read the delivered raster on its own grid for original-XY
             # comparisons: no nearest-neighbour upsampling before sampling.
             native_grid=Grid(west,north,.25,400,400)
@@ -67,6 +68,7 @@ def probe(path):
                 counts[key]=len(xyz)
                 if key.startswith("lidar-"):
                     lidar[key]=lidar_layers(grid,xyz,cls,min_count=1)["ground"]
+                    raw_ground[key]=xyz[cls==2]
                     point_audit[key]={k:audit_points_against_raster(native_grid,a,xyz[cls==2]) for k,a in native.items()}
                 else:
                     photos[key]=grid_points(grid,xyz[~np.isin(cls,[7,18])],quantile=.9)[0]
@@ -82,6 +84,7 @@ def probe(path):
             scales["lidar"]=1.2/np.sqrt(2)
             if "roof_lidar_secondary" in extra:scales["roof_lidar_secondary"]=1.2/np.sqrt(5)
             result,old,stats=ground_fusion(grid,primary,extra,scales,roles)
+            _,_,_,conflict_preview=conflict_ground_preview(grid,result,{k:v for k,v in rasters.items() if k.startswith("dtm-")},raw_ground)
             pair_audit=audit_ground_pairs(grid,{**primary,**extra},conflict_mask=result["conflict"])
             heights={}
             for key,surface in {**{k:v for k,v in rasters.items() if k.startswith("dom-")},**photos}.items():
@@ -90,7 +93,7 @@ def probe(path):
                 heights[key]={"valid_cells":int(finite.sum()),"above_2m_cells":int((h>2).sum()),
                               "negative_cells":int(negative.sum()),"max_height_m":float(np.nanmax(h)) if finite.any() else None}
             report["samples"].append({"label":label,"grid":grid.__dict__,"actual_point_counts":counts,
-                "ground_fusion":stats,"relative_surface_heights":heights,"ground_pair_audit":pair_audit,"original_xy_audit":point_audit})
+                "ground_fusion":stats,"relative_surface_heights":heights,"ground_pair_audit":pair_audit,"original_xy_audit":point_audit,"raw_supported_conflict_preview":conflict_preview})
         return report
 
 def main():
