@@ -19,7 +19,7 @@ export function roadSegments(paths, origin) {
       const length = Math.hypot(dx,dz);
       if (length < .01) continue;
       result.push({x:e-origin[0], z:origin[1]-n, dx:dx/length, dz:dz/length,
-        length, width:path.width_m ?? 4.6, observed:path.road_type === 'source-width-overlay'});
+        length, width:path.width_m ?? 4.6, observed:path.road_type === 'source-width-overlay',sourceWidthId:path.width_source_object_id==null?null:String(path.width_source_object_id),surface:null});
     }
   }
   return result;
@@ -38,7 +38,7 @@ export function nearestRoad(segments, x, z, yaw, align = false) {
     const bearing = Math.atan2(s.dx,-s.dz) + (dot < 0 ? Math.PI : 0);
     const lane = s.width >= 5.6 ? s.width*.235 : 0;
     best = {x:px+Math.cos(bearing)*lane, z:pz+Math.sin(bearing)*lane, bearing,
-      cost, distance:Math.sqrt(d2), width:s.width};
+      cost, distance:Math.sqrt(d2), width:s.width,surface:s.surface};
   }
   return best;
 }
@@ -231,7 +231,7 @@ export function createTravel({segments, ground, blocked, start, limit=498, vehic
     if (car) {
       const road=nearestRoad(segments,s.x,s.z,s.yaw,true);
       const off=!road||road.distance>road.width/2+.6;
-      const surface=off?'offroad':s.wetness>=.25?'wet-asphalt':'asphalt';
+      const surface=off?'offroad':road.surface==='gravel'?'gravel':s.wetness>=.25?'wet-asphalt':'asphalt';
       s.surface=surface;
       let steerIn=clamp(right||0,-1,1);
       if (Math.abs(steerIn)<.03 && s.assist && !off && vehicleSim.state.u>1) {
