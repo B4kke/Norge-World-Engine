@@ -13,6 +13,7 @@ import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height
+from .reconstruction_vegetation import canopy_candidates
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 
 def digest(path):
@@ -130,6 +131,7 @@ def compile_candidate(manifest, root):
                               roof_triangles=roof_facets(model,geom))
                 record['shell']=closed_building_shell(record['roof_triangles'],ground_at)
         buildings.append(record)
+    canopy=canopy_candidates(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
     def finite_count(a): return int(np.isfinite(a).sum())
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
@@ -137,7 +139,7 @@ def compile_candidate(manifest, root):
             "metrics":{"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
-            "buildings":sorted(buildings,key=lambda b:b["source_id"])}
+            "buildings":sorted(buildings,key=lambda b:b["source_id"]),"canopy_components":canopy}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
