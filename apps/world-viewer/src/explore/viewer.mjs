@@ -3,6 +3,7 @@ import trialUrl from '../../../../engine/world/nannestad/dtm-comparison.bin?url'
 import {terrainTrial} from './terrainTrial.mjs';
 import {loadOpenGeodata,addOpenRoadDetails} from './openGeodataRuntime.mjs';
 import {widthSpeedLimits} from './nvdbSpeed.mjs';
+import {widthVolumes} from './nvdbVolume.mjs';
 import {retailPaved,plazaObstacles} from './westPlaza.mjs';
 import { pilotTiles } from './pilotTiles.mjs';
 import { streetRow,streetGarden,teieCurbs,gardens,alleyPaved } from './teiealleen.mjs';
@@ -238,7 +239,10 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     addDriver(vehicle.car,personModels.hero_male);
     const speedLimits=widthSpeedLimits(openGeo.speedRules,extra.road_realism.width_features);
     app.dataset.nvdbSpeedMatched=String([...speedLimits.values()].filter(v=>v!==null).length);
-    const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits);
+    const volumes=widthVolumes(openGeo.volumeRules,extra.road_realism.width_features);
+    const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits,volumes);
+    app.dataset.nvdbVolumeRoutes=String(roadTraffic.stats().volumeRoutes);
+    app.dataset.trafficPopulation=String(roadTraffic.stats().actors);
     let vegetationStats='';
     const places=ui.get('#places');
     for(const [key,[title]] of Object.entries(landmarks.places))places.add(new Option(title,key));
@@ -359,6 +363,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       parked.update(camera.position);
       const audibleTraffic=roadTraffic.render(camera.position,s);
       people.stepCrowd(camera,dt,s);
+      roadTraffic.setEnvironment({pedestrians:people.trafficContacts(),wet:s.wetness,visibility:1-.55*(weather.rain??0)});
       const detail=JSON.stringify(vegetation.update(camera.position,camera));
       if(detail!==vegetationStats){vegetationStats=detail;app.dataset.vegetation=detail;}
       const gust=windAt(now/1000,s.x,s.z,weather.wind);
