@@ -145,7 +145,7 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
             if len(rgb)!=3 or any(not isinstance(x,int) or not 0<=x<=255 for x in rgb): raise ValueError("invalid roof RGB")
             authority="observed-true-ortho-colour-not-albedo"
         add("building:"+b["source_id"],shell,[(0,n,rgb,authority),(n,total,[185,178,166],"illustrative-neutral-wall-floor")],
-            {"source_id":b["source_id"],"geometry_authority":shell.get("authority"),"roof_kind":b.get("model",{}).get("kind"),"original_status":b.get("pre_temporal_status",b.get("status")),"candidate_status":b.get("status"),"selected_source":completion.get("source") if alternative else b.get("selected_source"),"temporal_selection":b.get("temporal_selection"),"completion_hypothesis":bool(alternative)})
+            {"source_id":b["source_id"],"geometry_authority":shell.get("authority"),"roof_kind":b.get("model",{}).get("kind"),"original_status":b.get("pre_temporal_status",b.get("status")),"candidate_status":b.get("status"),"selected_source":completion.get("source") if alternative else b.get("selected_source"),"temporal_selection":b.get("temporal_selection"),"completion_hypothesis":bool(alternative),"completion_method":completion.get("method") if alternative else None,"source_contributions":completion.get("source_contributions") if alternative else None,"source_residual_audit":completion.get("source_residual_audit") if alternative else None})
     for p in sorted([] if (evidence_only or completed_preview) else candidate.get("tree_profiles_3d",[]),key=lambda p:p["crown_id"]):
         if p.get("temporal_check",{}).get("status") in ("potential-change","unverified"): continue
         envelope=crown_envelope(p,crown_sides)
