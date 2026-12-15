@@ -26,6 +26,7 @@ from .reconstruction_tree3d import tree_profiles
 from .reconstruction_canopy_inference import infer_canopy_returns
 from .reconstruction_roof_detail import roof_detail
 from .reconstruction_completion import complete_from_surface
+from .reconstruction_segmented_roof import segmented_roof_preview
 from .reconstruction_asset_fit import fit_tree_assets
 from .reconstruction_object_fit import object_candidates, building_fidelity, clearance_checker
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
@@ -296,6 +297,14 @@ def compile_candidate(manifest, root, *, grid_output=None):
             completion=complete_from_surface(grid,geom,roof_sources["photogeometry"],ground["height"],
                 adaptive_foundation=manifest.get("adaptive_building_foundations") is True,
                 adaptive_roof_edges=manifest.get("adaptive_roof_edges") is True)
+            if completion["status"]!="preview-candidate" and manifest.get("segmented_roof_previews",manifest.get("adaptive_roof_edges") is True) is True:
+                alternate=segmented_roof_preview(grid,geom,roof_sources["photogeometry"],ground["height"],support_cell=photo_support)
+                alternate["method"]="continuous-piecewise-planar"
+                if alternate["status"]=="preview-candidate":
+                    alternate["prior_completion_failure"]=completion
+                    completion=alternate
+                else:
+                    completion["segmented_roof_attempt"]=alternate
             completion.update(source="photogeometry",original_status=record["status"],
                               source_normalization=provenance["photogeometry"].get("normalization",{}))
             record["preview_completion"]=completion
