@@ -9,6 +9,7 @@ from shapely.geometry import Polygon, mapping
 from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from nwe_compiler.reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 from nwe_compiler.reconstruction_vegetation import canopy_candidates, individual_crowns
+from nwe_compiler.reconstruction_photogeometry import rasterize_mesh, read_mesh
 from nwe_compiler.reconstruction_ingest import read_las_tile, align_raster
 from nwe_compiler.reconstruction_cli import compile_candidate, digest
 from nwe_compiler.canonical import canonical_bytes
@@ -143,6 +144,46 @@ class ReconstructionTests(unittest.TestCase):
         self.assertLess(rmse[5,5],1e-8)
         self.assertTrue(np.isnan(filled[:,0]).all())
         self.assertTrue(np.isnan(filled[np.isfinite(a)]).all())
+
+    def test_cross_gable(self):
+        # Plus-shaped footprint: union of two perpendicular gable wings.
+        from shapely.geometry import box
+        from shapely import contains_xy
+        p=box(-9,-4,9,4).union(box(-4,-9,4,9))
+        x,y=np.meshgrid(np.arange(-8.75,9,.5),np.arange(-8.75,9,.5))
+        valid=contains_xy(p,x,y)
+        z=110-.65*np.minimum(np.abs(x),np.abs(y))
+        xyz=np.column_stack((x[valid],y[valid],z[valid]))
+        model=fit_roof(xyz,p)
+        self.assertEqual(model["status"],"inferred")
+        self.assertEqual(model["kind"],"cross-gable")
+        self.assertLess(model["holdout_rmse_m"],.1)
+        triangles=roof_facets(model,p)
+        self.assertAlmostEqual(sum(Polygon([(a,b) for a,b,_ in t]).area for t in triangles),p.area,places=5)
+        self.assertEqual(closed_building_shell(triangles,lambda x,y:100)["status"],"candidate")
+
+    def test_mesh_rasterization(self):
+        g=Grid(611000,6678000,1,6,6)
+        vertices=np.array([[0,0,100],[4,0,104],[0,-4,100],[4,-4,104],
+                           [0,0,98],[4,0,98],[0,-4,98]])
+        t=np.array([[0,1,2],[1,3,2],[4,5,6]])
+        a,spread,count,report=rasterize_mesh(g,vertices,t,origin=(611000,6678000,0))
+        self.assertAlmostEqual(a[0,0],100.5)
+        self.assertAlmostEqual(a[3,3],103.5)
+        self.assertAlmostEqual(spread[0,0],2.5)
+        self.assertEqual(count[0,0],2)
+        self.assertTrue(np.isnan(a[5,5]))
+        self.assertEqual(report["covered_cells"],16)
+        self.assertRaises(ValueError,rasterize_mesh,g,vertices,np.array([[0,1,999]]))
+        self.assertRaises(ValueError,rasterize_mesh,g,vertices,t,origin=(611000,6678000,0),max_cell_tests=1)
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"mesh.npz"
+            np.savez(path,vertices=vertices,triangles=t)
+            source={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
+                    "mesh_axes":"east,north,up","mesh_units":"m","mesh_origin":[611000,6678000,0]}
+            b,_,_,_=read_mesh(path,g,source)
+            np.testing.assert_array_equal(a,b)
+            with self.assertRaises(ValueError): read_mesh(path,g,{**source,"mesh_units":"cm"})
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
