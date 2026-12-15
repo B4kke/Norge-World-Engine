@@ -97,13 +97,43 @@ def stage(plan,output,opener=request):
             receipt[name]={**d,"sha256":sha.hexdigest()}
         (root/"manifest.json").write_text(json.dumps({**plan,"files":receipt},indent=2,sort_keys=True)+"\n")
         root.rename(output)
+def material_catalog(receipt,bindings):
+    """Project a verified library receipt into the existing four-role schema.
+    Additional roles are preserved; existing consumers choose supported roles.
+    Tile sizes are explicit presentation choices, not inferred from metadata.
+    """
+    required={"terrain","road_asphalt","building_walls","building_roofs"}
+    if receipt.get("schema")!="nwe.polyhaven-acquisition/1" or not required<=set(bindings):
+        raise ValueError("missing required material roles or acquisition receipt")
+    assets={}
+    for role,b in sorted(bindings.items()):
+        identifier(role)
+        a=receipt["assets"][b["variant_key"]];size=b["tile_size_m"]
+        if a["kind"]!="texture" or type(size) not in (int,float) or not 0<size<=100:
+            raise ValueError("invalid texture binding")
+        maps={}
+        for m in ("diffuse","normal_gl","normal_dx","roughness"):
+            name=relative(a["roles"][m]);d=receipt["files"][name]
+            if not name.endswith(".jpg") or not re.fullmatch("[a-f0-9]{64}",d["sha256"]):
+                raise ValueError("existing material catalog requires verified JPEG maps")
+            maps[m]={"path":name,"byte_size":d["byte_size"],"md5":d["md5"],"sha256":d["sha256"]}
+        assets[role]={"asset_id":a["asset_id"],"source_page":a["source_page"],"tile_size_m":size,"maps":maps}
+    return {"schema":"nwe.polyhaven-material-catalog/0.1","license":"CC0-1.0",
+            "license_url":"https://polyhaven.com/license","runtime_policy":"same-origin-local-assets-only",
+            "texture_resolution":"selected-per-asset","assets":assets}
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("selection",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--max-bytes",type=int,default=2_000_000_000)
     p.add_argument("--download",action="store_true")
+    p.add_argument("--material-bindings",type=Path,help="Use selection as local receipt and generate existing material catalog instead of contacting API")
     args=p.parse_args()
     selection=json.loads(args.selection.read_text())
+    if args.material_bindings:
+        result=material_catalog(selection,json.loads(args.material_bindings.read_text()))
+        with args.output.open("x") as f:json.dump(result,f,indent=2,sort_keys=True)
+        return
     catalog=api("/assets");cache={}
     def get_files(ident):
         if ident not in cache:cache[ident]=api("/files/"+ident)
