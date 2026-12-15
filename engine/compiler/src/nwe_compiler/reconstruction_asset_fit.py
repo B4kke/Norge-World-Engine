@@ -7,6 +7,7 @@ with the same XY scale as its crown.
 from __future__ import annotations
 import math
 import numpy as np
+from .reconstruction_tree_contract import tree_geometry_reason
 
 def tree_fit(profile, crown, *, allow_sparse=False):
     ident=profile["crown_id"]
@@ -74,7 +75,7 @@ def tree_fit(profile, crown, *, allow_sparse=False):
     elif aspect<=1.8: group="broad-crown"
     # Root elevation at a displaced stem is unresolved unless a caller
     # samples it; retain anchor XY explicitly instead of implying survey.
-    return {**result,"status":"fit-candidate","shape_group":group,
+    fit={**result,"status":"fit-candidate","shape_group":group,
             "root_xy":root.tolist(),"anchor_xy":apex.tolist(),"anchor_ground_z_m":float(anchor),
             "ground_authority":"inferred" if profile.get("anchor_ground_inferred") else "candidate-ground",
             "root_authority":"lower-column-hypothesis" if stem else "apex-projection-hypothesis",
@@ -88,6 +89,9 @@ def tree_fit(profile, crown, *, allow_sparse=False):
             "trunk_radius_authority":"illustrative-allometric-proxy-not-dbh",
             "crown_extent_m2":float(crown["area_m2"]),
             "authority":"measured-return-descriptors-illustrative-asset-fit"}
+    reason=tree_geometry_reason(fit,require_root=False)
+    if reason:fit.update(status="unresolved",reason=reason)
+    return fit
 
 def deform_tree(vertices,part,fit):
     """Deform a normalized template: trunk radius 1, height 0..1;
@@ -146,5 +150,8 @@ def fit_tree_assets(profiles,crowns,ground_at,*,ground_is_inferred=None,allow_sp
             else:
                 fit["root_ground_z_m"]=float(z)
                 fit["root_ground_inferred"]=bool(ground_is_inferred(*fit["root_xy"])) if ground_is_inferred else None
+        if fit["status"]=="fit-candidate":
+            reason=tree_geometry_reason(fit)
+            if reason:fit.update(status="unresolved",reason=reason)
         result.append(fit)
     return result
