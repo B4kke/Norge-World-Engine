@@ -126,8 +126,8 @@ Conventional ortho can displace roofs; the output is only observed image
 colour, not physical albedo, material class, or façade texture.
 
 Evidence: composite gable and mesh rasterization tests plus baseline passed
-on d0805ae; expanded orthophoto test suite passed on 1238996. Final UTM-offset
-topology, valley and full mesh compiler regressions need their own CI gate.
+on d0805ae; expanded orthophoto test suite passed on 1238996. Final UTM-offset topology, valley and full mesh compiler regressions passed
+on 4043f3c (13 tests, reported unittest duration 2.231 s, run 49530477429).
 Existing preview3 real-data workflow had HTTP 504 during external source
 acquisition on 8ebad66, independently of the synthetic compiler tests.
 No actual Ramstad reconstruction, web rendering, or runtime promotion.
