@@ -3,6 +3,7 @@ import numpy as np
 from nwe_compiler.reconstruction_grid import Grid
 from nwe_compiler.reconstruction_asset_fit import tree_fit, fit_tree_assets, deform_tree
 from nwe_compiler.reconstruction_asset_library import fit_library
+from nwe_compiler.reconstruction_runtime_plan import tree_runtime_plan
 from nwe_compiler.reconstruction_object_fit import object_candidates, deform_object, building_fidelity, clearance_checker
 
 def profile(ident=1, height=12., radius=2.):
@@ -38,6 +39,22 @@ class HybridTests(unittest.TestCase):
         self.assertNotEqual(broad["trunk_radius_m"],fit["trunk_radius_m"])
         self.assertEqual(fit_tree_assets([p],[c],lambda x,y:None)[0]["status"],"unresolved")
         self.assertEqual(tree_fit({**p,"touches_tile_edge":True},c)["status"],"unresolved")
+
+    def test_runtime_plan(self):
+        p=profile();fit=fit_tree_assets([p],[{"crown_id":1,"area_m2":12}],lambda x,y:99.)[0]
+        candidate={"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
+                   "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":Grid(0,20,.2,100,100).__dict__,
+                   "sources":{"lidar":{"sha256":"a"*64}},
+                   "hybrid_assets":{"tree_fits":[{"crown_id":2,"status":"unresolved"},fit]}}
+        plan=tree_runtime_plan(candidate,candidate_sha256="b"*64)
+        self.assertEqual(plan["schema"],"nwe.tree-runtime-plan/1")
+        self.assertEqual(plan["unresolved_count"],1)
+        self.assertEqual(plan["source_digests"],{"lidar":"a"*64})
+        self.assertEqual(plan["trees"][0]["root_ground_z_m"],99.)
+        self.assertEqual(plan["trees"][0]["trunk_radius_m"],fit["trunk_radius_m"])
+        self.assertNotIn("returns",plan["trees"][0]["sections"][0])
+        candidate["hybrid_assets"]["tree_fits"]=[fit,{**fit,"height_m":50}]
+        with self.assertRaisesRegex(ValueError,"duplicate"): tree_runtime_plan(candidate,candidate_sha256="b"*64)
 
     def test_template_library(self):
         from pathlib import Path
