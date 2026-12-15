@@ -25,7 +25,8 @@ def acquire(folder):
     import compile_nvdb_street_detail as nv
     import compile_nvdb_road_realism as widths
     nv.TILE_BOUNDS = widths.TILE_BOUNDS = BOUNDS
-    nv.TYPE_NAMES = {k:v for k,v in nv.TYPE_NAMES.items() if k in (95,96,9,174,99,519,87)}
+    # Use the same registered street-detail types as the central tile.
+    # Existing pinned artifacts are unchanged until explicitly rebuilt.
     url = nvdb_contract(BOUNDS).request_url
     for i in range(64):
         if not url.startswith('https://nvdbapiles.atlas.vegvesen.no/'):
