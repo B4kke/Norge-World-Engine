@@ -31,7 +31,7 @@ TYPES = {79:"Stikkrenne/Kulvert",83:"Kum",103:"Fartsdemper",105:"Fartsgrense",
          596:"Forkjørsveg",91:"Signalhode",573:"Svingerestriksjon",977:"Tillatt kjøreretning",856:"Trafikkreguleringer"}
 USAGE = {
     79:"source_only_drainage",83:"own_point_visual",103:"matched_npc_advisory",
-    105:"matched_npc_speed_cap",241:"source_only_surface",540:"matched_two_way_population",
+    105:"matched_npc_speed_cap",241:"matched_npc_surface_policy",540:"matched_two_way_population",
     39:"source_only_rest_area",596:"source_only_priority",91:"source_only_signal",
     573:"source_only_turn_restriction",977:"source_only_direction",856:"source_only_regulation",
 }
@@ -145,16 +145,40 @@ def volume_rules(obj):
                "aadt":aadt,"year":year,"long_vehicle_percent":integer(4624,0,100),
                "unrestricted":two_way and loc.get("retning") in (None,"BEGGE") and not loc.get("kjørefelt")}
 
+def surface_rules(obj):
+    """Only documented wearing-layer categories are mapped to physics presets."""
+    props=obj.get("egenskaper") or []
+    if not isinstance(props,list): return
+    def one(pid):
+        found=[p for p in props if isinstance(p,dict) and p.get("id")==pid]
+        return found[0] if len(found)==1 else {}
+    layer=one(8741)
+    if layer.get("enum_id")==11570 or layer.get("verdi")=="Bindlag": return
+    mass=one(1216)
+    enum=mass.get("enum_id")
+    name=mass.get("verdi")
+    asphalt_ids={3616,3624,3629,3636,3626,3628,3627,3625,3621,5282}
+    asphalt_names={"Asfalt (historisk)","Asfalt","Asfaltert grus (historisk)","Støpeasfalt","Topeka","Skjelettasfalt","Asfaltbetong","Drensasfalt","Asfaltgrusbetong","Mykasfalt","Asfaltert finpukk"}
+    wearing=layer.get("enum_id")==11569 or layer.get("verdi")=="Slitelag"
+    material=("gravel" if enum==3615 or name=="Grus" else "asphalt" if enum in asphalt_ids or (isinstance(name,str) and name in asphalt_names) else None) if wearing else None
+    for loc in (obj.get("lokasjon") or {}).get("stedfestinger") or []:
+        if not isinstance(loc,dict): continue
+        seq,start,end=(loc.get(k) for k in ("veglenkesekvensid","startposisjon","sluttposisjon"))
+        if type(seq) is not int or seq<=0 or type(start) not in (int,float) or type(end) not in (int,float) or not 0<=start<end<=1: continue
+        yield {"source_object_id":obj["id"],"sequence_id":seq,"start":start,"end":end,"surface":material,
+               "unrestricted":loc.get("retning") in (None,"BEGGE") and not loc.get("kjørefelt")}
+
 def compile_nvdb(fetch=nv.fetch_bytes):
     t=Transformer.from_crs(nv.SOURCE_CRS,CRS,always_xy=True).transform
     clip=box(*BOUNDS)
-    features=[]; snapshots=[]; rules=[]; volumes=[]; unresolved=[]
+    features=[]; snapshots=[]; rules=[]; volumes=[]; surfaces=[]; unresolved=[]
     for type_id,name in sorted(TYPES.items()):
         objects,pages=nv.fetch_collection_pages(request_url(type_id),fetch=fetch)
         unplaced=0; count=0
         for obj in objects:
             if type_id==105: rules.extend(speed_rules(obj))
             if type_id==540: volumes.extend(volume_rules(obj))
+            if type_id==241: surfaces.extend(surface_rules(obj))
             geom=obj.get("geometri") or {}
             if geom.get("srid")!=nv.SOURCE_SRID or not geom.get("wkt"):
                 unplaced+=1
@@ -173,7 +197,7 @@ def compile_nvdb(fetch=nv.fetch_bytes):
         snapshots.append({"type_id":type_id,"objects":len(objects),"emitted":count,
                           "unplaced":unplaced,"outside_clip":len(objects)-count-unplaced,"runtime_usage":USAGE[type_id],**pages})
     features.sort(key=lambda f:(f["type_id"],f["id"]))
-    return {"features":features,"snapshots":snapshots,"unresolved":unresolved,"volume_rules":sorted(volumes,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"speed_rules":sorted(rules,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"license":"NLOD-1.0",
+    return {"features":features,"snapshots":snapshots,"unresolved":unresolved,"surface_rules":sorted(surfaces,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"volume_rules":sorted(volumes,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"speed_rules":sorted(rules,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"license":"NLOD-1.0",
             "attribution":"Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av Statens vegvesen."}
 
 def main():
