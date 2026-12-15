@@ -5,6 +5,7 @@ import { cars } from './car.mjs';
 import {box, overlap} from './vehicleContact.mjs';
 import {segmentSpeed} from './nvdbSpeed.mjs';
 import {routeVolume} from './nvdbVolume.mjs';
+import {routeBumps} from './nvdbBumps.mjs';
 import {conditions,followingTarget,pedestrianTarget,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
 
 // Arc length is in metres. Smooth the bearing across sample joins without
@@ -68,7 +69,7 @@ export function trafficPaths(paths,origin,limits=new Map()){
   return {driving,walking};
 }
 
-export async function traffic(scene,paths,origin,ground,fleet,personModels,limits=new Map(),volumes=new Map()){
+export async function traffic(scene,paths,origin,ground,fleet,personModels,limits=new Map(),volumes=new Map(),widthFeatures=[],nvdbFeatures=[]){
   const {driving}=trafficPaths(paths,origin,limits);
   const loader=new GLTFLoader();
   const shelter=(await loader.loadAsync('/assets/landmarks/BusShelter.glb')).scene;
@@ -100,6 +101,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   driving.forEach((path,lane)=>{
     const measured=routeVolume(path.points,volumes);
     path.volume=measured;
+    path.bumps=routeBumps(path.points,widthFeatures,nvdbFeatures,origin);
     const count=dailyPopulation(measured?.aadt,path.length,lane<2?8:10.7,lane<2?5:9,lane<2);
     for(let i=0;i<count;i++){
       const coach=lane<2&&i===Math.min(count-1,lane?3:1);
@@ -128,7 +130,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   return {
     contacts:()=>bodies,
     setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;policy=conditions({wet,visibility});},
-    stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length}),
+    stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0)}),
     advance(dt,player,playerBox){
       const occupied=actors.filter(a=>a.path.ring&&a.m>=a.path.ring.entry&&a.m<=a.path.ring.exit);
       const approaches=actors.filter(a=>a.path.ring&&a.m<a.path.ring.entry&&a.path.ring.entry-a.m<45)
@@ -148,6 +150,10 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         a.previewAge=(a.previewAge??1)+dt;
         if(a.previewAge>=.2){a.previewTarget=routeLookahead(path,a.m,a.speed,policy);a.previewAge=0;}
         target=Math.min(target,a.previewTarget??Infinity);
+        for(const bump of path.bumps){
+          const remaining=bump.m-a.m;
+          if(remaining>=-3&&remaining<45)target=Math.min(target,stoppingTarget(Math.max(0,remaining-b.halfLength-1),bump.advisoryMps,policy.decel));
+        }
         // Registered limits cap the simulated target; they do not command
         // acceleration or replace curvature, bus stops and collision logic.
         const kmh=path.speedLimit(a.m);
