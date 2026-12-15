@@ -1,6 +1,7 @@
 // Renderer-neutral citizen simulation: metres, seconds, local X east/Z south.
 // A destination is always a reachable point on an admitted walking route;
 // no claim of a real resident, timetable, shop opening or door access.
+import {initRoutine,routineIntent,updateNeeds,recordVisit,rememberEncounter} from './citizenRoutine.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const hash=n=>(Math.imul((n|0)+73,2654435761)>>>0)/4294967296;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -73,11 +74,16 @@ export function createCitizenNetwork(routes,places=[]){
   function choose(p,context={}){
     const edge=links.get(p.path);if(!edge)return null;
     const all=byComponent.get(components.get(edge.a))??[];
-    const preferred=p.role==='commuter'?'transit':p.role==='shopper'?'retail':p.role==='social'?'public':null;
+    const intent=p.intent;
+    if(intent==='home'&&p.home){
+      const home={...p.home,edge:links.get(p.home.path)};
+      if(home.edge){const itinerary=plan(p,home);if(itinerary)return {goal:home,itinerary};}
+    }
+    const preferred=intent==='transit'?'transit':intent==='retail'?'retail':intent==='social'||intent==='work'?'public':intent==='exercise'?'walk':p.role==='commuter'?'transit':p.role==='shopper'?'retail':null;
     const pool=all.filter(a=>a.id!==p.goal?.id&&(a.edge!==edge||Math.abs(a.m-p.m)>5));
     if(!pool.length)return null;
     const ranked=pool.map(a=>({a,score:hash(p.style*1009+p.serial*43+a.edge.id*13+Math.round(a.m))*2+
-      (a.kind===preferred&&context.light!=='dusk'?2:0)+(a.kind==='walk'&&p.role==='jogger'?2:0)})).sort((a,b)=>b.score-a.score);
+      (a.kind===preferred?3:0)+(a.kind==='walk'&&intent==='exercise'?1:0)-((p.serial-(p.lastVisits?.[a.id]??-100))<3?1.5:0)})).sort((a,b)=>b.score-a.score);
     for(const {a} of ranked.slice(0,8)){const itinerary=plan(p,a);if(itinerary)return {goal:a,itinerary};}
     return null;
   }
@@ -88,6 +94,7 @@ export function initCitizen(p){
   p.stall=0;p.socialPartner=null;
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.goal=null;p.itinerary=[];p.face=null;
   p.lateral=p.offset*(p.dir>0?1:-1);
+  initRoutine(p);
 }
 export function citizenPose(p,useFace=true){
   // Fade lateral placement near joins to avoid snapping sides across paths.
@@ -99,13 +106,26 @@ export function citizenPose(p,useFace=true){
 }
 function arrive(p){
   const kind=p.goal?.kind;
-  p.activity=kind==='transit'?'wait-bus':kind==='retail'?'browse':p.role==='social'?'social-pause':p.role==='jogger'?'recover':'look-around';
-  p.timer=(kind==='transit'?18:kind==='retail'?8:3)+hash(p.style*31+p.serial)*12;
+  recordVisit(p,p.goal);
+  p.activity=kind==='home'?'rest-home':kind==='transit'?'wait-bus':kind==='retail'?'browse':p.intent==='work'&&kind==='public'?'work-break':p.role==='social'?'social-pause':p.role==='jogger'?'recover':'look-around';
+  p.timer=(kind==='home'?25:kind==='transit'?18:kind==='retail'?8:p.activity==='work-break'?20:3)+hash(p.style*31+p.serial)*12;
   p.itinerary=[];p.actualSpeed=0;
 }
 export function stepCitizen(p,network,dt,context={}){
   dt=clamp(dt,0,.15);
   const before=citizenPose(p);
+  updateNeeds(p,dt);
+  p.routineAge+=dt;
+  if(p.routineAge>=2||p.serial===0){
+    p.routineAge=0;
+    const intent=Number.isFinite(context.hour)?routineIntent(p,context.hour,context.rain??0):p.intent;
+    if(intent!==p.intent){
+      p.intent=intent;
+      // Replan at the current position; never discard an active social encounter.
+      if(p.timer<=0)p.itinerary=[];
+      else if(p.activity==='rest-home'&&intent!=='home')p.timer=Math.min(p.timer,2);
+    }
+  }
   if(p.timer>0){
     p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;
     if(p.timer===0){p.activity='walk';p.socialPartner=null;}
@@ -122,8 +142,8 @@ export function stepCitizen(p,network,dt,context={}){
   const desiredOffset=p.offset*(p.dir>0?1:-1);
   p.lateral+=clamp(desiredOffset-p.lateral,-dt*.35,dt*.35);
   // Do not walk backward on a path to avoid a car; wait for the gap.
-  const jog=p.role==='jogger'&&context.rain<.7;
-  const desired=p.speed*(jog?1.85:p.role==='commuter'?1.16:1)*(context.rain>.65?1.08:1);
+  const jog=p.role==='jogger'&&context.rain<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
+  const desired=p.speed*(jog?1.85:p.intent==='transit'?1.16:1)*(.78+.22*p.needs.energy)*(context.rain>.65?1.08:1);
   const ahead=p.path.pose(clamp(p.m+p.dir*Math.max(.65,p.actualSpeed*dt+.35),0,p.path.length),p.lateral,.42);
   const blocked=context.blocked?.(ahead.x,ahead.z,.27);
   const obstacle=context.yieldAt?.(before,ahead,p);
@@ -133,7 +153,7 @@ export function stepCitizen(p,network,dt,context={}){
     p.activity='yield';p.actualSpeed=0;p.stall+=dt;
     // A persistent obstacle may invalidate an itinerary; replan rather than
     // walking through geometry. Cars and other people remain dynamic hazards.
-    if(p.stall>8){p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.stall=0;}
+    if(p.stall>8*p.profile.patience){p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.stall=0;}
     return;
   }
   p.stall=0;
@@ -157,7 +177,7 @@ export function stepCitizen(p,network,dt,context={}){
 export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
-    destination:p.goal?.id??null,socialPartner:p.socialPartner,path:network.links.get(p.path)?.id??null,
+    destination:p.goal?.id??null,intent:p.intent,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,path:network.links.get(p.path)?.id??null,
     m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0};
 }
 
@@ -173,13 +193,15 @@ export function socialEncounters(people,clock){
     for(let j=0;j<candidates.length;j++){
       const b=candidates[j];if(a===b||paired.has(b)||a.path!==b.path)continue;
       const bp=citizenPose(b),d=dist(ap,bp);
-      if(d>.65&&d<2.2&&(!best||d<best.d))best={b,bp,d};
+      const score=d-(a.acquaintances['citizen:'+b.style]??0)*.18;
+      if(d>.65&&d<2.2&&(!best||score<best.score))best={b,bp,d,score};
     }
     if(!best)continue;
     const {b,bp}=best;
     const duration=6+hash(a.style+b.style+Math.floor(clock))*6;
     a.activity=b.activity='social-pause';a.timer=b.timer=duration;
     a.socialPartner='citizen:'+b.style;b.socialPartner='citizen:'+a.style;
+    rememberEncounter(a,b);rememberEncounter(b,a);
     a.face=Math.atan2(bp.x-ap.x,ap.z-bp.z);b.face=Math.atan2(ap.x-bp.x,bp.z-ap.z);
     paired.add(a);paired.add(b);
   }
