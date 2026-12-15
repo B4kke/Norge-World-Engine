@@ -17,6 +17,8 @@ from .reconstruction_cover import source_cover, surface_evidence
 from .reconstruction_photogeometry import read_mesh, mesh_arrays
 from .reconstruction_facade import FacadeIndex
 from .reconstruction_ingest import read_las_tile, align_raster, check_crs
+from .reconstruction_resolution import resolution_plan, split_grid
+from .reconstruction_raw_roof import RoofPointIndex
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from .reconstruction_vegetation import canopy_candidates, individual_crowns
 from .reconstruction_tree3d import tree_profiles
@@ -42,6 +44,13 @@ def compile_candidate(manifest, root, *, grid_output=None):
         raise ValueError("explicit EPSG:25832 / NN2000 required")
     grid=Grid(**manifest["grid"])
     if grid.width*grid.height>4_000_000: raise ValueError("tile exceeds 4 million cells; partition before compile")
+    density=manifest.get("nominal_point_densities_m2",{})
+    resolution=resolution_plan(density) if density else {}
+    if resolution:
+        resolution["actual_grid_cell_m"]=grid.cell
+        resolution["coarser_than_suggested"]=grid.cell>resolution["suggested_grid_cell_m"]+1e-9
+    high_detail=manifest.get("preserve_sparse_returns") is True or grid.cell<=.25
+    min_count=1 if high_detail else 2
     allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto","landcover"}
     sources=manifest["sources"]
     if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
@@ -64,7 +73,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if sources[name].get('alignment'):
             a,report=align_raster(paths[name],grid,sources[name]);provenance[name]['normalization']=report;return a
         with rasterio.open(paths[name]) as ds: check_crs(ds.crs,sources[name])
-        a=load_raster(paths[name],grid);provenance[name]['normalization']={'horizontal_transform':'identity','resampling':'none'};return a
+        a=load_raster(paths[name],grid);provenance[name]['normalization']={'horizontal_transform':'identity','resampling':'none','native_pixel_size_m':[grid.cell,grid.cell]};return a
     terrain={}; surface={}; roof_sources={}
     if "dtm" in paths: terrain["dtm"]=raster("dtm")
     if "dom" in paths:
@@ -75,15 +84,21 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if paths["lidar"].suffix.lower() in (".las",".laz"):
             xyz,cls,report=read_las_tile(paths["lidar"],grid,sources["lidar"])
             provenance["lidar"]["normalization"]=report
-            layers=lidar_layers(grid,xyz,cls)
+            layers=lidar_layers(grid,xyz,cls,min_count=min_count)
         elif paths["lidar"].suffix.lower()==".npz" and sources["lidar"]["horizontal_crs"]=="EPSG:25832":
             with np.load(paths["lidar"],allow_pickle=False) as data:
                 xyz,cls=data["xyz"],data["classification"]
                 if len(xyz)>8_000_000: raise ValueError("NPZ point budget exceeded")
-                layers=lidar_layers(grid,xyz,cls)
+                layers=lidar_layers(grid,xyz,cls,min_count=min_count)
         else: raise ValueError("unsupported point source format/CRS")
         terrain["lidar"]=layers["ground"]; surface["lidar"]=layers["surface"]; roof_sources["lidar"]=layers["roof"]
     else: layers={}
+    raw_roof={};raw_grids={}
+    if xyz is not None:
+        if high_detail:
+            raw_roof["lidar"]=RoofPointIndex(xyz[cls==6])
+        for key in ("ground","roof","vegetation","surface"):
+            raw_grids["lidar_"+key+"_return_count"]=layers[key+"_count"]
     mesh_grids={}; facade_index=None
     if "photogeometry" in paths:
         if paths["photogeometry"].suffix.lower()==".npz":
@@ -101,6 +116,14 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 facade_index=FacadeIndex(vertices,triangles,vertex_rgb=rgb)
                 provenance["photogeometry"]["facade_vertical_triangles"]=facade_index.selected_count
                 if rgb is not None: provenance["photogeometry"]["vertex_color_encoding"]="sRGB"
+        elif paths["photogeometry"].suffix.lower() in (".las",".laz"):
+            photo_xyz,photo_cls,report=read_las_tile(paths["photogeometry"],grid,sources["photogeometry"])
+            photo_xyz=photo_xyz[~np.isin(photo_cls,[7,18])]
+            surface["photogeometry"],photo_count=grid_points(grid,photo_xyz,quantile=.9,min_count=1)
+            if not np.isfinite(surface["photogeometry"]).any(): raise ValueError("no valid photogeometry returns")
+            raw_grids["photogeometry_return_count"]=photo_count
+            report["surface_policy"]="p90 per occupied cell; generic photo points"
+            provenance["photogeometry"]["normalization"]=report
         else:
             surface["photogeometry"]=raster("photogeometry")
         roof_sources["photogeometry"]=surface["photogeometry"]
@@ -150,7 +173,19 @@ def compile_candidate(manifest, root, *, grid_output=None):
         for name,a in roof_sources.items():
             z=a[r0:r1,c0:c1]; g=ground["height"][r0:r1,c0:c1]
             valid=inside&np.isfinite(z)&np.isfinite(g)&(z-g>1.8)&(z-g<100)
-            fits[name]=fit_roof(np.column_stack((x[valid],y[valid],z[valid])),geom,cell=grid.cell)
+            samples=np.column_stack((x[valid],y[valid],z[valid]))
+            support_cell=grid.cell
+            native=provenance[name].get("normalization",{}).get("native_pixel_size_m",[])
+            if native: support_cell=max(support_cell,*native)
+            nominal=density.get(name)
+            if name in raw_roof:
+                samples=raw_roof[name].query(geom,grid,ground["height"])
+                support_cell=max(support_cell,1.2/np.sqrt(float(nominal))) if nominal else max(.5,support_cell)
+            elif nominal:
+                support_cell=max(support_cell,1.2/np.sqrt(float(nominal)))
+            fits[name]=fit_roof(samples,geom,cell=support_cell)
+            fits[name]["support_cell_m"]=float(support_cell)
+            fits[name]["sample_basis"]="raw-classified-xyz" if name in raw_roof else "surface-cell-estimates"
         # Reject strong cell-level disagreement even when the other source
         # cannot fit a roof model. This is not a calibrated accuracy threshold.
         conflicts=[]
@@ -210,11 +245,11 @@ def compile_candidate(manifest, root, *, grid_output=None):
         cover_report.update(evidence_bits={"1":"low surface","2":"tall surface","4":"green image appearance","8":"classified elevated vegetation","16":"low cover label with tall surface"},
                             source_conflict_cells=int((codes==-1).sum()),authority="source labels and independent evidence; no inferred material class")
     def finite_count(a): return int(np.isfinite(a).sum())
-    grids={**mesh_grids,**cover_grids,**tree_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
+    grids={**mesh_grids,**cover_grids,**tree_grids,**raw_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":manifest.get("profile_trees_3d") is True,"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"resolution":resolution,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":manifest.get("profile_trees_3d") is True,"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
@@ -244,14 +279,22 @@ def write_grid_artifacts(directory,grids):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("manifest",type=Path);p.add_argument("output",type=Path)
+    p.add_argument("--plan-tiles",action="store_true",help="Write tile plan instead of compiling")
+    p.add_argument("--halo-m",type=float,default=8.,help="Tile planning halo in metres")
     p.add_argument("--grid-output",type=Path,help="Optional new directory of candidate grid arrays")
     args=p.parse_args()
     if args.output.exists(): raise ValueError("refusing to overwrite existing candidate")
     manifest=json.loads(args.manifest.read_text(encoding="utf-8"))
-    result=compile_candidate(manifest,args.manifest.parent.resolve(),grid_output=args.grid_output)
+    if args.plan_tiles:
+        import math
+        grid=Grid(**manifest["grid"])
+        result={"status":"EXPERIMENT_ONLY","grid":grid.__dict__,"tiles":list(split_grid(grid,halo_cells=math.ceil(args.halo_m/grid.cell))),
+                "resolution":resolution_plan(manifest["nominal_point_densities_m2"]) if manifest.get("nominal_point_densities_m2") else {}}
+    else:
+        result=compile_candidate(manifest,args.manifest.parent.resolve(),grid_output=args.grid_output)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     payload=canonical_bytes(result)
     with args.output.open("xb") as out: out.write(payload)
-    print(json.dumps({"status":"EXPERIMENT_ONLY","sha256":hashlib.sha256(payload).hexdigest(),"metrics":result["metrics"]}))
+    print(json.dumps({"status":"EXPERIMENT_ONLY","sha256":hashlib.sha256(payload).hexdigest(),"metrics":result.get("metrics",{})}))
 
 if __name__=="__main__": main()
