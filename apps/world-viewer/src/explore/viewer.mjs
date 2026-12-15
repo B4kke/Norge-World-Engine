@@ -12,6 +12,7 @@ import { torgObstacles } from './torg.mjs';
 import { schoolPlanting,schoolPoint,schoolKerb } from './schoolyard.mjs';
 import { parking } from './parked.mjs';
 import { weatherMarkings } from './groundCover.mjs';
+import {worldClock,trafficDemand} from './citizenRoutine.mjs';
 import {createPavementClearance} from '../signPlacement.mjs';
 import { roadEdges,missingSidewalkDetails } from './streetAlignment.mjs';
 import { traffic, trafficPaths } from './traffic.mjs';
@@ -327,6 +328,8 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     ui.get('#facts').textContent=(direct?'Forsøk med Kartverkets WCS-høyder i sentrum. ':'')+`3 × 3 km · ${buildingsLayer.features.length+ring.buildings.length} registrerte bygningsomriss, ${district.roof_candidates.length} mulige takflater, ${district.crowns.length} mulige trekroner med avstandsbasert 3D og ${street.stats.sign_point_count+outerStreet.stats.sign_point_count} skiltpunkter. For ${lamps.adjusted} lyspunkter er avstanden fra veimidten anslått fra oppgitt veiside. Høyde i dronevisningen er over bakken. Gående, trafikk, vær og slitasje er simulert. Utenfor sentrum er husene enkle volumer.`;
     if(openGeo.sources.length)ui.get('#facts').textContent+=' Supplerende kartlag: '+openGeo.sources.map(s=>s.attribution+' ('+s.license+')').join('; ')+'. Treslag og materialvalg er avledede visualiseringer.';
     let lighting=settings;
+    const readNumeric=(key,fallback)=>params.has(key)&&params.get(key).trim()!==''&&Number.isFinite(Number(params.get(key)))?Number(params.get(key)):fallback;
+    const npcClock=worldClock(readNumeric('npc-hour',null),readNumeric('npc-rate',0));
     function applyLighting(prefs){
       lighting=prefs;
       renderer.toneMappingExposure=prefs.exposure;
@@ -379,9 +382,11 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       stream?.update(camera,ui.canvas.height,now);
       parked.update(camera.position);
       const audibleTraffic=roadTraffic.render(camera.position,s);
-      people.setEnvironment({rain:weather.rain??0,light:weather.light??'day'});
+      npcClock.advance(dt);
+      const npcHour=npcClock.hour(lighting.light);
+      people.setEnvironment({rain:weather.rain??0,light:lighting.light,hour:npcHour});
       people.stepCrowd(camera,dt,s);
-      roadTraffic.setEnvironment({pedestrians:people.trafficContacts(),wet:s.wetness,visibility:1-.55*(weather.rain??0)});
+      roadTraffic.setEnvironment({pedestrians:people.trafficContacts(),wet:s.wetness,visibility:1-.55*(weather.rain??0),hour:npcHour,demand:trafficDemand(npcHour)});
       const detail=JSON.stringify(vegetation.update(camera.position,camera));
       if(detail!==vegetationStats){vegetationStats=detail;app.dataset.vegetation=detail;}
       const gust=windAt(now/1000,s.x,s.z,weather.wind);
@@ -404,10 +409,13 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
         app.dataset.pedestrians=String(pedestrians.visible);
         app.dataset.pedestrianPopulation=String(pedestrians.population);
         app.dataset.citizenActivities=JSON.stringify(pedestrians.activities);
+        app.dataset.npcHour=npcHour.toFixed(2);
+        app.dataset.citizenIntents=JSON.stringify(pedestrians.intents);
+        app.dataset.npcTrafficDemand=trafficDemand(npcHour).toFixed(3);
         app.dataset.citizenAnchors=String(pedestrians.anchors);
         app.dataset.citizenNetworkNodes=String(pedestrians.networkNodes);
         app.dataset.citizenSocialEncounters=String(pedestrians.encounters);
-        if(params.has('npc-proof'))app.dataset.npcWorldSnapshot=JSON.stringify({schema:'nwe.npc-world/1',crs:'EPSG:25832',origin,axes:'x-east,z-south,y-up',units:'metres-seconds-radians',citizens:people.snapshot(),vehicles:roadTraffic.snapshot()});
+        if(params.has('npc-proof'))app.dataset.npcWorldSnapshot=JSON.stringify({schema:'nwe.npc-world/1',crs:'EPSG:25832',origin,axes:'x-east,z-south,y-up',units:'metres-seconds-radians',hour:npcHour,citizens:people.snapshot(),vehicles:roadTraffic.snapshot()});
         app.dataset.walkAvatar=pedestrians.avatar;
         if(params.has('people-proof')){
           app.dataset.walkEyeHeight=pedestrians.eye.toFixed(3);
