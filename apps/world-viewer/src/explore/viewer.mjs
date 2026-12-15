@@ -384,6 +384,8 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
         app.dataset.wetness=s.wetness.toFixed(4);
         app.dataset.carSurface=s.mode==='car'?s.surface??'':'';
         app.dataset.carRpm=s.mode==='car'?String(s.rpm):'';
+        const trafficStats=roadTraffic.stats();
+        app.dataset.npcTrafficState=JSON.stringify(trafficStats);
         const pedestrians=people.stats();
         app.dataset.pedestrians=String(pedestrians.visible);
         app.dataset.pedestrianPopulation=String(pedestrians.population);
