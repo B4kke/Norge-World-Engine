@@ -220,6 +220,27 @@ class HybridTests(unittest.TestCase):
         self.assertTrue(all(f.get("canopy_return_authority")=="geometric-hypothesis" for f in fits if f["status"]=="fit-candidate"))
         self.assertFalse(np.isfinite(crown_support_grid(g,p,cls,ground,5)[1]).any())
 
+    def test_invalid_tree_isolation(self):
+        valid=profile(1);oversized=profile(2,radius=35.775)
+        crowns=[{"crown_id":1,"area_m2":12},{"crown_id":2,"area_m2":4000}]
+        fits=fit_tree_assets([valid,oversized],crowns,lambda x,y:100.)
+        self.assertEqual(fits[0]["status"],"fit-candidate")
+        self.assertEqual(fits[1]["status"],"unresolved")
+        self.assertEqual(fits[1]["reason"],"crown-diameter-outside-runtime-contract")
+        self.assertAlmostEqual(fits[1]["crown_diameter_major_m"],71.55)
+        # Older candidates may still contain the invalid record. Preserve
+        # healthy neighbors and report the invalid ID without clamping.
+        bad={**fits[0],"crown_id":2,"crown_diameter_major_m":71.55}
+        candidate={"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
+                   "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
+                   "hybrid_assets":{"tree_fits":[bad,fits[0]]}}
+        plan=tree_runtime_plan(candidate,candidate_sha256="a"*64)
+        self.assertEqual([t["crown_id"] for t in plan["trees"]],[1])
+        self.assertEqual(plan["quarantined"],[{"crown_id":2,"reason":"crown-diameter-outside-runtime-contract"}])
+        self.assertEqual(plan["unresolved_count"],1)
+        candidate["hybrid_assets"]["tree_fits"]=[bad,{**bad}]
+        with self.assertRaisesRegex(ValueError,"duplicate"):tree_runtime_plan(candidate,candidate_sha256="a"*64)
+
     def test_runtime_plan(self):
         p=profile();fit=fit_tree_assets([p],[{"crown_id":1,"area_m2":12}],lambda x,y:99.)[0]
         candidate={"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
