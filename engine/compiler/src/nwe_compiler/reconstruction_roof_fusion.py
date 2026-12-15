@@ -47,18 +47,25 @@ def infer_roof_points(points,*,support_cell,origin):
     b=_bins(p,support_cell,origin)
     if len(b)<8:return np.empty((0,3)),{"reason":"insufficient-support","input_returns":len(p)}
     tree=cKDTree(b[:,:2]);radius=min(3.,max(1.5,3*support_cell))
-    accepted=np.zeros(len(b),bool)
+    accepted=np.zeros(len(b),bool);planes={}
     for i,q in enumerate(b):
         d,ids=tree.query(q[:2],k=min(32,len(b)),distance_upper_bound=radius)
         ids=ids[np.isfinite(d)]
         # Exclude the tested support bin from the geometric fit.
         ids=ids[ids!=i]
         c=_local_plane(b[ids],q[:2])
-        if c is not None and abs(c[0]-q[2])<=.25:accepted[i]=True
+        if c is not None and abs(c[0]-q[2])<=.25:
+            accepted[i]=True
+            key=tuple(np.floor((q[:2]-origin)/support_cell+1e-9).astype(np.int64))
+            planes[key]=(q[:2],c)
     # Preserve actual XYZ returns in accepted bins, not synthetic median XYZ.
-    keys=np.floor((b[accepted,:2]-origin)/support_cell+1e-9).astype(np.int64)
-    allowed=set(map(tuple,keys));ids=np.floor((p[:,:2]-origin)/support_cell+1e-9).astype(np.int64)
-    selected=np.array([tuple(k) in allowed for k in ids],bool)
+    ids=np.floor((p[:,:2]-origin)/support_cell+1e-9).astype(np.int64)
+    selected=np.zeros(len(p),bool)
+    for i,key in enumerate(ids):
+        model=planes.get(tuple(key))
+        if model is not None:
+            q,c=model
+            selected[i]=abs(p[i,2]-(c[0]+(p[i,:2]-q)@c[1:]))<=.25
     chosen=p[selected]
     return chosen,{"input_returns":len(p),"support_bins":len(b),"accepted_bins":int(accepted.sum()),"accepted_raw_returns":len(chosen),
         "authority":"planar-elevated-unclassified-hypothesis-not-las-class-6"}
