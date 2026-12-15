@@ -43,15 +43,20 @@ def fit_roof(xyz, footprint, *, max_rmse=.35, min_coverage=.55, cell=.5):
     z=samples[:,2]; z0=float(np.median(z)); z=z-z0
     # Hold out spatially distributed cells, not duplicate raw points.
     tile=np.floor(xy/cell).astype(int)
-    test=(tile[:,0]+2*tile[:,1])%5==0
-    if test.sum()<5 or (~test).sum()<12: return {"status":"insufficient-holdout"}
+    # Model search and final evaluation use distinct spatial cells.
+    fold=(tile[:,0]+2*tile[:,1])%7
+    test=fold==0
+    validation=fold==1
+    train=~(test|validation)
+    if min(test.sum(),validation.sum())<5 or train.sum()<12: return {"status":"insufficient-holdout"}
     def evaluate(kind,a,params,penalty):
-        c=robust_fit(a[~test],z[~test])
+        c=robust_fit(a[train],z[train])
         if c is None: return None
-        residual=z[test]-a[test]@c
+        residual=z[validation]-a[validation]@c
         rmse=float(np.sqrt(np.mean(residual**2)))
         if kind=="gable" and not (.08<=-c[1]<=2 and .08<=-c[2]<=2): return None
         if kind=="plane" and np.hypot(c[1],c[2])>2: return None
+        if kind in ('hip','pyramid') and not .08<=c[1]<=2: return None
         return (rmse+penalty,rmse,kind,a,params)
     candidates=[]
     plane=np.column_stack((np.ones(len(xy)),xy))
@@ -62,21 +67,47 @@ def fit_roof(xyz, footprint, *, max_rmse=.35, min_coverage=.55, cell=.5):
     for angle in range(0,180,5):
         theta=np.deg2rad(angle); normal=np.array([np.cos(theta),np.sin(theta)])
         u=xy@normal
-        for ridge in np.quantile(u[~test],[.30,.40,.50,.60,.70]):
+        for ridge in np.quantile(u[train],[.30,.40,.50,.60,.70]):
             t=u-ridge
-            if min(np.sum(t[~test]<0),np.sum(t[~test]>0))<7: continue
+            if min(np.sum(t[train]<0),np.sum(t[train]>0))<7: continue
             a=np.column_stack((np.ones(len(t)),np.maximum(t,0),np.maximum(-t,0)))
             v=evaluate("gable",a,{"normal":normal.tolist(),"ridge_offset":float(ridge)},.075)
             if v: candidates.append(v)
+    # Hip and pyramid: lower envelope of four roof planes derived from
+    # an oriented rectangular footprint. Vary end-vs-side pitch ratio.
+    rect=footprint.minimum_rotated_rectangle
+    if footprint.area/rect.area>=.88:
+        ring=np.asarray(rect.exterior.coords)[:4]-origin
+        ab=ring[1]-ring[0]; bc=ring[2]-ring[1]
+        if np.linalg.norm(bc)>np.linalg.norm(ab): ab,bc=bc,ab
+        u=ab/np.linalg.norm(ab); v=np.array([-u[1],u[0]])
+        uu=ring@u; vv=ring@v
+        # inward edge-distance planes in local coordinates
+        for ratio in [.6,.8,1.,1.25,1.6,2.]:
+            planes=np.array([[-uu.min()*ratio,*(u*ratio)],
+                             [uu.max()*ratio,*(-u*ratio)],
+                             [-vv.min(),*v],[vv.max(),*(-v)]])
+            d=plane@planes.T
+            active=np.argmin(d,axis=1)
+            if min(np.bincount(active[train],minlength=4))<5: continue
+            a=np.column_stack((np.ones(len(xy)),np.min(d,axis=1)))
+            ridge_length=(uu.max()-uu.min())-(vv.max()-vv.min())/ratio
+            kind="pyramid" if abs(ridge_length)<cell else "hip"
+            vfit=evaluate(kind,a,{"planes":planes.tolist()},.09)
+            if vfit: candidates.append(vfit)
     if not candidates: return {"status":"unresolved"}
-    _,rmse,kind,a,params=min(candidates,key=lambda x:x[0])
+    _,selection_rmse,kind,a,params=min(candidates,key=lambda x:x[0])
+    validation_coef=robust_fit(a[~test],z[~test])
+    if validation_coef is None: return {'status':'unresolved'}
+    rmse=float(np.sqrt(np.mean((z[test]-a[test]@validation_coef)**2)))
     coef=robust_fit(a,z)
+    if coef is None: return {'status':'unresolved'}
     residual=z-a@coef
     inlier=float(np.mean(np.abs(residual)<=max(.2,max_rmse*1.5)))
     if rmse>max_rmse or inlier<.8:
         return {"status":"complex-or-unsupported","holdout_rmse_m":rmse,"coverage":coverage,"inlier_fraction":inlier}
     return {"status":"inferred","kind":kind,"origin":origin.tolist(),"z_origin":z0,
-            "coefficients":coef.tolist(),**params,"holdout_rmse_m":rmse,
+            "coefficients":coef.tolist(),**params,"holdout_rmse_m":rmse,"selection_rmse_m":selection_rmse,"holdout_cells":int(test.sum()),
             "coverage":float(coverage),"inlier_fraction":inlier,"cells":len(samples),
             "authority":"inferred-not-surveyed"}
 
@@ -84,6 +115,8 @@ def height_at(model,x,y):
     xy=np.array([x,y])-model["origin"]; c=model["coefficients"]
     if model["kind"]=="flat": v=c[0]
     elif model["kind"]=="plane": v=c[0]+c[1]*xy[0]+c[2]*xy[1]
+    elif model["kind"] in ("hip","pyramid"):
+        v=c[0]+c[1]*min(np.array([1,*xy])@np.asarray(model["planes"]).T)
     else:
         u=xy@model["normal"]-model["ridge_offset"]
         v=c[0]+c[1]*max(u,0)+c[2]*max(-u,0)
@@ -98,6 +131,19 @@ def roof_facets(model, footprint):
         center=np.array(model["origin"])+normal*model["ridge_offset"]
         extent=4*np.hypot(footprint.bounds[2]-footprint.bounds[0],footprint.bounds[3]-footprint.bounds[1])
         parts=list(split(footprint,LineString([center-tangent*extent,center+tangent*extent])).geoms)
+    if model["kind"] in ("hip","pyramid"):
+        # Split by every pairwise plane intersection so no triangle crosses
+        # a ridge or hip. Extra subdivisions are geometrically harmless.
+        planes=np.asarray(model["planes"]); origin=np.asarray(model["origin"])
+        extent=8*np.hypot(footprint.bounds[2]-footprint.bounds[0],footprint.bounds[3]-footprint.bounds[1])
+        for i in range(len(planes)):
+            for j in range(i+1,len(planes)):
+                diff=planes[i]-planes[j]; normal=diff[1:]; norm=np.linalg.norm(normal)
+                if norm<1e-9: continue
+                center=origin-normal*diff[0]/norm**2
+                tangent=np.array([-normal[1],normal[0]])/norm
+                line=LineString([center-tangent*extent,center+tangent*extent])
+                parts=[p for part in parts for p in split(part,line).geoms if p.area>1e-9]
     triangles=[]
     for part in parts:
         for tri in constrained_delaunay_triangles(part).geoms:
