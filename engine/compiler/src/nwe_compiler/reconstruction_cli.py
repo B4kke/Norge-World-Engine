@@ -12,7 +12,8 @@ import numpy as np
 import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
-from .reconstruction_appearance import sample_roof_colour, validate_rgb
+from .reconstruction_appearance import sample_roof_colour, validate_rgb, aligned_rgb
+from .reconstruction_cover import source_cover, surface_evidence
 from .reconstruction_photogeometry import read_mesh, mesh_arrays
 from .reconstruction_facade import FacadeIndex
 from .reconstruction_ingest import read_las_tile, align_raster, check_crs
@@ -40,12 +41,12 @@ def compile_candidate(manifest, root, *, grid_output=None):
         raise ValueError("explicit EPSG:25832 / NN2000 required")
     grid=Grid(**manifest["grid"])
     if grid.width*grid.height>4_000_000: raise ValueError("tile exceeds 4 million cells; partition before compile")
-    allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto"}
+    allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto","landcover"}
     sources=manifest["sources"]
     if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
     paths={}; provenance={}
     for name,source in sorted(sources.items()):
-        if source.get("horizontal_crs") not in (("EPSG:25832",) if name=="footprints" else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto") and source.get("vertical_datum")!="NN2000"):
+        if source.get("horizontal_crs") not in (("EPSG:25832",) if name in ("footprints","landcover") else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto","landcover") and source.get("vertical_datum")!="NN2000"):
             raise ValueError("source datum/CRS missing or mismatched: "+name)
         if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
             raise ValueError("source provenance incomplete: "+name)
@@ -181,12 +182,28 @@ def compile_candidate(manifest, root, *, grid_output=None):
         buildings.append(record)
     canopy=canopy_candidates(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
     crowns=individual_crowns(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
+    cover_grids={}; cover_report={}
+    if "landcover" in paths or manifest.get("measure_surface_evidence") is True:
+        if "landcover" in paths:
+            codes,count,cover_report=source_cover(grid,json.loads(paths["landcover"].read_text(encoding="utf-8")))
+        else:
+            codes=np.zeros(grid.shape,np.int16);count=np.zeros(grid.shape,np.uint8)
+        rgb=rgb_valid=None
+        if "orthophoto" in paths:
+            with rasterio.open(paths["orthophoto"]) as ds:
+                rgb,rgb_valid=aligned_rgb(ds,sources["orthophoto"],grid)
+            cover_grids.update(image_rgb=rgb,image_rgb_valid=rgb_valid)
+        veg=layers["vegetation"]-ground["height"] if "vegetation" in layers else None
+        evidence=surface_evidence(nhm,codes,rgb=rgb,rgb_valid=rgb_valid,vegetation_height=veg)
+        cover_grids.update(cover_source_class=codes,cover_source_label_count=count,surface_evidence_bits=evidence)
+        cover_report.update(evidence_bits={"1":"low surface","2":"tall surface","4":"green image appearance","8":"classified elevated vegetation","16":"low cover label with tall surface"},
+                            source_conflict_cells=int((codes==-1).sum()),authority="source labels and independent evidence; no inferred material class")
     def finite_count(a): return int(np.isfinite(a).sum())
-    grids={**mesh_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
+    grids={**mesh_grids,**cover_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
@@ -206,7 +223,7 @@ def write_grid_artifacts(directory,grids):
         staging=Path(tmp)/"grids";staging.mkdir()
         for name,a in sorted(grids.items()):
             a=np.asarray(a)
-            dtype="<f4" if a.dtype.kind=="f" else "?" if a.dtype.kind=="b" else "<u4" if a.dtype.kind=="u" else "<i4"
+            dtype="<f4" if a.dtype.kind=="f" else "?" if a.dtype.kind=="b" else "|u1" if a.dtype==np.uint8 else "<u4" if a.dtype.kind=="u" else "<i4"
             path=staging/(name+".npy")
             np.save(path,np.asarray(a,dtype=dtype,order="C"),allow_pickle=False)
             result[name]={"file":path.name,"sha256":digest(path),"bytes":path.stat().st_size,"dtype":dtype,"shape":list(a.shape)}
