@@ -240,9 +240,10 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     const speedLimits=widthSpeedLimits(openGeo.speedRules,extra.road_realism.width_features);
     app.dataset.nvdbSpeedMatched=String([...speedLimits.values()].filter(v=>v!==null).length);
     const volumes=widthVolumes(openGeo.volumeRules,extra.road_realism.width_features);
-    const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits,volumes);
+    const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits,volumes,extra.road_realism.width_features,openGeo.features);
     app.dataset.nvdbVolumeRoutes=String(roadTraffic.stats().volumeRoutes);
     app.dataset.trafficPopulation=String(roadTraffic.stats().actors);
+    app.dataset.nvdbBumpRouteMatches=String(roadTraffic.stats().bumpRouteMatches);
     let vegetationStats='';
     const places=ui.get('#places');
     for(const [key,[title]] of Object.entries(landmarks.places))places.add(new Option(title,key));
