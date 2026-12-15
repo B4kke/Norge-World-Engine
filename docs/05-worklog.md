@@ -557,3 +557,21 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - `UE5-RUN-01` (still the only open P0 gate): run the exact branch on a Windows UE 5.8 machine, capture compile/map/PIE/collision/packet-load/frame evidence, then fold the hardening into the UE5-FOUNDATION merge.
+
+
+## 2026-12-15 12:04 CET — FORGE — NWE-RECON-01
+
+**What**
+- Implemented experimental aligned multisource grid fusion, classified point aggregation, robust independently fitted roof models, closed candidate shells and canopy components.
+
+**Why**
+- User requested algorithm development while new DTM/DOM downloads are incomplete; existing NHM analysis does not reconstruct explicit roof surfaces. Retain accepted data and avoid parallel Unreal changes.
+
+**Result / evidence**
+- EXPERIMENT: synthetic unittest suite and dedicated CI workflow authored. CI execution and real source validation pending at this entry; no accuracy, render or promotion claim.
+
+**Changed**
+- Branch agent/forge-multisource-reconstruction, reconstruction_* compiler modules, tests, workflow and docs/multisource-reconstruction.md.
+
+**Next**
+- NWE-RECON-01: normalize and evaluate a real Ramstad tile with explicit source provenance.
