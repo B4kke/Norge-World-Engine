@@ -106,3 +106,16 @@ for(let i=0;i<600;i++){
 assert.ok(peakSpeed>1.8&&braked);
 assert.ok(Math.abs(runner.m-20)<.01);
 console.log('Predictive passing, vehicle awareness, corridor limits and braking regressions passed');
+
+const twoWay=line([0,0],[40,0]);twoWay.walkWidth=2.6;
+const meeting=[{path:twoWay,m:8,style:0,dir:1,offset:.3,speed:1.4},{path:twoWay,m:20,style:1,dir:-1,offset:.3,speed:1.4}];
+for(const p of meeting){initCitizen(p);p.timer=0;p.itinerary=[{path:twoWay,end:p.dir>0?35:2,dir:p.dir}];}
+let minimum=Infinity;
+for(let i=0;i<900;i++){
+  const records=meeting.map(p=>({id:p.style,...citizenPose(p),vx:p.vx,vz:p.vz}));
+  for(const p of meeting)stepCitizen(p,simpleNetwork,1/60,{rain:0,blocked:()=>false,motion:(p,o)=>walkingDecision(p,{...o,neighbors:records})});
+  const [a,b]=meeting.map(citizenPose);minimum=Math.min(minimum,Math.hypot(a.x-b.x,a.z-b.z));
+}
+assert.ok(minimum>=.55,'oncoming pedestrian separation');
+assert.ok(meeting[0].m>meeting[1].m+5,'both walkers passed');
+console.log('Two-way pedestrian encounter: minimum separation',minimum.toFixed(3),'m');
