@@ -733,3 +733,5 @@ verified 0/16,850 real conflict selection is unchanged by design.
 - **Result / evidence:** code at 72533b9, previous 54 regressions/baseline at b6ab3d9 passed; new reconstruction CI 49652610070, real building CI 49652610287, baseline 49652610117 initiated. Original real building run 49650910716 retained. No measured geometry improvement, RSS saving or speedup yet. No merge/promotion.
 - **Changed:** reconstruction_roof.py, reconstruction_release_building_probe.py, test_multisource_reconstruction.py, real-source-building-reconstruction.yml, docs.
 - **Next:** inspect per-variant actual geometry and timing, identify dominant rejection reason, then address it and replay exact sources for A/B.
+
+Phase 22 follow-up: all 55 reconstruction regressions passed at 72533b9 (49652610070), including checkpoint/replay. Real building A/B output remains unverified at this review. No measured performance claim.
