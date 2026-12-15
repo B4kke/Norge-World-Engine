@@ -12,6 +12,7 @@ import numpy as np
 import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
+from .reconstruction_photogeometry import read_mesh
 from .reconstruction_ingest import read_las_tile, align_raster, check_crs
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from .reconstruction_vegetation import canopy_candidates, individual_crowns
@@ -73,8 +74,16 @@ def compile_candidate(manifest, root, *, grid_output=None):
         else: raise ValueError("unsupported point source format/CRS")
         terrain["lidar"]=layers["ground"]; surface["lidar"]=layers["surface"]; roof_sources["lidar"]=layers["roof"]
     else: layers={}
+    mesh_grids={}
     if "photogeometry" in paths:
-        surface["photogeometry"]=raster("photogeometry")
+        if paths["photogeometry"].suffix.lower()==".npz":
+            a,spread,count,report=read_mesh(paths["photogeometry"],grid,sources["photogeometry"])
+            if not np.isfinite(a).any(): raise ValueError("photogeometry mesh has no covered cells")
+            surface["photogeometry"]=a
+            mesh_grids={"photogeometry_vertical_spread":spread,"photogeometry_triangle_count":count}
+            provenance["photogeometry"]["normalization"]=report
+        else:
+            surface["photogeometry"]=raster("photogeometry")
         roof_sources["photogeometry"]=surface["photogeometry"]
     if not terrain or not surface: raise ValueError("ground and surface evidence required")
     # These are conservative experiment settings, not a source-approval policy.
@@ -154,7 +163,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     canopy=canopy_candidates(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
     crowns=individual_crowns(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
     def finite_count(a): return int(np.isfinite(a).sum())
-    grids={"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
+    grids={**mesh_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
@@ -178,7 +187,7 @@ def write_grid_artifacts(directory,grids):
         staging=Path(tmp)/"grids";staging.mkdir()
         for name,a in sorted(grids.items()):
             a=np.asarray(a)
-            dtype="<f4" if a.dtype.kind=="f" else "?" if a.dtype.kind=="b" else "<i2"
+            dtype="<f4" if a.dtype.kind=="f" else "?" if a.dtype.kind=="b" else "<u4" if a.dtype.kind=="u" else "<i4"
             path=staging/(name+".npy")
             np.save(path,np.asarray(a,dtype=dtype,order="C"),allow_pickle=False)
             result[name]={"file":path.name,"sha256":digest(path),"bytes":path.stat().st_size,"dtype":dtype,"shape":list(a.shape)}
