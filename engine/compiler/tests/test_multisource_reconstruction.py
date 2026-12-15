@@ -595,6 +595,37 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b["preview_completion"])
             self.assertEqual(b["preview_completion"]["method"],"compatible-multisource-piecewise-planar")
             self.assertTrue(glb_bytes(a,completed_preview=True).startswith(b"glTF"))
+            # Multiple campaigns in one manifest: split the old raw coverage
+            # and DOM coverage, retain every independent source identity.
+            primary=sample&(~inside|(v<10))
+            secondary=sample&inside&(v>7)
+            for filename,mask in (("lidar.npz",primary),("extra.npz",secondary)):
+                np.savez(root/filename,xyz=np.column_stack((x[mask],y[mask],np.where(inside,roof,base)[mask])),
+                         classification=np.where(inside,1,2)[mask].astype(np.uint8))
+            m["sources"]["lidar"]["sha256"]=digest(root/"lidar.npz")
+            for filename,z in (("dom.tif",np.where(inside&(v<16),np.nan,dom)),
+                               ("extra-dom.tif",np.where(inside&(v>=15),np.nan,dom)),
+                               ("extra-dtm.tif",base),("empty-dom.tif",np.full(g.shape,np.nan))):
+                with rasterio.open(root/filename,"w",driver="GTiff",width=g.width,height=g.height,count=1,
+                    dtype="float32",crs="EPSG:25832",transform=from_origin(g.west,g.north,g.cell,g.cell),nodata=np.nan) as ds:ds.write(z.astype("float32"),1)
+            m["sources"]["dom"]["sha256"]=digest(root/"dom.tif")
+            for name,filename,kind in (("roof_lidar_second","extra.npz","lidar"),("roof_dom_second","extra-dom.tif","dom"),
+                                       ("roof_dtm_second","extra-dtm.tif","dtm"),("roof_dom_empty","empty-dom.tif","dom")):
+                m["sources"][name]={**m["sources"][kind],"path":filename,"sha256":digest(root/filename),"dataset":name}
+            m["nominal_point_densities_m2"]["roof_lidar_second"]=5
+            c=compile_candidate(m,root,grid_output=root/"multi")
+            q=c["buildings"][0]["multisource_roof_evidence"]
+            self.assertGreater(q["donors"]["roof_lidar_second"]["admitted_cells"],0,q)
+            self.assertGreater(q["donors"]["roof_dom_second"]["admitted_cells"],0,q)
+            self.assertGreater(q["donors"]["lidar"]["admitted_cells"],0,q)
+            self.assertGreater(q["donors"]["dom"]["admitted_cells"],0,q)
+            self.assertEqual(c["sources"]["roof_dom_empty"]["supplemental_coverage"],"none")
+            self.assertEqual(c["sources"]["roof_lidar_second"]["class_counts"].get("6",0),0)
+            self.assertIn("roof_dom_second_minus_roof_dtm_second",c["grid_artifacts"])
+            codes=np.load(root/"multi"/"roof_fusion_source.npy")
+            mapping=c["multisource_roof_fusion"]["source_codes"]
+            self.assertTrue(any(mapping[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
+            self.assertTrue(any(mapping[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
 
     def test_temporal_full_compiler(self):
         from shapely.geometry import box
