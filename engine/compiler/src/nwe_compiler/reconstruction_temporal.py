@@ -85,8 +85,9 @@ def supported_heights(inside,relative,*,grid_cell,support_cell):
         raise ValueError("invalid support scale")
     rr,cc=np.nonzero(inside)
     if not len(rr):return np.empty(0),np.empty(0),0.
-    factor=max(1,int(np.ceil(support_cell/grid_cell-1e-9)))
-    bins=np.column_stack((rr//factor,cc//factor))
+    # Work in metric support bins rather than rounding a 0.5m source
+    # to an inflated 0.6m support on a 0.2m raster.
+    bins=np.floor(np.column_stack((rr+.5,cc+.5))*grid_cell/support_cell+1e-10).astype(np.int64)
     _,inv,counts=np.unique(bins,axis=0,return_inverse=True,return_counts=True)
     values=relative[rr,cc];ok=np.isfinite(values)
     if not ok.any():return np.empty(0),np.empty(0),0.
@@ -109,7 +110,6 @@ def roof_epoch_decision(epochs, alignment, inside, surface, ground, fits, *, mod
     if not total:return {**rec,"reason":"empty-footprint"}
     observed=domain&np.isfinite(photo)
     roof=observed&(photo-ground>1.8)&(photo-ground<100)
-    low=observed&(np.abs(photo-ground)<=.35)
     scale=grid_cell if support_cell is None else max(grid_cell,support_cell)
     rel=np.where(observed,photo-ground,np.nan)
     heights,weights,raw=supported_heights(inside,rel,grid_cell=grid_cell,support_cell=scale)
@@ -153,7 +153,6 @@ def crown_epoch_check(grid,crown,profile,photo,ground,epochs,alignment,*,support
     rr,cc=np.mgrid[r0:r1,c0:c1]
     inside=contains_xy(poly,grid.west+(cc+.5)*grid.cell,grid.north-(rr+.5)*grid.cell)
     z=photo[r0:r1,c0:c1]-ground[r0:r1,c0:c1]
-    valid=inside&np.isfinite(z)
     scale=grid.cell if support_cell is None else max(grid.cell,support_cell)
     heights,weights,raw=supported_heights(inside,z,grid_cell=grid.cell,support_cell=scale)
     coverage=float(weights.sum())
