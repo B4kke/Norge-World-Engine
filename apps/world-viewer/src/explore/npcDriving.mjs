@@ -81,3 +81,21 @@ export function splitLampTriangles(index,vertexCount,xAt){
 export function signalOn(side,requested,clock){
   return side===requested&&Number.isFinite(clock)&&Math.floor(clock*2)%2===0;
 }
+
+// Detect a moving person's possible entry into the lane, not merely proximity
+// to a pavement. All distances and velocities are in render-local metres.
+export function pedestrianCorridorTarget(body,person,policy,stopTarget,ownSpeed){
+  const dx=person.x-body.x,dz=person.z-body.z;
+  const along=dx*body.fx+dz*body.fz,side=dx*(-body.fz)+dz*body.fx;
+  const width=body.halfWidth+.5;
+  const vx=Number.isFinite(person.vx)?person.vx:0,vz=Number.isFinite(person.vz)?person.vz:0;
+  const lateralV=vx*(-body.fz)+vz*body.fx,alongV=vx*body.fx+vz*body.fz;
+  if(along<-body.halfLength||along>policy.sight)return Infinity;
+  if(Math.abs(side)<=width)return stopTarget(Math.max(0,along-body.halfLength-2),0,policy.decel);
+  if(side*lateralV>=0||Math.abs(lateralV)<.1)return Infinity;
+  const arrival=(Math.abs(side)-width)/Math.abs(lateralV);
+  if(arrival>Math.min(3,Math.max(1,along/Math.max(1,ownSpeed)+.7)))return Infinity;
+  const projected=along+alongV*arrival;
+  return projected>=-body.halfLength&&projected<=policy.sight?
+    stopTarget(Math.max(0,Math.min(along,projected)-body.halfLength-2),0,policy.decel):Infinity;
+}
