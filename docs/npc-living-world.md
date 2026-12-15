@@ -129,3 +129,7 @@ remain subject to CI/browser verification.
 ## Junction queue progress (PR #90, 2026-12-15)
 
 Separate a persistent arrival ticket from eligibility to enter: only a vehicle within 12 m of its stop line without a same-lane predecessor can hold a pending reservation. A blocked queue follower releases its pending grant but keeps its ticket. Occupants retain precedence until the rear clears; player/obstacle checks and collision guards remain. Cross-trip predecessor detection is a local heading/corridor heuristic, not a lane graph or legal priority classifier. Finalize route continuations before admission and headway calculations. The fixed roundabout remains single-owner. Adjacent junction conflicts, terminal queues and real-map throughput remain open; run a sustained browser scenario before acceptance.
+
+## Citizen gait continuity (PR #90)
+
+Logical ticks update gait, running blend and idle gesture weights on every branch, including static blockage, dwell and replanning. Gait phase follows accepted displacement; no phase advance while stationary. Idle scanning, browsing, conversation and recovery blend continuously rather than switching at a threshold. Gait variation belongs to logical citizen identity rather than render slots. Replan patience is charged only during stationary yielding, including hard blocks. Snapshot adds gait strength, run blend and stalled seconds; stats add stalledWalkers. Procedural candidate only: real-rig foot sliding, terrain contact, LOD continuity and browser performance remain open.

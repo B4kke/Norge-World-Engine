@@ -1,7 +1,7 @@
 // Renderer-neutral citizen simulation: metres, seconds, local X east/Z south.
 // A destination is always a reachable point on an admitted walking route;
 // no claim of a real resident, timetable, shop opening or door access.
-import {stepLength} from './gait.mjs';
+import {advanceGait,activityWeights,gaitVariation} from './gait.mjs';
 import {walkingPose} from './crowdMotion.mjs';
 import {initRoutine,routineIntent,updateNeeds,recordVisit,rememberEncounter} from './citizenRoutine.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -103,6 +103,7 @@ export function initCitizen(p){
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.runBlend=0;p.gaitStrength=0;p.vx=0;p.vz=0;p.lookYaw=null;p.goal=null;p.itinerary=[];p.face=null;
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
+  p.idleWeights=activityWeights('walk');p.gaitVariation=gaitVariation(p.style);
   initRoutine(p);
 }
 export function citizenPose(p,useFace=true){
@@ -119,7 +120,13 @@ function arrive(p){
   p.itinerary=[];p.actualSpeed=0;
 }
 export function stepCitizen(p,network,dt,context={}){
-  dt=clamp(dt,0,.15);
+  dt=Number.isFinite(dt)?clamp(dt,0,.15):0;
+  if(!dt)return;
+  const travelled=p.travelled;
+  advanceCitizen(p,network,dt,context);
+  advanceGait(p,p.travelled-travelled,dt);
+}
+function advanceCitizen(p,network,dt,context){
   const before=citizenPose(p);
   p.vx=0;p.vz=0;
   updateNeeds(p,dt);
@@ -135,7 +142,7 @@ export function stepCitizen(p,network,dt,context={}){
     }
   }
   if(p.timer>0){
-    p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;p.gaitStrength=Math.max(0,p.gaitStrength-dt*3);p.runBlend=Math.max(0,p.runBlend-dt*2);
+    p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;
     if(Number.isFinite(p.lookYaw)){const old=p.face??before.yaw;p.face=old+clamp(angle(p.lookYaw,old),-dt*2.4,dt*2.4);}
     if(p.timer===0){p.activity='walk';p.socialPartner=null;p.busObserved=null;p.lookYaw=null;}
     return;
@@ -153,7 +160,7 @@ export function stepCitizen(p,network,dt,context={}){
   const desiredOffset=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
   const previousLateral=p.lateral;
   // Do not walk backward on a path to avoid a car; wait for the gap.
-  const jog=p.role==='jogger'&&context.rain<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
+  const jog=p.role==='jogger'&&(context.rain??0)<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
   const desired=p.speed*(jog?1.85:p.intent==='transit'?1.16:1)*(.78+.22*p.needs.energy)*(context.rain>.65?1.08:1);
   const aheadM=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),Math.max(.65,p.actualSpeed*dt+.35));
   const fade=clamp(Math.min(aheadM,p.path.length-aheadM)/2,0,1);
@@ -170,21 +177,18 @@ export function stepCitizen(p,network,dt,context={}){
   if(p.actualSpeed<.035&&decision.speed<.035)p.actualSpeed=0;
   const yielding=decision.emergency||decision.speed<.08;
   p.activity=yielding?'yield':jog&&p.actualSpeed>1.8?'jog':'walk';
-  if(yielding){
-    p.stall+=dt;
-    if(p.stall>8*p.profile.patience){p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.stall=0;return;}
-  }else p.stall=0;
+  // Charge patience only after measuring actual accepted movement.
   const m=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),p.actualSpeed*dt);
   const next=walkingPose(p,m);
-  if(context.blocked?.(next.x,next.z,.28)){p.lateral=previousLateral;p.actualSpeed=0;p.activity='yield';return;}
+  if(context.blocked?.(next.x,next.z,.28)){
+    p.lateral=previousLateral;p.actualSpeed=0;p.activity='yield';recordStall(p,dt,0);return;
+  }
   const metres=dist(before,next);
-  p.runBlend+=clamp((jog?clamp((p.actualSpeed-1.5)/1.2,0,.85):0)-p.runBlend,-2*dt,2*dt);
-  const strength=clamp(Math.max(p.actualSpeed,dt>0?metres/dt:0)/1.35,0,1);
-  p.gaitStrength+=clamp(strength-p.gaitStrength,-3*dt,3*dt);
   p.travelled+=metres;
-  p.gait+=metres*Math.PI/Math.max(.25,stepLength(p.runBlend)*Math.max(.4,p.gaitStrength));
+  recordStall(p,dt,metres);
   p.m=m;
   if(dt>0){p.vx=(next.x-before.x)/dt;p.vz=(next.z-before.z)/dt;}
+  if(p.timer>0)return;
   if(Math.abs(p.m-leg.end)<.006){
     p.itinerary.shift();
     if(!p.itinerary.length){if(!p.goal)p.dir*=-1;arrive(p);}
@@ -199,11 +203,18 @@ export function stepCitizen(p,network,dt,context={}){
     p.lookYaw=null;const old=p.face??before.yaw;p.face=old+clamp(angle(pose.yaw,old),-dt*4,dt*4);
   }
 }
+function recordStall(p,dt,metres){
+  if(metres/dt>=.08||p.activity!=='yield'){p.stall=0;return;}
+  p.stall+=dt;
+  if(p.stall>8*p.profile.patience){
+    p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.stall=0;p.actualSpeed=0;
+  }
+}
 export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
     destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,path:network.links.get(p.path)?.id??null,
-    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0};
+    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.stall};
 }
 
 // Pair already stationary citizens only, never teleport a character to a

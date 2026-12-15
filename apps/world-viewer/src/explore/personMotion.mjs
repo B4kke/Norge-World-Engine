@@ -1,4 +1,4 @@
-import { stepLength } from './gait.mjs';
+import { stepLength,gaitVariation,activityWeights } from './gait.mjs';
 import * as T from 'three/webgpu';
 
 // MakeHuman's bones have local axes specific to each joint. Compose rotations
@@ -47,9 +47,7 @@ export function makeMotion(rig,variation=0){
   const bodyHeight=position('head').y-hip.y+.14;
   // Deterministic per-person gait variation (amplitude/lean/bob), so a crowd
   // does not move in lockstep.
-  const seeded=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
-  const varSwing=.9+.2*seeded(variation*3+1),varElbow=.8+.4*seeded(variation*3+2),
-    varLean=(seeded(variation*3+3)-.5)*.05,varBob=.85+.3*seeded(variation*3+4);
+  const defaultVariation=gaitVariation(variation);
   const boneName=(base,suffix)=>(fieldRig?names[base]:base)+'.'+suffix;
   const spineName=fieldRig?'chest':'spine04';
   function anchors(){
@@ -125,7 +123,9 @@ export function makeMotion(rig,variation=0){
     });
   }
   return {
-    walk(phase,strength,clock,runBlend=0,crouch=0,activity='walk'){
+    walk(phase,strength,clock,runBlend=0,crouch=0,activity='walk',idle=null,profile=defaultVariation){
+      const {swing:varSwing,elbow:varElbow,lean:varLean,bob:varBob}=profile;
+      const weights=idle??activityWeights(activity);
       // Brief changes of fixation between longer holds. Both eyes track
       // together, subtly countering the idle turn of the head.
       const gaze=T.MathUtils.smoothstep(Math.sin(clock*1.47),-.065,.065);
@@ -134,10 +134,12 @@ export function makeMotion(rig,variation=0){
       const step=phase/tau-Math.floor(phase/tau);
       const energy=Math.min(1,strength);
       const roll=Math.sin(phase)*energy,twist=Math.cos(phase)*energy;
+      const blend=(1-T.MathUtils.smoothstep(energy,.04,.55))*(1-crouch);
+      const scan=weights.scan*blend,browse=weights.browse*blend,talk=weights.talk*blend,recover=weights.recover*blend;
       const dip=length*((.013+.044*Math.cos(phase)**2)*energy*varBob+.42*crouch);
       // Load the hips and fold forward during the push back to standing.
-      spine(.64*crouch+(.055+.12*runBlend+varLean)*energy+.006*Math.sin(clock*1.8)+.02*energy*Math.cos(2*phase)+.012*(1-energy)*Math.sin(clock*1.15),-.045*roll,-.13*twist);
-      head(-.32*crouch-.042*energy+.021*Math.sin(clock*1.6)-.012*energy*Math.sin(2*phase+1.1),.032*roll,.09*twist+.105*Math.sin(clock*.83));
+      spine(.64*crouch+(.055+.12*runBlend+varLean)*energy+.006*Math.sin(clock*1.8)+.02*energy*Math.cos(2*phase)+ .012*(1-energy)*Math.sin(clock*1.15)+.055*browse+.12*recover,-.045*roll,-.13*twist);
+      head(-.32*crouch-.042*energy+.021*Math.sin(clock*1.6)-.012*energy*Math.sin(2*phase+1.1)+.02*scan+.23*browse-.025*talk+.12*recover,.032*roll,.09*twist+.105*Math.sin(clock*.83)+.24*scan*Math.sin(clock*.61)+.10*browse*Math.sin(clock*.7)+.10*talk*Math.sin(clock*.9));
       for(const limb of sides){
         const {sign}=limb;
         const t=(step+(sign<0?.5:0))%1;
@@ -164,21 +166,13 @@ export function makeMotion(rig,variation=0){
         // arm carries forward (flexTerm), with per-person amplitude variation.
         const flexTerm=Math.pow(Math.max(0,-sign*Math.cos(phase)),1.2);
         const sidePhase=phase+(sign<0?Math.PI:0);
+        const gesture=sign>0?talk:0;
         limb.shoulder(-.52*crouch+(fieldRig?.49:.68)*varSwing*(1+.37*runBlend)*sign*twist+(fieldRig?0:.095)
-          +.03*(1-energy)*Math.sin(clock*1.25+(sign<0?Math.PI:0)),
-          -sign*((fieldRig?.17:.22)+.05*energy*Math.sin(sidePhase+1.2)));
-        limb.elbow(fieldRig?.06-.32*crouch-energy*(.23+.32*varElbow*flexTerm)-.63*runBlend:
-          .2+energy*(.1+.38*varElbow*flexTerm)+.18*runBlend*flexTerm);
+          +.03*(1-energy)*Math.sin(clock*1.25+(sign<0?Math.PI:0))-(.48+.12*Math.sin(clock*1.7))*gesture,
+          -sign*((fieldRig?.17:.22)+.05*energy*Math.sin(sidePhase+1.2)+.13*gesture));
+        limb.elbow((fieldRig?.06-.32*crouch-energy*(.23+.32*varElbow*flexTerm)-.63*runBlend:
+          .2+energy*(.1+.38*varElbow*flexTerm)+.18*runBlend*flexTerm)+(.53+.16*Math.cos(clock*1.5))*gesture);
         limb.hand(.09+.16*flexTerm*energy,sign*.07,sign*.11);
-      }
-      // Distinct idle activity poses are procedural, not captured animations.
-      if(energy<.1){
-        if(activity==='wait-bus'||activity==='yield')head(.02,0,.35*Math.sin(clock*.61));
-        else if(activity==='browse'){head(.23,0,.15*Math.sin(clock*.7));spine(.055);}
-        else if(activity==='social-pause'){
-          head(-.025,0,.18*Math.sin(clock*.9));
-          sides[0].shoulder(-.48-.12*Math.sin(clock*1.7),-.35);sides[0].elbow(.73+.16*Math.cos(clock*1.5));
-        }else if(activity==='recover'){spine(.12);head(.12);}
       }
       return dip;
     },

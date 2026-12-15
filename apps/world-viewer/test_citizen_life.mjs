@@ -119,3 +119,18 @@ for(let i=0;i<900;i++){
 assert.ok(minimum>=.55,'oncoming pedestrian separation');
 assert.ok(meeting[0].m>meeting[1].m+5,'both walkers passed');
 console.log('Two-way pedestrian encounter: minimum separation',minimum.toFixed(3),'m');
+
+const stopped={path:broad,m:8,style:6,dir:1,offset:.2,speed:1.4};
+initCitizen(stopped);stopped.timer=0;stopped.itinerary=[{path:broad,end:25,dir:1}];
+for(let i=0;i<120;i++)stepCitizen(stopped,simpleNetwork,1/60,{rain:0,blocked:()=>false});
+assert.ok(stopped.gaitStrength>.8);
+const phaseBefore=stopped.gait,distBefore=stopped.travelled;
+for(let i=0;i<60;i++)stepCitizen(stopped,simpleNetwork,1/60,{rain:0,blocked:()=>true});
+assert.equal(stopped.gaitStrength,0);assert.equal(stopped.gait,phaseBefore);assert.equal(stopped.travelled,distBefore);
+assert.ok(stopped.stall>.9&&stopped.idleWeights.scan>.99);
+for(let i=0;i<120;i++)stepCitizen(stopped,simpleNetwork,1/60,{rain:0,blocked:()=>false});
+assert.ok(stopped.gaitStrength>.8&&stopped.travelled>distBefore);assert.ok(stopped.idleWeights.scan<.01);
+const identity={...stopped};initCitizen(identity);assert.deepEqual(identity.gaitVariation,stopped.gaitVariation);
+const alternate={...stopped,style:7};initCitizen(alternate);assert.notDeepEqual(alternate.gaitVariation,stopped.gaitVariation);
+const oldPhase=stopped.gait;stepCitizen(stopped,simpleNetwork,0);assert.equal(stopped.gait,oldPhase);
+console.log('NPC gait stop/restart, activity blend and stable identity regressions passed');

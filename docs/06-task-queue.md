@@ -524,3 +524,7 @@ Takflatene er nå tilpasset NHM DOM-laserskanningen per bygg (møneretning, fors
 ### NPC-JUNCTION-PROGRESS-01 — candidate, validation pending
 
 PR #90: queue-head-only reservation eligibility and route continuation ordering. Next: run exact-head CI and sustained real Nannestad 3×3 km traffic, measure per-junction dwell, throughput, collisions and stuck actors; classify terminal, grade, pedestrian and downstream blockage. No timeout override of collision or lawful yielding. General directed lane graph/priority remains open.
+
+### NPC-GAIT-CONTINUITY-01 — candidate
+
+PR #90: logical tick updates gait and idle gestures on every branch; actor-stable variation and stationary stall diagnostics. Next: exact-head CI/real-rig regression and browser captures; add turn-in-place, terrain-aware NPC foot placement and quantitative foot-sliding/pose transition checks after baseline evidence.

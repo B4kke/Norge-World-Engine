@@ -1458,3 +1458,9 @@ Bruker: «Jobb grundigere med bilfysikken. Den skal være avansert, finn inspira
 - Evidence: 15 focused pure-function assertions evaluated on the edited module source in JS; traffic adapter syntax parsed. Full repository Node/CI and browser evidence not yet obtained.
 - Scope: no collision bypass, source/world changes, merge or deployment. 12 m eligibility and local lane corridor are provisional heuristic parameters; no full right-of-way claim.
 - Next: sustained 3×3 km real-map NPC regression, stop-reason instrumentation, downstream storage and adjacent junction coordination; distinguish legitimate waiting from deadlock.
+
+### 2026-12-15 — NPC-GAIT-CONTINUITY-01 (PR #90)
+
+- Changed: logical-tick gait and idle blending, stable per-citizen animation profile, stationary stall detection and additive diagnostics. Existing player and vehicle interfaces retained.
+- Evidence: existing renderer-neutral citizen/sign suite plus gait tests executed against edited module text in JS (14828 assertions including per-tick checks); rig/adapter source syntax parsed. Node/Vite/full-rig/browser CI not executed here.
+- Next: exact-head CI and browser captures for gait, stop, social and LOD transitions, terrain foot contact and sustained crowd performance on the 3×3 km world.
