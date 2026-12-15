@@ -149,9 +149,9 @@ class HybridTests(unittest.TestCase):
             self.assertEqual(uv["type"],"VEC2")
             self.assertEqual(uv["count"],d["accessors"][primitive["attributes"]["POSITION"]]["count"])
             view=d["bufferViews"][uv["bufferView"]]
-            a=np.frombuffer(binary,dtype="<f4",count=uv["count"]*2,offset=view["byteOffset"]).reshape(-1,2)
-            self.assertTrue(np.isfinite(a).all())
-            self.assertGreater(np.ptp(a[:,0]),1.)
+            uv_values=np.frombuffer(binary,dtype="<f4",count=uv["count"]*2,offset=view["byteOffset"]).reshape(-1,2)
+            self.assertTrue(np.isfinite(uv_values).all())
+            self.assertGreater(np.ptp(uv_values[:,0]),1.)
         self.assertEqual(roles,["building.roof","building.floor","building.facade"])
         print("completed complex roof",a["source_samples"],"samples",a["roof_triangles"],"roof triangles")
 
