@@ -662,3 +662,11 @@ Implemented opt-in hybrid fitting, independently sampled tree roots and crown-sl
 - **Result / evidence:** 39 reconstruction tests passed on 43f3b15, run 49588757848; broader baseline failed on GitHub HTTP 403 rate limit (49588757807). Ground mask tests added separately on 74fcdaa. No real-data or GPU validation.
 - **Changed:** reconstruction_completion, reconstruction_cli, reconstruction_cover, hybrid tests, docs. PR92 is a separate asset acquisition draft based on PR90.
 - **Next:** run fresh local Ramstad compile with adaptive flags and compare rejected-building reasons, inferred tree profiles and mask grids against the actual data.
+
+
+## 2026-12-15 17:50 Europe/Oslo — FORGE — NWE-RECON-01 phase 14
+- **What:** acquisition intervals and feature-specific temporal selection, preserving original conflict grids, source fits and export provenance. Historical canopy fits require newer height corroboration when dates are comparable.
+- **Why:** user identified unequal acquisition epochs as a potential cause of local building rejection; previous fixed conflict handling ignored acquisition dates.
+- **Result / evidence:** 42 reconstruction tests passed at f3c5bd7 (run 49594183405); prior baseline passed at 320a110 (49593668700); final baseline status at handoff: success. Review hardened native support scale, historical roof evidence requirement, GLB conflict provenance and historical tree export gates. No real acquisition metadata or local GPU validation, no calibrated change classifier or runtime promotion.
+- **Changed:** reconstruction_temporal.py, reconstruction_cli.py, reconstruction_scene.py, reconstruction_runtime_plan.py, synthetic tests, documentation.
+- **Next:** verify source acquisition intervals on Frank's local data and measure actual Ramstad temporal decisions against original evidence.
