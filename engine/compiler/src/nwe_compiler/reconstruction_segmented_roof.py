@@ -36,7 +36,7 @@ def _facets(poly,hinges,origin,coef,z0):
             roof.append(np.column_stack((xy+origin,_design(xy,hinges)@coef+z0)).tolist())
     return roof
 
-def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max_samples=6000,max_hinges=3):
+def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max_samples=3000,max_hinges=3):
     report={"status":"unresolved","authority":"validated-piecewise-roof-hypothesis-inferred-walls-not-surveyed"}
     def reject(reason,**extra):return {**report,"reason":reason,**extra}
     z=np.asarray(surface,float);g=np.asarray(ground,float)
@@ -133,7 +133,7 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
     interior=np.column_stack((x[inside],y[inside]))
     if len(interior)>100000:interior=interior[np.linspace(0,len(interior)-1,100000,dtype=int)]
     worst=max(float(gap.max()),float(tree.query(interior)[0].max()))
-    budget=min(1.5,max(.75,2*cell),.15*min(poly.bounds[2]-poly.bounds[0],poly.bounds[3]-poly.bounds[1]))
+    budget=min(1.5,.15*min(poly.bounds[2]-poly.bounds[0],poly.bounds[3]-poly.bounds[1]))
     report.update(max_unsupported_distance_m=worst,extrapolation_budget_m=budget)
     if worst>budget:return reject("unsupported-roof-gap")
     # Edge withholding tests the same extrapolation distance, independently
@@ -142,9 +142,9 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
         for axis in range(2):
             for sign in (-1,1):
                 t=p[:,axis]*sign
-                edge=t>=t.max()-worst
-                keep=~edge
-                if edge.sum()<8 or keep.sum()<24:return reject("insufficient-edge-holdout")
+                edge=(t>=t.max()-worst)&test
+                keep=(t<t.max()-worst)&~test
+                if edge.sum()<4 or keep.sum()<24:return reject("insufficient-edge-holdout")
                 c=robust_fit(design[keep],v[keep])
                 if c is None or _error(design[edge],v[edge],c)[1]>.35:return reject("edge-extrapolation-holdout-failed")
     coef=robust_fit(design,v)
@@ -163,12 +163,16 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
     ground_xy=np.column_stack((x[ring],y[ring]));ground_z=gg[ring]
     if len(ground_xy)<12:return reject("insufficient-perimeter-ground")
     gt=cKDTree(ground_xy)
+    if gt.query(boundary)[0].max()>max(1.,3*grid.cell):return reject("perimeter-ground-gap")
     from .reconstruction_completion import local_boundary_height
     def ground_at(e,n):
         q=np.array([e,n])-origin
         if gt.query(q)[0]>max(1.,3*grid.cell):return None
         est=local_boundary_height(q,ground_xy,ground_z,gt,radius=max(1.,3*grid.cell),gradient_limit=1.5,residual_limit=.35)
         return None if est is None else est[1]
+    # Reject unsupported intermediate ground along the polygon edge too.
+    for q in boundary:
+        if ground_at(*(q+origin)) is None:return reject("unsupported-perimeter-ground")
     shell=closed_building_shell(roof,ground_at)
     if shell["status"]!="candidate":return reject("shell-"+shell["status"])
     # Validate exact projected coverage of the constrained roof.
