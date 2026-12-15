@@ -110,3 +110,101 @@ def spatial_holdout(xyz,classification,*,block_m=2.,**settings):
         report.update(rmse_m=float(np.sqrt(np.mean(err**2))),bias_m=float(np.mean(err)),
                       absolute_p95_m=float(np.quantile(np.abs(err),.95)),max_absolute_m=float(np.max(np.abs(err))))
     return report
+
+
+def sample_grid(tin,grid,*,reference=None,agreement_m=.35):
+    """Sample TIN and independently compare against a reference, not blend."""
+    if grid.width*grid.height>4_000_000 or not np.isfinite(agreement_m) or agreement_m<0:
+        raise ValueError("invalid sampling budget/tolerance")
+    z=np.full(grid.shape,np.nan);edge=z.copy();radius=z.copy()
+    for r in range(0,grid.height,max(1,100_000//grid.width)):
+        stop=min(grid.height,r+max(1,100_000//grid.width))
+        rr,cc=np.mgrid[r:stop,0:grid.width]
+        xy=np.column_stack((grid.west+(cc.ravel()+.5)*grid.cell,grid.north-(rr.ravel()+.5)*grid.cell))
+        a,b,c=tin.sample(xy)
+        z[r:stop]=a.reshape(rr.shape);edge[r:stop]=b.reshape(rr.shape);radius[r:stop]=c.reshape(rr.shape)
+    grids={"tin_height":z,"tin_max_edge":edge,"tin_circumradius":radius}
+    report={"supported_cells":int(np.isfinite(z).sum()),"total_cells":z.size,
+            "support_fraction":float(np.isfinite(z).mean())}
+    if reference is not None:
+        ref=np.asarray(reference,dtype=float)
+        if ref.shape!=grid.shape: raise ValueError("unaligned reference")
+        overlap=np.isfinite(ref)&np.isfinite(z)
+        delta=np.where(overlap,z-ref,np.nan)
+        conflict=overlap&(np.abs(delta)>agreement_m)
+        grids.update(tin_reference_delta=delta,tin_reference_conflict=conflict)
+        report.update(reference_overlap_cells=int(overlap.sum()),reference_conflict_cells=int(conflict.sum()),
+                      agreement_tolerance_m=agreement_m)
+        if overlap.any():
+            report.update(reference_rmse_m=float(np.sqrt(np.mean(delta[overlap]**2))),
+                          reference_bias_m=float(np.mean(delta[overlap])))
+    return grids,report
+
+def main():
+    import argparse,json,hashlib
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from .canonical import canonical_bytes
+    from .reconstruction_cli import digest,write_grid_artifacts
+    from .reconstruction_grid import Grid
+    from .reconstruction_ingest import read_las_tile,align_raster
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("manifest",type=Path)
+    parser.add_argument("output",type=Path)
+    parser.add_argument("--max-edge-m",type=float,default=3.)
+    parser.add_argument("--max-radius-m",type=float,default=2.)
+    parser.add_argument("--spacing-factor",type=float,default=3.)
+    parser.add_argument("--holdout-block-m",type=float,default=2.)
+    args=parser.parse_args()
+    if args.output.exists(): raise ValueError("refusing to overwrite TIN output")
+    manifest=json.loads(args.manifest.read_text(encoding="utf-8"))
+    if manifest.get("horizontal_crs")!="EPSG:25832" or manifest.get("vertical_datum")!="NN2000":
+        raise ValueError("explicit EPSG:25832 / NN2000 required")
+    grid=Grid(**manifest["grid"])
+    if grid.width*grid.height>4_000_000: raise ValueError("partition grid before TIN")
+    def source_path(name):
+        source=manifest["sources"][name]
+        if source.get("vertical_datum")!="NN2000" or source.get("horizontal_crs") not in ("EPSG:25832","EPSG:25833"):
+            raise ValueError("invalid source CRS/datum")
+        if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
+            raise ValueError("source provenance incomplete")
+        p=(args.manifest.parent/source["path"]).resolve()
+        if digest(p)!=source["sha256"]: raise ValueError("source digest mismatch")
+        return p,source
+    path,source=source_path("lidar")
+    if path.suffix.lower() in (".las",".laz"):
+        xyz,cls,ingestion=read_las_tile(path,grid,source)
+    elif path.suffix.lower()==".npz" and source["horizontal_crs"]=="EPSG:25832":
+        with np.load(path,allow_pickle=False) as data: xyz,cls=data["xyz"],data["classification"]
+        if xyz.ndim!=2 or xyz.shape[1]!=3 or cls.shape!=(len(xyz),) or len(xyz)>8_000_000:
+            raise ValueError("invalid normalized point source")
+        keep=(xyz[:,0]>=grid.west)&(xyz[:,0]<grid.west+grid.width*grid.cell)&(xyz[:,1]<=grid.north)&(xyz[:,1]>grid.north-grid.height*grid.cell)
+        xyz,cls=xyz[keep],cls[keep]
+        ingestion={"tile_points":len(xyz),"horizontal_transform":"identity"}
+    else: raise ValueError("unsupported ground point format")
+    settings=dict(max_edge_m=args.max_edge_m,max_radius_m=args.max_radius_m,spacing_factor=args.spacing_factor)
+    tin=GroundTIN(xyz,cls,**settings)
+    validation=spatial_holdout(xyz,cls,block_m=args.holdout_block_m,**settings)
+    reference=None;reference_report=None
+    if "dtm" in manifest["sources"]:
+        refpath,refsource=source_path("dtm")
+        # Explicit choice; no inferred resampling policy.
+        reference,normalization=align_raster(refpath,grid,refsource)
+        reference_report={"source":refsource,"normalization":normalization}
+    grids,coverage=sample_grid(tin,grid,reference=reference)
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    with TemporaryDirectory(dir=args.output.parent) as tmp:
+        staging=Path(tmp)/"tin";staging.mkdir()
+        np.savez_compressed(staging/"tin.npz",vertices=tin.vertices,triangles=tin.triangles,
+                            conflicting_vertices=tin.conflict)
+        artifacts=write_grid_artifacts(staging/"grids",grids)
+        report={"status":"EXPERIMENT_ONLY","schema":"nwe.ground-tin/0.1","grid":grid.__dict__,
+                "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","source":source,
+                "ingestion":ingestion,"geometry":tin.report,"holdout":validation,"coverage":coverage,
+                "reference":reference_report,"grid_artifacts":artifacts,
+                "mesh_sha256":digest(staging/"tin.npz"),"mesh_bytes":(staging/"tin.npz").stat().st_size}
+        (staging/"report.json").write_bytes(canonical_bytes(report))
+        staging.rename(args.output)
+    print(json.dumps(report))
+
+if __name__=="__main__": main()
