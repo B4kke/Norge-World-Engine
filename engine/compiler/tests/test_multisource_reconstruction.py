@@ -763,6 +763,21 @@ class ReconstructionTests(unittest.TestCase):
             np.testing.assert_array_equal(np.load(root/"old"/"ground_candidate.npy"),np.load(root/"new"/"ground_primary_candidate.npy"))
             combined=np.load(root/"new"/"ground_candidate.npy")
             self.assertTrue(np.isnan(combined[(u<4)&(v<4)]).all())
+            # Opt-in diagnostic must not change terrain or building geometry.
+            m["raw_supported_ground_preview"]=True
+            with self.assertRaisesRegex(ValueError,"explicit ground_campaign"):compile_candidate(m,root)
+            m["sources"]["lidar"]["ground_campaign"]="first-survey"
+            m["sources"]["roof_lidar_dense"]["ground_campaign"]="first-survey"
+            with self.assertRaisesRegex(ValueError,"duplicate ground campaign"):compile_candidate(m,root)
+            m["sources"]["roof_lidar_dense"]["ground_campaign"]="second-survey"
+            diagnostic=compile_candidate(m,root,grid_output=root/"diagnostic")
+            self.assertEqual(diagnostic["buildings"],result["buildings"])
+            np.testing.assert_array_equal(np.load(root/"diagnostic"/"ground_candidate.npy"),combined)
+            np.testing.assert_array_equal(np.load(root/"diagnostic"/"ground_combined_conflict.npy"),np.load(root/"new"/"ground_combined_conflict.npy"))
+            self.assertEqual(diagnostic["multisource_ground_fusion"]["raw_supported_preview"]["selected_cells"],0)
+            self.assertTrue(np.isnan(np.load(root/"diagnostic"/"ground_conflict_preview_height.npy")).all())
+            del m["raw_supported_ground_preview"]
+
             self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b)
             self.assertEqual(b["preview_completion"]["method"],"independent-historical-roof-no-photo")
             self.assertEqual(b["preview_completion"]["source"],"roof_dom_dense")
