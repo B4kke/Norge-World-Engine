@@ -72,7 +72,7 @@ def local_boundary_height(q,points,heights,tree,*,radius,gradient_limit,residual
 
 def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
                           min_coverage=.75,max_gap_m=.75,max_step_slope=2.5,
-                          adaptive_foundation=False,adaptive_roof_edges=False):
+                          adaptive_foundation=False,adaptive_roof_edges=False,native_support_cell=None):
     z=np.asarray(surface,dtype=float);g=np.asarray(ground,dtype=float)
     if z.shape!=grid.shape or g.shape!=grid.shape:raise ValueError("unaligned completion arrays")
     if not np.isfinite([min_coverage,max_gap_m,max_step_slope]).all() or not 0<min_coverage<=1 or min(max_gap_m,max_step_slope)<=0:
@@ -132,7 +132,21 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
     coverage=float(mask.sum()/max(1,inside.sum()))
     report.update(coverage=coverage,ground_p95_m=p95,ground_samples=len(bz),
                   ground_authority=ground_authority)
-    if coverage<min_coverage or mask.sum()<20:return reject("insufficient-roof-coverage")
+    if native_support_cell is not None:
+        from .reconstruction_native_roof import native_roof_support
+        support=native_roof_support(x,y,inside,mask,zs,max(grid.cell,float(native_support_cell)),
+                                    min_coverage=min_coverage,max_gap_m=max_gap_m)
+        report["native_support"]=support
+        if support["status"]!="validated":return reject(support["reason"])
+        # Groundlike measured cells cannot be silently reinterpreted as
+        # missing roof. Assess them separately from absent fine cells.
+        observed=inside&np.isfinite(zs)&np.isfinite(base)
+        low=observed&((zs-base)<=1.8)
+        low_fraction=float(low.sum()/max(1,observed.sum()))
+        report["observed_low_fraction"]=low_fraction
+        if low_fraction>.10:return reject("incompatible-low-surface-evidence")
+        report["authority"]="native-support-validated-roof-tin-inferred-walls-preview-only"
+    elif coverage<min_coverage or mask.sum()<20:return reject("insufficient-roof-coverage")
     p=np.column_stack((x[mask],y[mask]));h=zs[mask]
     if len(p)+len(boundary)>max_points:return reject("roof-point-budget")
     tree=cKDTree(p)
@@ -195,6 +209,6 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
         return value
     shell=closed_building_shell(roof,ground_at)
     if shell["status"]!="candidate":return reject("shell-"+shell["status"])
-    shell["authority"]="single-source-roof-surface-interpolated-boundary-inferred-wall-floor"
+    shell["authority"]="single-source-roof-surface-interpolated-boundary-inferred-wall-floor" if native_support_cell is None else "native-support-validated-roof-tin-inferred-boundary-wall-floor"
     return {**report,"status":"preview-candidate","source_samples":len(p),"boundary_samples":len(boundary),
             "footprint_coverage":footprint_coverage,"roof_triangles":len(t),"adaptive_roof_edge_samples":adaptive_edge_count,"shell":shell}
