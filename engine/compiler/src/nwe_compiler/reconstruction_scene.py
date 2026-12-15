@@ -58,11 +58,13 @@ def crown_envelope(profile,sides=12):
             "authority":"illustrative-return-envelope-not-tree-surface",
             "supported_slice_indices":[i for i,_ in run]}
 
-def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000):
+def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagnostic=False):
     if candidate.get("status")!="EXPERIMENT_ONLY" or candidate.get("schema")!="nwe.multisource-reconstruction/0.1-experiment":
         raise ValueError("expected experimental reconstruction candidate")
     if candidate.get("horizontal_crs")!="EPSG:25832" or candidate.get("vertical_datum")!="NN2000":
         raise ValueError("invalid candidate georeference")
+    if candidate.get("hybrid_assets") and not allow_diagnostic:
+        raise ValueError("hybrid candidate requires explicit diagnostic export; generic shells are not final assets")
     if crown_sides not in (6,12,24): raise ValueError("unsupported crown resolution")
     grid=candidate["grid"]
     origin=np.array([grid["west"],grid["north"],0.],dtype=float)
@@ -140,7 +142,7 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000):
          "extras":{"status":"EXPERIMENT_ONLY","horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
                    "origin_enu_m":origin.tolist(),"axes":"X=east,Y=up,Z=-north","crown_sides":crown_sides,
                    "candidate_canonical_sha256":hashlib.sha256(canonical_bytes(candidate)).hexdigest(),
-                   "triangle_count":count,"terrain_included":False}}
+                   "triangle_count":count,"terrain_included":False,"diagnostic_only":True}}
     payload=canonical_bytes(doc)
     payload+=b" "*((-len(payload))%4)
     return (struct.pack("<4sII",b"glTF",2,12+8+len(payload)+8+len(binary))+
@@ -152,10 +154,11 @@ def main():
     parser.add_argument("candidate",type=Path)
     parser.add_argument("output",type=Path)
     parser.add_argument("--crown-sides",type=int,choices=[6,12,24],default=12)
+    parser.add_argument("--allow-diagnostic",action="store_true",help="Explicitly export proxy geometry from a hybrid candidate")
     args=parser.parse_args()
     if args.output.exists(): raise ValueError("refusing to overwrite scene")
     candidate=json.loads(args.candidate.read_text(encoding="utf-8"))
-    data=glb_bytes(candidate,crown_sides=args.crown_sides)
+    data=glb_bytes(candidate,crown_sides=args.crown_sides,allow_diagnostic=args.allow_diagnostic)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open("xb") as stream: stream.write(data)
     print(json.dumps({"status":"EXPERIMENT_ONLY","bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}))
