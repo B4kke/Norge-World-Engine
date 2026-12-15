@@ -47,7 +47,7 @@ export function npcStep(state,vehicle,{m,speed,target,dt,cap=Infinity,grade=0,cu
   state.steer+=clamp(rack-state.steer,-1.8*h,1.8*h);
   const blend=1-Math.exp(-h*7);
   const pitch=clamp(state.accel*vehicle.cg*.025,-.085,.085);
-  const roll=clamp(-lat*vehicle.cg*.021,-.11,.11);
+  const roll=clamp(lat*vehicle.cg*.021,-.11,.11);
   state.pitch+=(pitch-state.pitch)*blend;state.roll+=(roll-state.roll)*blend;
   return {m:end,speed:next};
 }
