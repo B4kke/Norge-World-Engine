@@ -27,7 +27,7 @@ from .reconstruction_canopy_inference import infer_canopy_returns
 from .reconstruction_roof_detail import roof_detail
 from .reconstruction_completion import complete_from_surface
 from .reconstruction_segmented_roof import segmented_roof_preview
-from .reconstruction_roof_fusion import fuse_roof_evidence
+from .reconstruction_roof_fusion import fuse_roof_evidence, roof_source_codes
 from .reconstruction_asset_fit import fit_tree_assets
 from .reconstruction_object_fit import object_candidates, building_fidelity, clearance_checker
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
@@ -63,7 +63,13 @@ def compile_candidate(manifest, root, *, grid_output=None):
     min_count=1 if high_detail else 2
     allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto","landcover","objects","object_clearance"}
     sources=manifest["sources"]
-    if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
+    import re
+    extra_roles={}
+    for name in sorted(set(sources)-allowed):
+        match=re.fullmatch(r"roof_(lidar|dom|dtm)_[a-z0-9_]{1,32}",name)
+        if manifest.get("multisource_roof_previews") is not True or match is None:raise ValueError("invalid source set: "+name)
+        extra_roles[name]=match.group(1)
+    if len(extra_roles)>6 or "footprints" not in sources:raise ValueError("invalid supplemental source budget or missing footprints")
     temporal_enabled=manifest.get("temporal_fusion") is True
     epochs=acquisition_epochs(sources)
     paths={}; provenance={}
@@ -160,6 +166,40 @@ def compile_candidate(manifest, root, *, grid_output=None):
         else:
             surface["photogeometry"]=raster("photogeometry")
         roof_sources["photogeometry"]=surface["photogeometry"]
+    # Supplemental campaigns are diagnostic roof contributors only.
+    # Keep their survey identity, classes and lineage independent.
+    supplemental_roofs={};supplemental_surface={};supplemental_ground={};supplemental_indices={}
+    donor_roles={name:role for name,role in extra_roles.items() if role!="dtm"}
+    supplemental_points=0
+    for name,role in extra_roles.items():
+        try:
+            if role=="lidar":
+                if paths[name].suffix.lower() in (".las",".laz"):
+                    p,k,ingest=read_las_tile(paths[name],grid,sources[name])
+                    provenance[name]["normalization"]=ingest
+                elif paths[name].suffix.lower()==".npz" and sources[name]["horizontal_crs"]=="EPSG:25832":
+                    with np.load(paths[name],allow_pickle=False) as data:p,k=data["xyz"],data["classification"]
+                else:raise ValueError("unsupported supplemental point format/CRS")
+                supplemental_points+=len(p)
+                if supplemental_points>8_000_000:raise ValueError("supplemental point budget exceeded: partition tile")
+                lay=lidar_layers(grid,p,k,min_count=min_count)
+                supplemental_roofs[name]=lay["roof"];supplemental_surface[name]=lay["surface"]
+                supplemental_ground[name]=lay["ground"]
+                supplemental_indices[name]=RoofPointIndex(p[np.isin(k,[0,1])])
+                provenance[name]["class_counts"]={str(int(v)):int(c) for v,c in zip(*np.unique(k,return_counts=True))}
+                for layer in ("ground","roof","surface"):raw_grids[name+"_"+layer+"_return_count"]=lay[layer+"_count"]
+            else:
+                a=raster(name)
+                if role=="dtm":supplemental_ground[name]=a
+                else:supplemental_roofs[name]=a;supplemental_surface[name]=a
+            provenance[name]["supplemental_coverage"]="available"
+        except ValueError as error:
+            # An explicitly named campaign outside this tile is not corrupt.
+            # All other ingest failures remain fail-closed.
+            if not (str(error) in ("no valid LiDAR points in tile","raster does not overlap tile","no valid aligned raster coverage") or str(error).startswith("empty raster ")):raise
+            provenance[name]["supplemental_coverage"]="none"
+            provenance[name]["coverage_reason"]=str(error)
+    fusion_surfaces={**roof_sources,**supplemental_roofs}
     if not terrain or not surface: raise ValueError("ground and surface evidence required")
     # These are conservative experiment settings, not a source-approval policy.
     ground=fuse_candidates(grid,terrain,tolerance_m=.35,priority=[k for k in ("lidar","dtm") if k in terrain])
@@ -180,10 +220,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
     if density.get("photogeometry"):photo_support=max(photo_support,1.2/np.sqrt(float(density["photogeometry"])))
     multisource_enabled=manifest.get("multisource_roof_previews") is True
     source_scales={}
-    for name in roof_sources:
+    for name in fusion_surfaces:
         native=provenance[name].get("normalization",{}).get("native_pixel_size_m",[])
         nominal=density.get(name)
-        source_scales[name]=max([grid.cell,*native,1.2/np.sqrt(float(nominal)) if nominal else (.5 if name=="lidar" else grid.cell)])
+        source_scales[name]=max([grid.cell,*native,1.2/np.sqrt(float(nominal)) if nominal else (.5 if name=="lidar" or donor_roles.get(name)=="lidar" else grid.cell)])
     unclassified_roof_index=RoofPointIndex(xyz[np.isin(cls,[0,1])]) if multisource_enabled and xyz is not None else None
     fused_roof_source=np.zeros(grid.shape,np.uint8) if multisource_enabled else None
     fused_roof_height=np.full(grid.shape,np.nan) if multisource_enabled else None
@@ -323,7 +363,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
             # Independent source evidence counts, even for rejected models.
             local_ground=ground["height"][r0:r1,c0:c1]
             evidence={}
-            for name,z in surface.items():
+            for name,z in {**surface,**supplemental_surface}.items():
                 a=z[r0:r1,c0:c1];valid=inside&np.isfinite(a)&np.isfinite(local_ground)
                 elevated=valid&(a-local_ground>1.8)&(a-local_ground<100)
                 evidence[name]={"observed_cells":int((inside&np.isfinite(a)).sum()),
@@ -331,7 +371,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     "height_p95_m":float(np.quantile((a-local_ground)[elevated],.95)) if elevated.any() else None}
             record["roof_source_evidence"]=evidence
             if record["status"]!="historical-roof-withheld" and "photogeometry" in roof_sources:
-                lg,mixed,base,code,qa,sl=fuse_roof_evidence(grid,geom,ground["height"],roof_sources,source_scales,epochs,raw_index=unclassified_roof_index)
+                lg,mixed,base,code,qa,sl=fuse_roof_evidence(grid,geom,ground["height"],fusion_surfaces,source_scales,epochs,raw_index=unclassified_roof_index,extra_roles=donor_roles,extra_raw_indices=supplemental_indices)
                 record["multisource_roof_evidence"]=qa
                 # Do not supersede an already accepted shell. Diagnostic
                 # fused cells are separate from canonical surface candidates.
@@ -348,7 +388,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 if (manifest.get("complete_building_previews") is True and mixed is not None and qa.get("admitted_donor_cells",0)>0
                     and record.get("shell",{}).get("status")!="candidate" and old_preview.get("status")!="preview-candidate"):
                     # The coarsest contributing source governs support.
-                    scale=max(source_scales[name] for name in ("photogeometry","lidar","dom") if name=="photogeometry" or qa["donors"].get(name,{}).get("admitted_cells",0)>0)
+                    scale=max(source_scales[name] for name in fusion_surfaces if name=="photogeometry" or qa["donors"].get(name,{}).get("admitted_cells",0)>0)
                     candidate=segmented_roof_preview(lg,geom,mixed,base,support_cell=scale)
                     candidate.update(method="compatible-multisource-piecewise-planar",source="multisource-roof-hypothesis",
                         original_status=record["status"],source_contributions=qa,prior_completion_failure=old_preview)
@@ -468,10 +508,17 @@ def compile_candidate(manifest, root, *, grid_output=None):
         # Export native source-pair heights, never derived from a selected
         # surface with conflict cells erased.
         if "dtm" in terrain:
-            for name,a in surface.items():
+            for name,a in {**surface,**supplemental_surface}.items():
                 delta,negative_pair=relative_height(terrain["dtm"],a)
                 grids[name+"_minus_dtm"]=delta
                 grids[name+"_minus_dtm_negative"]=negative_pair
+        for name,a in supplemental_surface.items():
+            suffix=name.removeprefix("roof_lidar_") if donor_roles[name]=="lidar" else name.removeprefix("roof_dom_")
+            pair="roof_dtm_"+suffix
+            if pair in supplemental_ground:
+                delta,negative_pair=relative_height(supplemental_ground[pair],a)
+                grids[name+"_minus_"+pair]=delta
+                grids[name+"_minus_"+pair+"_negative"]=negative_pair
     temporal_report={"enabled":temporal_enabled,"acquisition":epochs,"ground_control":temporal_control,
         "authority":"experimental-feature-specific-epoch-policy-not-source-promotion"}
     if spatial_control is not None:
@@ -487,7 +534,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"temporal_fusion":temporal_report,"multisource_roof_fusion":{"enabled":multisource_enabled,"source_codes":{"0":"absent-or-overlap","1":"photogeometry","2":"classified-lidar","3":"dom","4":"inferred-unclassified-lidar"},"source_support_m":source_scales if multisource_enabled else {},"authority":"diagnostic-only"},"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"adaptive_building_foundations":manifest.get("adaptive_building_foundations") is True,"adaptive_roof_edges":manifest.get("adaptive_roof_edges") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"temporal_fusion":temporal_report,"multisource_roof_fusion":{"enabled":multisource_enabled,"source_codes":roof_source_codes(donor_roles),"supplemental_roles":extra_roles,"source_support_m":source_scales if multisource_enabled else {},"authority":"diagnostic-only"},"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"adaptive_building_foundations":manifest.get("adaptive_building_foundations") is True,"adaptive_roof_edges":manifest.get("adaptive_roof_edges") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
