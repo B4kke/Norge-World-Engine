@@ -5,7 +5,7 @@ Select test windows by footprint/photo support before seeing model outcomes.
 Each photo campaign is an independent anchor, never an epoch-blind mosaic.
 """
 from __future__ import annotations
-import argparse, json, math, struct, zipfile
+import argparse, json, math, struct, zipfile, shutil
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -180,11 +180,18 @@ def probe(archive,output):
                     for name,key in (("roof_lidar_secondary","lidar-417"),("roof_dom_secondary","dom-5pkt"),("roof_dtm_secondary","dtm-5pkt")):
                         if key in files:source_map[name]=source_record(key,m["layers"][key],files[key])
                     densities["roof_lidar_secondary"]=5
-                candidate=compile_candidate(manifest,root)
+                grid_dir=root/"candidate-grids"
+                candidate=compile_candidate(manifest,root,grid_output=grid_dir)
+                ground_hashes={k:candidate["grid_artifacts"][k]["sha256"] for k in ("ground_observed","ground_candidate","ground_source")}
+                shutil.rmtree(grid_dir)
+                # Diagnostic grid files were used for the bitwise comparison;
+                # do not leave references to discarded files in the export.
+                candidate["grid_artifacts"]={}
                 candidate["buildings"]=[b for b in candidate["buildings"] if b["source_id"] in ownership]
                 if len(candidate["buildings"])!=len(ownership):raise ValueError("lost owned building records")
                 blob,meshes=exported_buildings(candidate)
                 summary=summarize(candidate,meshes)
+                summary["ground_grid_sha256"]=ground_hashes
                 (target/(variant+"-manifest.json")).write_bytes(canonical_bytes(manifest))
                 (target/(variant+"-candidate.json")).write_bytes(canonical_bytes(candidate))
                 if blob is not None:
@@ -195,8 +202,9 @@ def probe(archive,output):
             aset={x["source_id"] for x in a["buildings"] if x["exported"]}
             bset={x["source_id"] for x in b["buildings"] if x["exported"]}
             sample["new_closed_ids"]=sorted(bset-aset);sample["lost_closed_ids"]=sorted(aset-bset)
-            if a["metrics"]["ground_cells"]!=b["metrics"]["ground_cells"] or a["metrics"]["ground_conflicts"]!=b["metrics"]["ground_conflicts"]:
+            if a["ground_grid_sha256"]!=b["ground_grid_sha256"] or a["metrics"]["ground_cells"]!=b["metrics"]["ground_cells"] or a["metrics"]["ground_conflicts"]!=b["metrics"]["ground_conflicts"]:
                 raise ValueError("ground policy unexpectedly changed")
+            sample["ground_grid_byte_identical"]=True
             report["samples"].append(sample)
             print("BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),
                 "A":len(aset),"B":len(bset),"new":sample["new_closed_ids"],"lost":sample["lost_closed_ids"],
