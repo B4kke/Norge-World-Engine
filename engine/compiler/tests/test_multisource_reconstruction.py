@@ -173,6 +173,20 @@ class ReconstructionTests(unittest.TestCase):
         self.assertAlmostEqual(sum(Polygon([(a,b) for a,b,_ in t]).area for t in moved_tri),projected.area,places=5)
         self.assertEqual(closed_building_shell(moved_tri,lambda x,y:100)["status"],"candidate")
 
+    def test_cross_valley(self):
+        from shapely.geometry import box
+        p=box(-8,-8,8,8)
+        x,y=np.meshgrid(np.arange(-7.75,8,.5),np.arange(-7.75,8,.5))
+        z=105+.6*np.minimum(np.abs(x),np.abs(y))
+        xyz=np.column_stack((x.ravel(),y.ravel(),z.ravel()))
+        m=fit_roof(xyz,p)
+        self.assertEqual(m["status"],"inferred")
+        self.assertEqual(m["kind"],"cross-valley")
+        self.assertLess(m["holdout_rmse_m"],.1)
+        tris=roof_facets(m,p)
+        self.assertAlmostEqual(sum(Polygon([(a,b) for a,b,_ in t]).area for t in tris),p.area,places=5)
+        self.assertEqual(closed_building_shell(tris,lambda x,y:100)["status"],"candidate")
+
     def test_mesh_rasterization(self):
         g=Grid(611000,6678000,1,6,6)
         vertices=np.array([[0,0,100],[4,0,104],[0,-4,100],[4,-4,104],
@@ -248,6 +262,17 @@ class ReconstructionTests(unittest.TestCase):
             np.testing.assert_array_equal(np.load(root/"grids1"/entry["file"]),ground)
             with self.assertRaisesRegex(ValueError,"already exists"):
                 compile_candidate(manifest,root,grid_output=root/"grids1")
+            # Full pipeline: replace the photogeometry raster with a mesh
+            # carrying exactly the same synthetic gable surface.
+            v=np.array([[x,y,110-.55*abs(y+8)] for y in (0,-8,-16) for x in (0,20)])
+            t=np.array([[0,1,2],[1,3,2],[2,3,4],[3,5,4]])
+            np.savez(root/"photo.npz",vertices=v,triangles=t)
+            manifest["sources"]["photogeometry"].update(path="photo.npz",sha256=digest(root/"photo.npz"),
+                mesh_axes="east,north,up",mesh_units="m",mesh_origin=[611000,6678000,0])
+            mesh_candidate=compile_candidate(manifest,root,grid_output=root/"mesh-grids")
+            self.assertEqual(mesh_candidate["buildings"][0]["status"],"inferred")
+            self.assertIn("photogeometry_vertical_spread",mesh_candidate["grid_artifacts"])
+            self.assertEqual(mesh_candidate["sources"]["photogeometry"]["normalization"]["covered_cells"],1280)
             manifest["sources"]["dom"]["sha256"]="0"*64
             with self.assertRaisesRegex(ValueError,"digest mismatch"): compile_candidate(manifest,root)
 
