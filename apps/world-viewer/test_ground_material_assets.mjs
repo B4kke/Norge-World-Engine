@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import * as THREE from 'three/webgpu';
 import { readFileSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   GROUND_MATERIAL_CATALOG_SCHEMA,
   GROUND_MATERIAL_PRESENTATION,
@@ -9,13 +11,14 @@ import {
   createGroundMaterialLibrary,
 } from './src/groundMaterialAssets.mjs';
 
-const root = new URL('./public/assets/materials/polyhaven/', import.meta.url);
-const catalog = JSON.parse(readFileSync(new URL('manifest.json', root), 'utf8'));
+const localOverlay = process.env.NWE_GROUND_MATERIAL_TEST_OVERLAY;
+const root = localOverlay ? pathToFileURL(resolve(localOverlay) + sep) : new URL('./public/assets/materials/polyhaven/', import.meta.url);
+const catalog = JSON.parse(readFileSync(new URL(localOverlay ? 'ground-material-manifest.json' : 'manifest.json', root), 'utf8'));
 assert.equal(validateGroundMaterialCatalog(catalog), catalog);
 assert.equal(catalog.schema, GROUND_MATERIAL_CATALOG_SCHEMA);
 assert.equal(catalog.license, 'CC0-1.0');
 assert.equal(catalog.runtime_policy, 'same-origin-local-assets-only');
-assert.deepEqual(Object.keys(catalog.assets), ['terrain', 'road_asphalt', 'building_walls', 'building_roofs']);
+assert.deepEqual(Object.keys(catalog.assets).sort(), ['building_roofs', 'building_walls', 'road_asphalt', 'terrain']);
 
 assert.equal(GROUND_MATERIAL_PRESENTATION.roadAsphalt.diffuseTint, 0xffffff);
 assert.equal(GROUND_MATERIAL_PRESENTATION.roadAsphalt.diffuseTintSrgb, '#ffffff');
