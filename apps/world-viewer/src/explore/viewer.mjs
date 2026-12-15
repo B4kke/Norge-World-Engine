@@ -404,6 +404,8 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
         app.dataset.citizenActivities=JSON.stringify(pedestrians.activities);
         app.dataset.citizenAnchors=String(pedestrians.anchors);
         app.dataset.citizenNetworkNodes=String(pedestrians.networkNodes);
+        app.dataset.citizenSocialEncounters=String(pedestrians.encounters);
+        if(params.has('npc-proof'))app.dataset.npcWorldSnapshot=JSON.stringify({schema:'nwe.npc-world/1',crs:'EPSG:25832',origin,axes:'x-east,z-south,y-up',units:'metres-seconds-radians',citizens:people.snapshot(),vehicles:roadTraffic.snapshot()});
         app.dataset.walkAvatar=pedestrians.avatar;
         if(params.has('people-proof')){
           app.dataset.walkEyeHeight=pedestrians.eye.toFixed(3);
