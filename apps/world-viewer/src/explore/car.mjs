@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VEHICLES } from './modelProofs.mjs';
+import {splitLampTriangles,signalOn} from './npcDriving.mjs';
 
 export const cars=['electric-fastback','executive-sedan','hot-hatchback','luxury-suv'];
 const paints=[0x215366,0xb0b2b4,0xa72722,0xe5e4dc,0x242426,0x6c757b,0x213954,0xd8d7d3,0x424c51];
@@ -58,6 +59,34 @@ export async function loadFleet(checked,profile){
   }));
   const shade=contactMaterial(),tyreShadow=new T.PlaneGeometry(.84,1.12),display=lettering('NANNESTAD',true);
   const footprints=[new T.PlaneGeometry(3.5,6.9),new T.PlaneGeometry(4.5,17)];
+  // Build from the original amber lamp triangles, never invent external lamp positions.
+  // The detailed GLBs have both sides in one primitive; the road LODs do not.
+  const signalGeometry=new Map();
+  function setupSignals(car,near,id){
+    car.updateMatrixWorld(true);
+    const source=[];near.traverse(o=>{if(o.isMesh&&o.material?.name==='Lamp_Amber')source.push(o);});
+    const lamps={left:[],right:[]};
+    for(const [i,mesh] of source.entries()){
+      const g=mesh.geometry,pos=g.getAttribute('position'),key=id+':'+i;
+      let split=signalGeometry.get(key);
+      if(split===undefined){
+        const point=new T.Vector3(),side=splitLampTriangles(g.index?.array,pos.count,j=>point.fromBufferAttribute(pos,j).applyMatrix4(mesh.matrixWorld).x);
+        split=side?Object.fromEntries(Object.entries(side).map(([name,indices])=>{
+          const copy=g.clone();copy.clearGroups();copy.setIndex(indices);copy.setDrawRange(0,indices.length);return [name,copy];
+        })):null;
+        signalGeometry.set(key,split);
+      }
+      if(!split)continue;
+      const parent=mesh.parent;
+      for(const name of ['left','right']){
+        const part=mesh.clone(false);part.geometry=split[name];part.material=mesh.material.clone();
+        part.material.emissive.setHex(0xff9a14);part.material.emissiveIntensity=0;
+        part.name=mesh.name+'_signal_'+name;parent.add(part);lamps[name].push(part.material);
+      }
+      parent.remove(mesh);
+    }
+    return lamps;
+  }
   function create(id,index){
     const coach=id.endsWith('bus'),color=coach?0x68ac29:paints[index%paints.length];
     const car=new T.Group(),near=templates.get(id).clone(),road=templates.get(id+'-road').clone();
@@ -80,6 +109,7 @@ export async function loadFleet(checked,profile){
       else if(key==='Signs'){copy.map=copy.emissiveMap=display;copy.emissive.setScalar(.65);}
       else {copy.map=null;copy.color.setHex(color);}
     });
+    const signals=setupSignals(car,near,id);
     for(const {wheel} of wheels){
       const patch=new T.Mesh(tyreShadow,shade);
       patch.rotation.x=-Math.PI/2;
@@ -87,9 +117,10 @@ export async function loadFleet(checked,profile){
       car.add(patch);
     }
     const limit=(coach?137:67)*(profile.compact?.68:1);
-    function pose(distance,metres,steer,braking,detail){
+    function pose(distance,metres,steer,braking,detail,signal=null,clock=0){
       near.visible=distance<limit+(near.visible?12:0);road.visible=!near.visible;
       if(!near.visible)return;
+      for(const side of ['left','right'])for(const m of signals[side])m.emissiveIntensity=signalOn(side,signal,clock)?3.0:0;
       for(const w of wheels){
         const spin=detail?.angles?detail.angles[w.corner]:metres/w.restY;
         w.wheel.position.y=w.restY+(detail?.disp?detail.disp[w.corner]:0);
@@ -101,7 +132,7 @@ export async function loadFleet(checked,profile){
       }
       for(const m of lamps)m.emissiveIntensity=braking?2.6:.38;
     }
-    return {car,pose,place(s,ground,braking){
+    return {car,pose,signalSides:Object.keys(signals).filter(k=>signals[k].length),place(s,ground,braking){
       car.visible=s.mode==='car';
       if(!car.visible)return;
       const physicsPose=s.bodyPitch!==undefined;
