@@ -53,8 +53,14 @@ export function createNatureLod(scene,trees,profile,assets,onFar){
     group.name='hybrid-tree-'+t.fit.crown_id;group.position.set(t.x,t.y,t.z);group.scale.setScalar(warp.height);
     for(const {geometry,material} of assets.get(t.species).meshes){
       const g=geometry.clone(),p=g.attributes.position;
-      for(let i=0;i<p.count;i++)p.setXYZ(i,...warp.point(p.getX(i),p.getY(i),p.getZ(i)));
-      p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+      const foliage=material.alphaTest>0,n=g.attributes.normal;
+      for(let i=0;i<p.count;i++){
+        const y=p.getY(i),q=warp.point(p.getX(i),y,p.getZ(i));p.setXYZ(i,...q);
+        if(foliage&&n){const c=warp.point(0,y,0),dx=q[0]-c[0],dz=q[2]-c[2],dy=.075+q[1]*.11,len=Math.hypot(dx,dy,dz)||1;n.setXYZ(i,dx/len,dy/len,dz/len);}
+      }
+      p.needsUpdate=true;if(foliage&&n)n.needsUpdate=true;else g.computeVertexNormals();
+      if(g.hasAttribute('tangent'))g.deleteAttribute('tangent');
+      g.computeBoundingBox();g.computeBoundingSphere();
       const mesh=new T.Mesh(g,material);mesh.castShadow=shadows;mesh.receiveShadow=true;group.add(mesh);
     }
     scene.add(group);fitted.set(t.id,group);
