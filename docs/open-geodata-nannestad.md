@@ -79,14 +79,16 @@ compiler acquires the following additional semantic layers for the exact
 3 x 3 km area using the existing cursor/pagination checks:
 
 - 79 Stikkrenne/Kulvert; 83 Kum; 103 Fartsdemper; 105 Fartsgrense;
-  241 Vegdekke; 540 Trafikkmengde; 39 Rasteplass.
+  241 Vegdekke; 540 Trafikkmengde; 39 Rasteplass; 596 Forkjørsveg;
+  91 Signalhode; 573 Svingerestriksjon; 977 Tillatt kjøreretning;
+  856 Trafikkreguleringer.
 
 Source: [SVV Datakatalog](https://datakatalogen.atlas.vegvesen.no/?lang=no).
 Preserve explicit geometries, source object IDs, properties, location
 references, page hashes and counts of objects without admissible geometry.
 Unplaced records are counted rather than invented. Type 83 with explicit
 own point geometry gets a generic manhole visual, not measured dimensions
-or collision. Speed limits (105, property 2021) are applied as caps on simulated NPC targets only where all referenced intervals of a width object have complete, consistent, direction-independent coverage. Missing, conflicting, lane-specific or directional rules are not applied. Route transitions and unmatched stretches retain the previous simulation target. This does not enforce player speed or represent variable speed limits. Other new types remain imported but not integrated into physical road shape, routing or traffic volumes. No invented geometry from missing
+or collision. Speed limits (105, property 2021) are applied as caps on simulated NPC targets only where all referenced intervals of a width object have complete, consistent, direction-independent coverage. Missing, conflicting, lane-specific or directional rules are not applied. Route transitions and unmatched stretches retain the previous simulation target. This does not enforce player speed or represent variable speed limits. ÅDT, wearing-layer surface and point speed-bump evidence now affect NPC behavior as described below. Other new types remain imported but not integrated into physical road shape or routing. No invented geometry from missing
 objects. Not all roads have complete NVDB coverage.
 
 ## Verification and scope
@@ -125,3 +127,39 @@ this slice. Source licensing must be checked before distributing a build.
 ### Existing road compiler correction
 
 NVDB 838, 583 and 241 now exhaust the existing cursor pagination implementation instead of reading only page one. Only emitted, usable primary width features suppress overlapping historical fallback widths. The raw digest now binds length-prefixed pages in cursor order, and each page has its own digest. Existing SHA-pinned production files are not modified; regenerate in a candidate workspace and validate before replacing them.
+
+## Norwegian NPC traffic policy (2026-12-15)
+
+Legal references: [vegtrafikkloven §§ 3 and 6](https://lovdata.no/dokument/NL/lov/1965-06-18-4),
+[trafikkreglene §§ 5, 7, 13](https://lovdata.no/dokument/SF/forskrift/1986-03-21-747),
+[SVV roundabout guidance](https://www.vegvesen.no/trafikkinformasjon/trafikksikkerhet/trafikkregler/kjoring-i-rundkjoringer/).
+This is a **simulation policy**, not certification of legal compliance.
+
+| Source / rule | Applied effect | Boundary |
+|---|---|---|
+| 105 / 2021 | Speed ceiling on matched NPC route intervals, anticipatory braking | No directional or lane-specific mapping, no invented limit |
+| 540 / 4623, 4621, 4624, 12083 | Same-year, complete bidirectional ÅDT on known width segments; length-weighted route average; bounded steady-state NPC count | Equal direction split and average speed are simulation assumptions. Long vehicle share preserved but not used to classify buses. No live flow/rush hour claim. Bus retained as scripted service. |
+| 241 / 8741, 1216 | Explicit wearing layer: gravel/asphalt driving policy | Unknown/multivalued/conflicting data excluded, bindlag excluded. No visual surface replacement or player tire change. |
+| 103 | Conservative 5 m/s advisory around source-matched points | Requires valid same-sequence position plus geometry within 4 m. Not actual measured bump dimensions or posted speed. |
+| 83 | Generic cover at explicitly own geometry | No measured lid size |
+| 79,39,596,91,573,977,856 | Source-only acquisition; audit role emitted | No invented drainage, traffic signals, legal turning rules, priority or direction topology |
+
+Weather-dependent reaction/stopping margin, curvature, following headway,
+pedestrian corridor braking (including walking player), NPC-NPC overlap
+prevention and one-at-a-time admission to the existing tagged single-lane
+roundabout are applied deterministically. The roundabout reservation is a
+conservative approximation to yielding to circulating traffic, not a full
+intersection controller. Existing fixed routes, endpoint wrapping, bus
+stops and model presentation remain; no general lane graph, actual traffic
+signal phase plan, full right-hand priority, stop-sign enforcement,
+overtaking, turn signals or bus pull-out priority yet. No autonomous
+crossing intention model or legal collision guarantee.
+
+`open-geodata` CI runs offline contracts and a separate bounded live
+NVDB acquisition check. It reports type-level counts, unplaced objects,
+objects outside the clip and the declared runtime role. Nonempty speed
+rule output is required; successful download is not runtime acceptance.
+No generated candidate data is promoted automatically. New paginated
+road artifact version is recognized explicitly by preview staging/runtime;
+legacy pinned artifact remains accepted. Verify both browser backends
+and exact route matches before deployment.
