@@ -101,7 +101,8 @@ export function initCitizen(p){
   p.role=roles[p.style%roles.length];p.serial=0;p.activity='walk';p.timer=p.style===0?0:hash(p.style)*2;
   p.stall=0;p.socialPartner=null;p.busObserved=null;
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.runBlend=0;p.gaitStrength=0;p.vx=0;p.vz=0;p.lookYaw=null;p.goal=null;p.itinerary=[];p.face=null;
-  p.lateral=p.offset*(p.dir>0?1:-1);
+  const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
+  p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
   initRoutine(p);
 }
 export function citizenPose(p,useFace=true){
@@ -136,7 +137,7 @@ export function stepCitizen(p,network,dt,context={}){
   if(p.timer>0){
     p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;p.gaitStrength=Math.max(0,p.gaitStrength-dt*3);p.runBlend=Math.max(0,p.runBlend-dt*2);
     if(Number.isFinite(p.lookYaw)){const old=p.face??before.yaw;p.face=old+clamp(angle(p.lookYaw,old),-dt*2.4,dt*2.4);}
-    if(p.timer===0){p.activity='walk';p.socialPartner=null;p.busObserved=null;}
+    if(p.timer===0){p.activity='walk';p.socialPartner=null;p.busObserved=null;p.lookYaw=null;}
     return;
   }
   if(!p.itinerary.length){
@@ -148,7 +149,8 @@ export function stepCitizen(p,network,dt,context={}){
   if(leg.path!==p.path){p.path=leg.path;p.m=leg.dir>0?0:p.path.length;}
   p.dir=leg.dir;
   if(p.itinerary.length===1&&Math.abs(p.m-leg.end)<.006){arrive(p);return;}
-  const desiredOffset=p.offset*(p.dir>0?1:-1);
+  const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
+  const desiredOffset=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
   const previousLateral=p.lateral;
   // Do not walk backward on a path to avoid a car; wait for the gap.
   const jog=p.role==='jogger'&&context.rain<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
@@ -177,7 +179,7 @@ export function stepCitizen(p,network,dt,context={}){
   if(context.blocked?.(next.x,next.z,.28)){p.lateral=previousLateral;p.actualSpeed=0;p.activity='yield';return;}
   const metres=dist(before,next);
   p.runBlend+=clamp((jog?clamp((p.actualSpeed-1.5)/1.2,0,.85):0)-p.runBlend,-2*dt,2*dt);
-  const strength=clamp(p.actualSpeed/1.35,0,1);
+  const strength=clamp(Math.max(p.actualSpeed,dt>0?metres/dt:0)/1.35,0,1);
   p.gaitStrength+=clamp(strength-p.gaitStrength,-3*dt,3*dt);
   p.travelled+=metres;
   p.gait+=metres*Math.PI/Math.max(.25,stepLength(p.runBlend)*Math.max(.4,p.gaitStrength));
