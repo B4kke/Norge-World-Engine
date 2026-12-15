@@ -1068,3 +1068,64 @@ the recognized Rasterio EPSG authority for both horizontal and vertical
 validation and accepts the compound CRS in exactly aligned loading.
 Regression checks actual GeoTIFF serialization and rejects mismatched
 horizontal CRS and vertical declaration. Actual probe passed at 7f4e01e (49644553408), with 51 reconstruction tests (49644553423) and baseline (49644553400). The two overlapping 100m samples exposed 13,197 and 3,642 new conflicts respectively, with 64,947 combined cells selected from secondary class-2 LiDAR. No new valid ground coverage; primary DTM was already near complete. Non-overlap samples were unchanged. The data prove ingestion and selection, not improved terrain accuracy. Independent real-data roof/vegetation and multi-photo fusion remain open.
+
+
+## Phase 20: raw-supported terrain conflict preview
+
+The preceding pairwise ground audit (2020387, real run 49647378578)
+found that the two DTM surfaces differ more than the overlapping
+class-2 LiDAR gridded values in both overlap samples. DTM-to-DTM absolute
+P90: 0.196m / 0.110m; raw-to-raw same-cell absolute P90: 0.120m / 0.100m
+(centre / Ramstad). Original-XY comparison to own DTM has absolute P90
+0.034m / 0.036m for 416, 0.013m / 0.015m for 417. Parent/derived
+agreement is not independent accuracy evidence. The cause of the
+raster disagreements is not yet established.
+
+Set `raw_supported_ground_preview: true` with
+`multisource_ground_fusion: true`. Each participating raw LiDAR source
+must declare an explicit, distinct `ground_campaign` string; duplicate
+campaign identifiers and identical file digests fail closed. Callers
+must verify this identity; the compiler cannot authenticate whether
+two differently named surveys share original observations or control.
+The raw source files are not altered. There is no new datum or epoch rule.
+
+For disputed cells only, build separate local class-2 models on
+globally anchored 1m patches from 0.5m spatial bins at original XY.
+Search radius 2.5m, at least 16 bins, rank/conditioning checks,
+robust development fit, reserved spatially ordered holdout P90 <=0.12m,
+all-bin P90 <=0.12m, slope <=1.0. Each queried cell must be inside the
+training convex hull and within 0.85m of a supported bin. Require
+two or more supported campaigns agreeing within 0.15m and a unique
+existing DTM value within 0.12m of every supported model. Reject
+ambiguous choices, missing support, or conflicting campaign estimates.
+The metric defaults are experimental, not nationally calibrated.
+The held-out bins are within each survey, not independent field truth.
+No fitted offsets, averaging, extrapolation, or recursive recovery.
+
+The exported grids `ground_conflict_preview_height`,
+`ground_conflict_preview_source`, `ground_conflict_preview_reason`
+are separate diagnostics (NaN/0 outside a selected conflict). Reasons:
+0 not disputed, 1 insufficient support, 2 campaign disagreement,
+3 no supported DTM, 4 ambiguous DTM, 5 uniquely supported DTM.
+Source codes are listed under
+`multisource_ground_fusion.raw_supported_preview.source_codes`.
+Original ground candidate, source/conflict grids, buildings and runtime
+exports are not changed. The diagnostic is not automatically consumed
+by the renderer. Use sufficient halo; patch support near incomplete
+tile boundaries can be rejected.
+
+The real release probe now runs the same method on the four existing
+100m windows, with separate original class-2 points per release campaign.
+At 4edf02b, real run 49649124968 passed but selected zero of 16,850
+combined-conflict cells (13,197 centre overlap, 3,652 Ramstad overlap,
+1 Ramstad non-overlap). The previous 16,839 figure counted newly
+introduced conflicts, not all combined conflicts. The two overlap
+samples failed local dual-campaign support. This is a negative
+geometric result, not a successful terrain repair. Synthetic positive,
+bias, ambiguity, missing-support, determinism and immutable-mask
+regressions passed (53 tests, 49649125076). Later review adds explicit
+campaign identity validation, end-to-end non-mutation assertions and
+campaign-level rejection counts (ccfceb2). Do not relax the thresholds
+merely to raise coverage. Next gate: use actual footprint geometry
+and separate photo campaign identities in building reconstruction
+against the unchanged primary terrain, recording per-object evidence.
