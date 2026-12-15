@@ -27,6 +27,7 @@ from .reconstruction_canopy_inference import infer_canopy_returns
 from .reconstruction_roof_detail import roof_detail
 from .reconstruction_completion import complete_from_surface
 from .reconstruction_segmented_roof import segmented_roof_preview
+from .reconstruction_roof_fusion import fuse_roof_evidence
 from .reconstruction_asset_fit import fit_tree_assets
 from .reconstruction_object_fit import object_candidates, building_fidelity, clearance_checker
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
@@ -177,6 +178,16 @@ def compile_candidate(manifest, root, *, grid_output=None):
     if features.get("type")!="FeatureCollection": raise ValueError("GeoJSON FeatureCollection required")
     photo_support=max([grid.cell,*provenance.get("photogeometry",{}).get("normalization",{}).get("native_pixel_size_m",[])])
     if density.get("photogeometry"):photo_support=max(photo_support,1.2/np.sqrt(float(density["photogeometry"])))
+    multisource_enabled=manifest.get("multisource_roof_previews") is True
+    source_scales={}
+    for name in roof_sources:
+        native=provenance[name].get("normalization",{}).get("native_pixel_size_m",[])
+        nominal=density.get(name)
+        source_scales[name]=max([grid.cell,*native,1.2/np.sqrt(float(nominal)) if nominal else (.5 if name=="lidar" else grid.cell)])
+    unclassified_roof_index=RoofPointIndex(xyz[np.isin(cls,[0,1])]) if multisource_enabled and xyz is not None else None
+    fused_roof_source=np.zeros(grid.shape,np.uint8) if multisource_enabled else None
+    fused_roof_height=np.full(grid.shape,np.nan) if multisource_enabled else None
+    fused_roof_overlap=np.zeros(grid.shape,bool) if multisource_enabled else None
     control_support=max(1.,photo_support)
     temporal_control=control_alignment(grid,surface.get("photogeometry"),terrain.get("lidar"),features,support_m=control_support) if temporal_enabled else {"status":"disabled"}
     spatial_enabled=temporal_enabled and manifest.get("spatial_temporal_control",True) is True
@@ -308,6 +319,41 @@ def compile_candidate(manifest, root, *, grid_output=None):
             completion.update(source="photogeometry",original_status=record["status"],
                               source_normalization=provenance["photogeometry"].get("normalization",{}))
             record["preview_completion"]=completion
+        if multisource_enabled:
+            # Independent source evidence counts, even for rejected models.
+            local_ground=ground["height"][r0:r1,c0:c1]
+            evidence={}
+            for name,z in surface.items():
+                a=z[r0:r1,c0:c1];valid=inside&np.isfinite(a)&np.isfinite(local_ground)
+                elevated=valid&(a-local_ground>1.8)&(a-local_ground<100)
+                evidence[name]={"observed_cells":int((inside&np.isfinite(a)).sum()),
+                    "paired_ground_cells":int(valid.sum()),"elevated_cells":int(elevated.sum()),
+                    "height_p95_m":float(np.quantile((a-local_ground)[elevated],.95)) if elevated.any() else None}
+            record["roof_source_evidence"]=evidence
+            if record["status"]!="historical-roof-withheld" and "photogeometry" in roof_sources:
+                lg,mixed,base,code,qa,sl=fuse_roof_evidence(grid,geom,ground["height"],roof_sources,source_scales,epochs,raw_index=unclassified_roof_index)
+                record["multisource_roof_evidence"]=qa
+                # Do not supersede an already accepted shell. Diagnostic
+                # fused cells are separate from canonical surface candidates.
+                if mixed is not None:
+                    used=code>0
+                    overlap=used&(fused_roof_source[sl]>0)
+                    fused_roof_overlap[sl]|=overlap
+                    take=used&~fused_roof_overlap[sl]
+                    fused_roof_source[sl][take]=code[take]
+                    fused_roof_height[sl][take]=mixed[take]
+                    fused_roof_source[sl][fused_roof_overlap[sl]]=0
+                    fused_roof_height[sl][fused_roof_overlap[sl]]=np.nan
+                old_preview=record.get("preview_completion",{})
+                if (manifest.get("complete_building_previews") is True and mixed is not None and qa.get("admitted_donor_cells",0)>0
+                    and record.get("shell",{}).get("status")!="candidate" and old_preview.get("status")!="preview-candidate"):
+                    # The coarsest contributing source governs support.
+                    scale=max(source_scales[name] for name in ("photogeometry","lidar","dom") if name=="photogeometry" or qa["donors"].get(name,{}).get("admitted_cells",0)>0)
+                    candidate=segmented_roof_preview(lg,geom,mixed,base,support_cell=scale)
+                    candidate.update(method="compatible-multisource-piecewise-planar",source="multisource-roof-hypothesis",
+                        original_status=record["status"],source_contributions=qa,prior_completion_failure=old_preview)
+                    if candidate["status"]=="preview-candidate":record["preview_completion"]=candidate
+                    else:record["multisource_roof_attempt"]=candidate
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)
@@ -417,6 +463,15 @@ def compile_candidate(manifest, root, *, grid_output=None):
                       "hybrid_enabled":manifest.get("hybrid_asset_fitting") is True,
                       "sparse_enabled":sparse_enabled}
     grids={**mesh_grids,**cover_grids,**tree_grids,**raw_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
+    if multisource_enabled:
+        grids.update(roof_fusion_source=fused_roof_source,roof_fusion_height=fused_roof_height,roof_fusion_overlap=fused_roof_overlap)
+        # Export native source-pair heights, never derived from a selected
+        # surface with conflict cells erased.
+        if "dtm" in terrain:
+            for name,a in surface.items():
+                delta,negative_pair=relative_height(terrain["dtm"],a)
+                grids[name+"_minus_dtm"]=delta
+                grids[name+"_minus_dtm_negative"]=negative_pair
     temporal_report={"enabled":temporal_enabled,"acquisition":epochs,"ground_control":temporal_control,
         "authority":"experimental-feature-specific-epoch-policy-not-source-promotion"}
     if spatial_control is not None:
@@ -432,7 +487,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"temporal_fusion":temporal_report,"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"adaptive_building_foundations":manifest.get("adaptive_building_foundations") is True,"adaptive_roof_edges":manifest.get("adaptive_roof_edges") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"temporal_fusion":temporal_report,"multisource_roof_fusion":{"enabled":multisource_enabled,"source_codes":{"0":"absent-or-overlap","1":"photogeometry","2":"lidar","3":"dom"},"source_support_m":source_scales if multisource_enabled else {},"authority":"diagnostic-only"},"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"adaptive_building_foundations":manifest.get("adaptive_building_foundations") is True,"adaptive_roof_edges":manifest.get("adaptive_roof_edges") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
