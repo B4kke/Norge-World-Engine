@@ -1,3 +1,4 @@
+import {crowdIndex,walkingDecision} from './crowdMotion.mjs';
 import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './citizenLife.mjs';
 import {footPlacement} from './footPlacement.mjs';
 import * as T from 'three/webgpu';
@@ -427,25 +428,23 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     for(const p of people)if(p.goal)goalLoad.set(p.goal.id,(goalLoad.get(p.goal.id)??0)+1);
     socialClock+=dt;
     if(socialClock>=1){socialClock%=1;encounters+=socialEncounters(people,clock);}
-    const crowdGrid=new Map(),gridKey=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
-    for(const p of people){if(p.rag)continue;const pose=citizenPose(p),key=gridKey(pose.x,pose.z);if(!crowdGrid.has(key))crowdGrid.set(key,[]);crowdGrid.get(key).push({p,...pose});}
-    function yieldAt(before,ahead,p){
-      // Only slow for approaching vehicles whose footprint may intersect the
-      // next walking step. A stopped vehicle is not an infinite barrier.
-      for(const car of carContacts){
-        const speed=Math.hypot(car.vx??0,car.vz??0);if(speed<.8)continue;
-        for(const t of [0,.6,1.2]){
-          const dx=ahead.x-car.x-(car.vx??0)*t,dz=ahead.z-car.z-(car.vz??0)*t;
-          if(Math.abs(dx*car.fx+dz*car.fz)<car.halfLength+.65&&Math.abs(dx*(-car.fz)+dz*car.fx)<car.halfWidth+.45)return true;
-        }
-      }
-      const cx=Math.floor(ahead.x/4),cz=Math.floor(ahead.z/4);
-      for(let x=cx-1;x<=cx+1;x++)for(let z=cz-1;z<=cz+1;z++)for(const q of crowdGrid.get(x+':'+z)??[]){
-        if(q.p===p)continue;
-        const d=Math.hypot(ahead.x-q.x,ahead.z-q.z),old=Math.hypot(before.x-q.x,before.z-q.z);
-        if(d<.58&&d<old-.025&&(q.p.timer>0||q.p.dir===p.dir||p.style>q.p.style))return true;
-      }
-      return false;
+    const records=people.map(p=>{
+      if(p.rag){const pos=p.rag.positions().pelvis;return {id:p.style,x:pos[0],z:pos[2],vx:0,vz:0,radius:.8};}
+      return {id:p.style,...citizenPose(p),vx:p.vx,vz:p.vz,radius:.55};
+    });
+    // Include the player as a normal pedestrian or a moving vehicle.
+    if(player?.mode==='walk')records.push({id:'player',x:player.x,z:player.z,vx:player.walkVX??0,vz:player.walkVZ??0,radius:.62});
+    const cars=carContacts.slice();
+    if(player?.mode==='car'){
+      const fx=Math.sin(player.yaw),fz=-Math.cos(player.yaw);
+      cars.push({id:'player',x:player.x,z:player.z,fx,fz,halfLength:2.35,halfWidth:.98,vx:fx*player.speed,vz:fz*player.speed});
+    }
+    const nearby=crowdIndex(records);
+    function motion(p,options){
+      const pos=citizenPose(p);
+      const neighbors=nearby(pos.x,pos.z,7);
+      const vehicles=cars.filter(c=>Math.hypot(pos.x-c.x,pos.z-c.z)<c.halfLength+5+1.5*Math.hypot(c.vx??0,c.vz??0));
+      return walkingDecision(p,{...options,neighbors,cars:vehicles,blocked});
     }
     camera.getWorldDirection(forward);
     for(const p of people){
@@ -461,9 +460,9 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
       if(p.activity==='wait-bus'&&p.timer>0){
         const pos=citizenPose(p);
         const bus=carContacts.find(b=>b.busDwell&&Math.hypot(b.x-pos.x,b.z-pos.z)<14);
-        if(bus){p.busObserved=bus.id;p.face=Math.atan2(bus.x-pos.x,pos.z-bus.z);}
+        if(bus){p.busObserved=bus.id;p.lookYaw=Math.atan2(bus.x-pos.x,pos.z-bus.z);}
       }
-      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,yieldAt,goalLoad});
+      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad});
       const pose=citizenPose(p);
       const distance=Math.hypot(pose.x-camera.position.x,pose.z-camera.position.z);
       if(distance>reach||blocked(pose.x,pose.z,.29))continue;
@@ -492,7 +491,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         continue;
       }
       model.pose({...pose,ground:ground(pose.x,pose.z),
-        phase:p.gait+p.stride,clock:clock+p.stride,strength:T.MathUtils.clamp(p.actualSpeed/1.5,0,1),runBlend:p.activity==='jog'?.8:0,activity:p.activity});
+        phase:p.gait+p.stride,clock:clock+p.stride,strength:p.gaitStrength,runBlend:p.runBlend,activity:p.activity});
       if(p.getup){
         p.getup.t+=dt;
         const k=T.MathUtils.smoothstep(Math.min(1,p.getup.t/1.1),0,1);
@@ -518,7 +517,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     return people.map(p=>{
       if(p.rag){const pos=p.rag.positions().pelvis;return {x:pos[0],z:pos[2]};}
       const pose=citizenPose(p,false);
-      return {...pose,vx:Math.sin(pose.yaw)*p.actualSpeed,vz:-Math.cos(pose.yaw)*p.actualSpeed};
+      return {...pose,vx:p.vx,vz:p.vz};
     }).filter(p=>!blocked(p.x,p.z,.29));
   }
   return {trafficContacts,activePlayer,cycleAvatar,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,
