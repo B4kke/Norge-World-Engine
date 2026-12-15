@@ -670,3 +670,11 @@ Implemented opt-in hybrid fitting, independently sampled tree roots and crown-sl
 - **Result / evidence:** 42 reconstruction tests passed at f3c5bd7 (run 49594183405); prior baseline passed at 320a110 (49593668700); final baseline status at handoff: success. Review hardened native support scale, historical roof evidence requirement, GLB conflict provenance and historical tree export gates. No real acquisition metadata or local GPU validation, no calibrated change classifier or runtime promotion.
 - **Changed:** reconstruction_temporal.py, reconstruction_cli.py, reconstruction_scene.py, reconstruction_runtime_plan.py, synthetic tests, documentation.
 - **Next:** verify source acquisition intervals on Frank's local data and measure actual Ramstad temporal decisions against original evidence.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 phase 15
+- **What:** spatially adaptive ground-control hypotheses and object-local decisions, native source support metadata and coverage, shared tree geometry contract with per-record quarantine, independent test fold for two-plane roof-edge candidates, georeferenced rejection diagnostics.
+- **Why:** local A/B report at 060ca88 identified broad control contamination, zero epoch selections and a 71.55m aggregate crown blocking export. No site-specific exceptions.
+- **Result / evidence:** 46 reconstruction tests passed on final reviewed code 1afdf07 (49606806678); DTM multi-tile plan passed (49606806609); baseline success at handoff. The first crop test removed required controls; test revised to retain relevant support and explicitly distinguish incomplete halos. No actual data validation, registration correction, calibrated uncertainty, or claim of complete roof reconstruction.
+- **Changed:** reconstruction_spatial_control.py, reconstruction_temporal.py, reconstruction_cli.py, reconstruction_tree_contract.py, reconstruction_asset_fit.py, reconstruction_runtime_plan.py, reconstruction_completion.py, tests, docs.
+- **Next:** real-data A/B with source-native metadata and sufficient halo across test areas; verify independent stable controls and compare object decisions.
