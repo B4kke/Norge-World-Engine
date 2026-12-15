@@ -694,6 +694,16 @@ class ReconstructionTests(unittest.TestCase):
             newer=compile_candidate(m,root)["buildings"][0]
             self.assertNotEqual(newer.get("preview_completion",{}).get("status"),"preview-candidate")
             self.assertEqual(newer["historical_roof_attempt"]["reason"],"photo-observations-present")
+            # A declared photo campaign may legitimately have no coverage in this tile.
+            raster("photo",np.full(g.shape,np.nan))
+            m["sources"]["photogeometry"]["sha256"]=digest(root/"photo.tif")
+            with self.assertRaisesRegex(ValueError,"empty raster"):compile_candidate(m,root)
+            m["sources"]["photogeometry"]["allow_empty_tile"]=True
+            empty=compile_candidate(m,root)
+            self.assertEqual(empty["sources"]["photogeometry"]["tile_coverage"],"none")
+            self.assertEqual(empty["buildings"][0]["preview_completion"]["status"],"preview-candidate")
+            m["sources"]["photogeometry"]["sha256"]="0"*64
+            with self.assertRaisesRegex(ValueError,"source digest mismatch"):compile_candidate(m,root)
             del m["sources"]["photogeometry"]
             # Historical rivals with a conflicting height cannot be blended.
             raster("extra-dom",np.where(inside,roof+2,base))
