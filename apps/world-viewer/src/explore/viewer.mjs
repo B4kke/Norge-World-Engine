@@ -1,6 +1,7 @@
 import trial from '../../../../engine/world/nannestad/dtm-comparison.json';
 import trialUrl from '../../../../engine/world/nannestad/dtm-comparison.bin?url';
 import {terrainTrial} from './terrainTrial.mjs';
+import {loadOpenGeodata,addOpenRoadDetails} from './openGeodataRuntime.mjs';
 import {retailPaved,plazaObstacles} from './westPlaza.mjs';
 import { pilotTiles } from './pilotTiles.mjs';
 import { streetRow,streetGarden,teieCurbs,gardens,alleyPaved } from './teiealleen.mjs';
@@ -153,6 +154,9 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     report('Laster nærområdet …');
     const ring=await track('neighbourhood',()=>neighbourhood(read,terrain));
     const ground=ring.ground;
+    const openGeo=await loadOpenGeodata(read,ring.bounds);
+    app.dataset.openGeodataSources=String(openGeo.sources.length);
+    app.dataset.openNvdbFeatures=String(openGeo.features.length);
     paths.push(...ring.paths);
     district.crowns.push(...ring.crowns);
     horizon(scene,context,ground,origin[2]);
@@ -173,7 +177,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     const audio=createLandscapeAudio();
     let weather=DEFAULT_WEATHER;
     const [mask, plantAssets, realTrees, fleet, personModels]=await Promise.all([
-      track('surfaces',()=>surfaces(scene,terrain,materials,district,cover,profile,checked,ring)),
+      track('surfaces',()=>surfaces(scene,terrain,materials,district,cover,profile,checked,ring,openGeo)),
       track('plants',()=>loadPlantTextures(checked)),
       track('trees',()=>loadRealTreeAssets(profile.vegetationTier,wind,read)),
       track('vehicles',()=>loadFleet(read,profile)),
@@ -197,7 +201,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       district.understory.push([e+r*Math.cos(a),n+r*Math.sin(a),height,.06,1.18+.15*Math.cos(i*17),1.4]);
     }
     schoolPlanting(origin,district.understory);
-    const vegetation=plants(scene,terrain,streetDistrict,ground,mask,profile,plantAssets,realTrees,wind);
+    const vegetation=plants(scene,terrain,streetDistrict,ground,mask,profile,plantAssets,realTrees,wind,openGeo);
     report('Laster bygninger og gateinventar …');
     const facades=await track('buildings',()=>architecture({checked:read,profile,wings:wings.wings,profiles:landmarks.profiles,scene,features,terrain,ground,materials,segments}));
     outerBuildings(scene,ring,materials);
@@ -226,6 +230,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     }
     const street=streetLayer({...extra.street_detail,features:centralLines},terrain);
     const outerStreet=streetLayer({...ring.details,features:outerLines},ring.terrain);
+    app.dataset.openNvdbManholes=String(addOpenRoadDetails(scene,openGeo,origin,ground,ring.bounds));
     features.push(...ring.buildings);
     const vehicleId=cars.includes(params.get('vehicle'))?params.get('vehicle'):cars[0];
     const vehicle=fleet.create(vehicleId,0);scene.add(vehicle.car);
@@ -296,6 +301,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       screenSpaceReflectionsResolutionScale:.5}}) : null;
     ui.get('#credit').textContent=[...manifest.attribution,'Poly Haven: HDRI og teksturerte vegetasjonsmodeller (CC0) · Kjøretøy og vegetasjon bearbeidet fra vinish.dev (CC BY 4.0) · Fotgjengere med CC0-grunnlag fra MakeHuman, Toigo/MRT og Cortu Johnstone · Eirik modellert i Blender · KI-genererte teksturreferanser · '+backend].join(' ');
     ui.get('#facts').textContent=(direct?'Forsøk med Kartverkets WCS-høyder i sentrum. ':'')+`3 × 3 km · ${buildingsLayer.features.length+ring.buildings.length} registrerte bygningsomriss, ${district.roof_candidates.length} mulige takflater, ${district.crowns.length} mulige trekroner med avstandsbasert 3D og ${street.stats.sign_point_count+outerStreet.stats.sign_point_count} skiltpunkter. For ${lamps.adjusted} lyspunkter er avstanden fra veimidten anslått fra oppgitt veiside. Høyde i dronevisningen er over bakken. Gående, trafikk, vær og slitasje er simulert. Utenfor sentrum er husene enkle volumer.`;
+    if(openGeo.sources.length)ui.get('#facts').textContent+=' Supplerende kartlag: '+openGeo.sources.map(s=>s.attribution+' ('+s.license+')').join('; ')+'. Treslag og materialvalg er avledede visualiseringer.';
     let lighting=settings;
     function applyLighting(prefs){
       lighting=prefs;
