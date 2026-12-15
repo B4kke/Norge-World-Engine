@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/real-source-release-inventory.yml'
       - 'engine/compiler/src/nwe_compiler/reconstruction_release_inventory.py'
+      - 'engine/compiler/src/nwe_compiler/reconstruction_release_ground_probe.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,10 +46,14 @@ jobs:
       - name: Inspect actual data headers
         run: |
           python -m nwe_compiler.reconstruction_release_inventory "$RUNNER_TEMP/nwe-source-archives/nannestad-sentrum-kartverket-1km.zip" "$RUNNER_TEMP/nwe-source-archives/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-source-archives/inventory.json"
+      - name: Probe real terrain fusion on four coverage-selected tiles
+        run: |
+          python -m nwe_compiler.reconstruction_release_ground_probe "$RUNNER_TEMP/nwe-source-archives/nannestad-sentrum-kartverket-1km.zip" "$RUNNER_TEMP/nwe-source-archives/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-source-archives/ground-probe.json"
       - uses: actions/upload-artifact@v4
         with:
           name: real-source-header-inventory
           path: |
             ${{ runner.temp }}/nwe-source-archives/inventory.json
             ${{ runner.temp }}/nwe-source-archives/release.json
+            ${{ runner.temp }}/nwe-source-archives/ground-probe.json
           retention-days: 7
