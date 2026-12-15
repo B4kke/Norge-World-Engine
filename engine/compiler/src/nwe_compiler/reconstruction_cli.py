@@ -1,0 +1,136 @@
+"""Candidate compiler for one explicitly aligned tile, offline only.
+
+The caller supplies the source contract. Unknown datum is rejected.
+No resampling, source promotion, or renderer-specific geometry here.
+"""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import numpy as np
+import rasterio
+from shapely.geometry import shape, Polygon
+from .canonical import canonical_bytes
+from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height
+from .reconstruction_roof import fit_roof, roof_facets
+
+def digest(path):
+    h=hashlib.sha256()
+    with open(path,"rb") as stream:
+        for chunk in iter(lambda:stream.read(1024*1024),b""): h.update(chunk)
+    return h.hexdigest()
+
+def load_raster(path,grid):
+    with rasterio.open(path) as ds:
+        expected=(grid.cell,0,grid.west,0,-grid.cell,grid.north)
+        if ds.crs is None or ds.crs.to_epsg()!=25832 or ds.count!=1 or (ds.height,ds.width)!=grid.shape or tuple(ds.transform)[:6]!=expected:
+            raise ValueError("raster not exactly aligned EPSG:25832: "+str(path))
+        a=ds.read(1,masked=True).astype(np.float64).filled(np.nan)
+        if not np.isfinite(a).any(): raise ValueError("empty raster "+str(path))
+        return a
+
+def compile_candidate(manifest, root):
+    if manifest.get("horizontal_crs")!="EPSG:25832" or manifest.get("vertical_datum")!="NN2000":
+        raise ValueError("explicit EPSG:25832 / NN2000 required")
+    grid=Grid(**manifest["grid"])
+    if grid.width*grid.height>4_000_000: raise ValueError("tile exceeds 4 million cells; partition before compile")
+    allowed={"dtm","dom","lidar","photogeometry","footprints"}
+    sources=manifest["sources"]
+    if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
+    paths={}; provenance={}
+    for name,source in sorted(sources.items()):
+        if source.get("horizontal_crs")!="EPSG:25832" or (name!="footprints" and source.get("vertical_datum")!="NN2000"):
+            raise ValueError("source datum/CRS missing or mismatched: "+name)
+        if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
+            raise ValueError("source provenance incomplete: "+name)
+        path=(root/source["path"]).resolve()
+        actual=digest(path)
+        if actual!=source["sha256"]: raise ValueError("source digest mismatch: "+name)
+        paths[name]=path
+        provenance[name]={k:source[k] for k in ("dataset","snapshot","license","attribution","sha256","horizontal_crs")}
+        if name!="footprints": provenance[name]["vertical_datum"]=source["vertical_datum"]
+    terrain={}; surface={}; roof_sources={}
+    if "dtm" in paths: terrain["dtm"]=load_raster(paths["dtm"],grid)
+    if "dom" in paths:
+        surface["dom"]=load_raster(paths["dom"],grid)
+        roof_sources["dom"]=surface["dom"]
+    if "lidar" in paths:
+        # Normalized NPZ only; LAZ conversion is a separate explicit transform.
+        with np.load(paths["lidar"],allow_pickle=False) as data:
+            layers=lidar_layers(grid,data["xyz"],data["classification"])
+        terrain["lidar"]=layers["ground"]; surface["lidar"]=layers["surface"]; roof_sources["lidar"]=layers["roof"]
+    else: layers={}
+    if "photogeometry" in paths:
+        surface["photogeometry"]=load_raster(paths["photogeometry"],grid)
+        roof_sources["photogeometry"]=surface["photogeometry"]
+    if not terrain or not surface: raise ValueError("ground and surface evidence required")
+    # These are conservative experiment settings, not a source-approval policy.
+    ground=fuse_candidates(grid,terrain,tolerance_m=.35,priority=[k for k in ("lidar","dtm") if k in terrain])
+    top=fuse_candidates(grid,surface,tolerance_m=.8,priority=[k for k in ("photogeometry","lidar","dom") if k in surface])
+    nhm,negative=relative_height(ground["height"],top["height"])
+    features=json.loads(paths["footprints"].read_text(encoding="utf-8"))
+    if features.get("type")!="FeatureCollection": raise ValueError("GeoJSON FeatureCollection required")
+    buildings=[]; seen=set()
+    for feature in features["features"]:
+        ident=str(feature.get("id") or feature.get("properties",{}).get("source_id") or "")
+        if not ident or ident in seen: raise ValueError("unique footprint ID required")
+        seen.add(ident)
+        geom=shape(feature["geometry"])
+        if not isinstance(geom,Polygon) or not geom.is_valid or geom.is_empty:
+            buildings.append({"source_id":ident,"status":"unsupported-footprint"});continue
+        west,south,east,north=geom.bounds
+        c0=max(0,int(np.floor((west-grid.west)/grid.cell)));c1=min(grid.width,int(np.ceil((east-grid.west)/grid.cell)))
+        r0=max(0,int(np.floor((grid.north-north)/grid.cell)));r1=min(grid.height,int(np.ceil((grid.north-south)/grid.cell)))
+        if c1<=c0 or r1<=r0:
+            buildings.append({"source_id":ident,"status":"outside-tile"});continue
+        # Do not fit clipped footprints as complete buildings.
+        if west<grid.west or east>grid.west+grid.width*grid.cell or north>grid.north or south<grid.north-grid.height*grid.cell:
+            buildings.append({"source_id":ident,"status":"partial-footprint"});continue
+        row,col=np.mgrid[r0:r1,c0:c1]
+        x=grid.west+(col+.5)*grid.cell; y=grid.north-(row+.5)*grid.cell
+        from shapely import contains_xy
+        inside=contains_xy(geom,x,y)
+        # Independently fit each source. A high-quality fit cannot erase a
+        # disagreement between sensors; retain source-level evidence.
+        fits={}
+        for name,a in roof_sources.items():
+            z=a[r0:r1,c0:c1]; g=ground["height"][r0:r1,c0:c1]
+            valid=inside&np.isfinite(z)&np.isfinite(g)&(z-g>1.8)&(z-g<100)
+            fits[name]=fit_roof(np.column_stack((x[valid],y[valid],z[valid])),geom,cell=grid.cell)
+        good=[(name,m) for name,m in fits.items() if m["status"]=="inferred"]
+        record={"source_id":ident,"fits":fits,"status":"unresolved"}
+        if good:
+            good.sort(key=lambda item:(item[1]["holdout_rmse_m"],item[0]))
+            name,model=good[0]
+            from .reconstruction_roof import height_at
+            sample_x=x[inside]; sample_y=y[inside]
+            disagreements=[float(np.sqrt(np.mean([(height_at(model,a,b)-height_at(m,a,b))**2 for a,b in zip(sample_x,sample_y)]))) for _,m in good[1:]]
+            if any(d>.55 for d in disagreements):
+                record.update(status="source-conflict",model_disagreement_rmse_m=disagreements)
+            else:
+                record.update(status="inferred",selected_source=name,model=model,model_disagreement_rmse_m=disagreements,
+                              roof_triangles=roof_facets(model,geom))
+        buildings.append(record)
+    def finite_count(a): return int(np.isfinite(a).sum())
+    return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
+            "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
+            "settings":{"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55},
+            "metrics":{"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
+                       "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
+                       "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
+            "buildings":sorted(buildings,key=lambda b:b["source_id"])}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("manifest",type=Path);p.add_argument("output",type=Path)
+    args=p.parse_args()
+    if args.output.exists(): raise ValueError("refusing to overwrite existing candidate")
+    manifest=json.loads(args.manifest.read_text(encoding="utf-8"))
+    result=compile_candidate(manifest,args.manifest.parent.resolve())
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    payload=canonical_bytes(result)
+    with args.output.open("xb") as out: out.write(payload)
+    print(json.dumps({"status":"EXPERIMENT_ONLY","sha256":hashlib.sha256(payload).hexdigest(),"metrics":result["metrics"]}))
+
+if __name__=="__main__": main()
