@@ -113,11 +113,11 @@ class SpatialGroundControl:
                    quadrants=quadrants,nearest_control_m=float(dist.min()))
         if rec["control_bins"]<20 or quadrants<3 or dist.min()>15:return rec
         stats=_stats(np.concatenate(values));rec.update(stats)
-        # Withhold one block at a time. Also require the nearest block to
+        # Withhold each spatial quadrant in turn. Require the nearest block to
         # pass, preventing a large consistent area masking nearby bias.
         nearest=int(np.argmin(dist));near=_stats(values[nearest])
-        # At most ~200 blocks at the fixed metric radius; bounded work.
-        loo=[_stats(np.concatenate([d for j,d in enumerate(values) if j!=i])) for i in range(len(values))]
+        groups=(delta[:,0]>=0).astype(int)+2*(delta[:,1]>=0)
+        loo=[_stats(np.concatenate([d for j,d in enumerate(values) if groups[j]!=i])) for i in np.unique(groups)]
         rec.update(nearest_block=near,holdout_median_abs_max_m=max(abs(v["median_delta_m"]) for v in loo),
                    holdout_absolute_p90_max_m=max(v["absolute_p90_m"] for v in loo))
         rec["status"]="consistent" if _consistent(stats) and _consistent(near) and all(_consistent(v) for v in loo) else "inconsistent"
