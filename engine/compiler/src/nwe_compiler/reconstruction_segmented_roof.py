@@ -158,6 +158,10 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
         if np.linalg.norm(gradient)>2.5:return reject("unsupported-roof-gradient")
     roof=_facets(poly,hinges,origin,coef,z0)
     if not roof:return reject("empty-roof-topology")
+    for tri in roof:
+        q=np.asarray(tri)[:,:2].mean(axis=0)-origin
+        region=sum((1<<i) for i,(n,o) in enumerate(hinges) if q@n>o)
+        if not np.any(regions==region):return reject("unobserved-roof-region")
     # Ground evidence at the footprint perimeter, not an invented flat base.
     ring=contains_xy(poly.buffer(max(.6,2*grid.cell)).difference(poly),x,y)&np.isfinite(gg)
     ground_xy=np.column_stack((x[ring],y[ring]));ground_z=gg[ring]
@@ -165,14 +169,34 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
     gt=cKDTree(ground_xy)
     if gt.query(boundary)[0].max()>max(1.,3*grid.cell):return reject("perimeter-ground-gap")
     from .reconstruction_completion import local_boundary_height
-    def ground_at(e,n):
-        q=np.array([e,n])-origin
-        if gt.query(q)[0]>max(1.,3*grid.cell):return None
-        est=local_boundary_height(q,ground_xy,ground_z,gt,radius=max(1.,3*grid.cell),gradient_limit=1.5,residual_limit=.35)
-        return None if est is None else est[1]
-    # Reject unsupported intermediate ground along the polygon edge too.
-    for q in boundary:
-        if ground_at(*(q+origin)) is None:return reject("unsupported-perimeter-ground")
+    # Interior ridge intersections also need a floor elevation. A perimeter
+    # sampler alone cannot supply that. Use a validated plane or interpolate
+    # supported boundary heights, explicitly an inferred underside.
+    base_design=np.column_stack((np.ones(len(ground_xy)),ground_xy))
+    base=robust_fit(base_design,ground_z)
+    if base is None:return reject("unsupported-ground-plane")
+    ground_p95=float(np.quantile(np.abs(base_design@base-ground_z),.95))
+    report["ground_p95_m"]=ground_p95
+    if ground_p95<=.35 and np.linalg.norm(base[1:])<=.6:
+        def ground_at(e,n):
+            q=np.array([e,n])-origin
+            return float(base[0]+q@base[1:])
+        report["ground_authority"]="perimeter-supported-plane-inferred-floor"
+    else:
+        from scipy.interpolate import LinearNDInterpolator
+        from scipy.spatial import QhullError
+        estimates=[local_boundary_height(q,ground_xy,ground_z,gt,radius=max(1.,3*grid.cell),gradient_limit=1.5,residual_limit=.35) for q in boundary]
+        if any(v is None for v in estimates):return reject("unsupported-perimeter-ground")
+        heights=np.asarray([v[1] for v in estimates])
+        try:interp=LinearNDInterpolator(boundary,heights)
+        except QhullError:return reject("unsupported-foundation-interpolation")
+        def ground_at(e,n):
+            q=np.array([e,n])-origin
+            value=float(interp(q)[0])
+            if np.isfinite(value):return value
+            d=np.linalg.norm(boundary-q,axis=1);i=int(np.argmin(d))
+            return float(heights[i]) if d[i]<=1e-6 else None
+        report["ground_authority"]="perimeter-interpolated-inferred-floor"
     shell=closed_building_shell(roof,ground_at)
     if shell["status"]!="candidate":return reject("shell-"+shell["status"])
     # Validate exact projected coverage of the constrained roof.
