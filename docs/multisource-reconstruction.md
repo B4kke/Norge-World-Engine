@@ -86,5 +86,5 @@ https://epsg.io/5941
 The initial CI failure was NumPy's removed 2D cross product; replaced by
 an explicit planar determinant. Fix-only reconstruction and baseline CI
 passed (7e3817f). Expanded eight-test synthetic reconstruction CI passed
-(e01fec7); the later optional terrain interpolation and grid export require
-their own CI gate. No actual Ramstad coverage or performance evidence yet.
+(e01fec7); the later nine-test reconstruction and baseline CI also passed (4378db9),
+including optional terrain interpolation and grid export. No actual Ramstad coverage or performance evidence yet.
