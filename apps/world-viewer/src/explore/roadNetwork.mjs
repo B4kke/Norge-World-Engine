@@ -27,7 +27,7 @@ export function buildRoadNetwork(paths,origin,limits=new Map(),surfaces=new Map(
     if(a===b||dist(a.point,b.point)<.05)return;
     const key=a.id+':'+b.id;if(seen.has(key))return;seen.add(key);
     const e={id:edges.length,a,b,length:dist(a.point,b.point),parking,width,source,
-      speed:parking?10:width<4?20:limits.get(source)??null,surface:surfaces.get(source)??null};
+      speed:limits.get(source)??null,advisory:parking?10:width<4?20:null,surface:surfaces.get(source)??null};
     edges.push(e);a.out.push(e);
   }
   for(const p of paths){
@@ -74,7 +74,7 @@ export function networkTrips(graph,limit=26){
     return {chain,length};
   }
   function points(chain){
-    const tuple=(node,e)=>[...node.point,e.width>=5.6?e.width*.23:0,e.speed,e.source,null,e.surface];
+    const tuple=(node,e)=>[...node.point,e.width>=5.6?e.width*.23:0,e.speed,e.source,null,e.surface,e.advisory];
     return [tuple(chain[0].a,chain[0]),...chain.map(e=>tuple(e.b,e))];
   }
   for(const e of order){
