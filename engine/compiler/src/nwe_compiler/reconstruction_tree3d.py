@@ -6,7 +6,7 @@ crown and ground is valid. No nearest-tree assignment across missing data.
 from __future__ import annotations
 import numpy as np
 
-def tree_profiles(grid, xyz, classification, ground, labels, crowns, *, ground_inferred_mask=None):
+def tree_profiles(grid, xyz, classification, ground, labels, crowns, *, ground_inferred_mask=None,inferred_canopy_mask=None):
     xyz=np.asarray(xyz,dtype=np.float64); cls=np.asarray(classification)
     g=np.asarray(ground,dtype=float); labels=np.asarray(labels)
     if xyz.ndim!=2 or xyz.shape[1]!=3 or cls.shape!=(len(xyz),):
@@ -18,27 +18,31 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns, *, ground_i
     if len(xyz)>8_000_000: raise ValueError("point budget exceeded")
     ids={int(c["crown_id"]):c for c in crowns}
     if len(ids)!=len(crowns) or any(i<=0 for i in ids): raise ValueError("invalid crown ids")
-    xyz=xyz[np.isfinite(xyz).all(axis=1)&np.isin(cls,[3,4,5])]
+    classified=np.isin(cls,[3,4,5])
+    extra=np.zeros(len(xyz),bool) if inferred_canopy_mask is None else np.asarray(inferred_canopy_mask,dtype=bool)
+    if extra.shape!=cls.shape or np.any(extra&~np.isin(cls,[0,1])): raise ValueError("invalid inferred canopy mask")
+    keep=np.isfinite(xyz).all(axis=1)&(classified|extra)
+    xyz,extra=xyz[keep],extra[keep]
     c=np.floor((xyz[:,0]-grid.west)/grid.cell).astype(int)
     r=np.floor((grid.north-xyz[:,1])/grid.cell).astype(int)
     inside=(r>=0)&(r<grid.height)&(c>=0)&(c<grid.width)
-    xyz,r,c=xyz[inside],r[inside],c[inside]
+    xyz,r,c,extra=xyz[inside],r[inside],c[inside],extra[inside]
     h=xyz[:,2]-g[r,c]; assigned=labels[r,c]; inferred_returns=inferred[r,c]
     valid=np.isfinite(h)&(h>=.25)&(h<=60)&(assigned>0)
     xyz,h,assigned=xyz[valid],h[valid],assigned[valid]
-    inferred_returns=inferred_returns[valid]
+    inferred_returns=inferred_returns[valid];extra=extra[valid]
     order=np.lexsort((xyz[:,2],xyz[:,1],xyz[:,0],assigned))
     xyz,h,assigned=xyz[order],h[order],assigned[order]
-    inferred_returns=inferred_returns[order]
+    inferred_returns=inferred_returns[order];extra=extra[order]
     unique,start,n=np.unique(assigned,return_index=True,return_counts=True)
     ranges={int(i):(j,j+k) for i,j,k in zip(unique,start,n)}
     result=[]
     for ident,crown in sorted(ids.items()):
         lo,hi=ranges.get(ident,(0,0)); p=xyz[lo:hi]; z=h[lo:hi]
-        record={"crown_id":ident,"raw_vegetation_returns":len(p),"returns_over_inferred_ground":int(inferred_returns[lo:hi].sum()),"status":"insufficient-3d-support",
-                "authority":"classified-return-shape-not-species-or-surveyed-stem"}
+        record={"crown_id":ident,"raw_vegetation_returns":len(p),"classified_vegetation_returns":int(len(p)-extra[lo:hi].sum()),"inferred_canopy_returns":int(extra[lo:hi].sum()),"returns_over_inferred_ground":int(inferred_returns[lo:hi].sum()),"status":"insufficient-3d-support",
+                "authority":"geometric-canopy-hypothesis-not-semantic-class-or-species" if extra[lo:hi].any() else "classified-return-shape-not-species-or-surveyed-stem"}
         if len(p)<8:
-            record["reason"]="fewer-than-eight-classified-returns"
+            record["reason"]="fewer-than-eight-eligible-returns"
             result.append(record);continue
         apex=np.asarray(crown["apex_xy"]); xy=p[:,:2]-apex
         ac=int(np.floor((apex[0]-grid.west)/grid.cell));ar=int(np.floor((grid.north-apex[1])/grid.cell))
