@@ -215,4 +215,5 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
     shell["authority"]="piecewise-planar-roof-hypothesis-inferred-wall-and-floor"
     return {**report,"status":"preview-candidate","roof_triangles":len(roof),"shell":shell,
             "model_hinges":[{"normal":n.tolist(),"offset_m":o} for n,o in hinges],
+            "model_parameters":{"origin_xy":origin.tolist(),"z_origin":z0,"coefficients":coef.tolist()},
             "source_samples":len(p)}
