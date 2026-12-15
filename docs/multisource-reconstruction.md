@@ -223,3 +223,54 @@ Phase 4 evidence recovered: 15 reconstruction tests and baseline passed
 on 322fff5, runs 49531440607 and 49531440802. The final phase 4 commit
 ddf6f22 also passed all five workflows (including both real-data preview
 publish workflows). Phase 5 CI evidence is recorded separately.
+
+
+## Phase 6: native samples and sub-metre reconstruction
+
+One metre is not a global reconstruction target. For the user-declared
+nominal densities of 2, 5 and 25 points/m², nominal spacings are 0.707,
+0.447 and 0.200 m. These are average spacing estimates, not horizontal
+or vertical accuracy or a promise of uniform point distribution.
+
+A 0.20 m common analysis lattice is recommended by the density planner
+for these inputs, with 0.10 m or other explicit finer cells possible for
+local studies (not automatically higher accuracy). Manifest grid is still
+explicit; no hidden change to existing runtime files. Add
+`nominal_point_densities_m2: {"lidar": 5, "photogeometry": 25}`
+using the density of the actual admitted LiDAR dataset, not the sum
+of multiple nominal surveys. The resolution report flags a coarser-than-
+recommended grid. The raw LAZ/NPZ file is retained externally unchanged.
+
+At <=0.25 m (or explicit preserve_sparse_returns), one valid classified
+return can populate a cell. Per-class exact return count rasters are
+exported; missing cells remain missing, not fabricated samples. Roof
+fitting can query original classified LiDAR XYZ using a spatial index
+instead of quantizing XY to cell centres. Roof statistical support bins
+remain separate from the fine lattice, with width at least 1.2/sqrt(density)
+for declared point densities and at least native pixel width for rasters.
+They are estimates, not independent measurements of a resampled raster.
+Photogeometry also accepts explicitly georeferenced LAS/LAZ point clouds:
+generic non-noise returns, p90 elevation per occupied fine cell, independent
+return counts. No assumed roof classes or facade recovery from this point
+format. The normalized mesh path retains original triangles for facade
+analysis.
+
+Raster normalization reports source pixel size and upsampling. A 1 m DTM
+sampled onto a 20 cm lattice does not become measured 20 cm terrain.
+For sparse vegetation, normalize each raw point against fine ground then
+segment crowns on a support lattice of integer multiples of the fine cell
+width (target at least 1.5/sqrt(density)). Label expansion is a segmentation
+hypothesis, not observed fine coverage; raw point profiles still require
+actual returns. Geometry is clipped to the actual tile bounds.
+
+Plan a large fine grid without reducing cell resolution:
+```sh
+python -m nwe_compiler.reconstruction_cli manifest.json tile-plan.json --plan-tiles --halo-m 8
+```
+The planner partitions integer global row/column ranges into exclusive cores
+and clipped read halos, with at most 4M cells per read window. At 0.20 m,
+a 400 m square fits without halo; with 8 m halo on each side, core width
+is 384 m. The plan is not automatic tile execution, seam reconciliation,
+or runtime LOD. No source downsampling or aggressive mesh simplification
+is introduced here. Later LOD, encoding, compression and asset streaming
+must be evaluated against the retained high-resolution reference.
