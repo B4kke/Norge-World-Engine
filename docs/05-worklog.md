@@ -710,3 +710,10 @@ Implemented opt-in hybrid fitting, independently sampled tree roots and crown-sl
 - **Result / evidence:** 53 reconstruction regressions passed (4edf02b, 49649125076; explicit campaign identity and full compiler non-mutation checks at 985976b, 49649306513). Actual release probe 49649124968 passed execution but selected 0/16,850 combined-conflict cells (all overlap failures lack sufficient local dual-campaign support). No geometric terrain improvement demonstrated. No new tolerance relaxation, canonical change, rendering or promotion. Latest diagnostic-only rejection breakdown at ccfceb2 has separate CI 49649466404 / 49649466442. Baseline at prior 2020387 failed GitHub API 403; do not report unverified later baseline as green.
 - **Changed:** reconstruction_ground_conflict.py, reconstruction_release_ground_probe.py, reconstruction_cli.py, reconstruction tests, real-data workflow, technical docs and queue.
 - **Next:** run real building reconstruction using hash-bound actual footprints and separate photo campaign identities over unchanged primary terrain; compare per-object source contributions, closed volumes and rejected objects.
+
+Review follow-up: at ccfceb2 all 53 reconstruction regressions (49649466442)
+and baseline (49649466670) passed; actual release QA (49649466404)
+failed during JSON serialization of a NumPy int64 rejection count.
+Conversion to native integer counters was fixed at dad00e5, with strict
+JSON regression at 2343703. This was a reporting defect; the previously
+verified 0/16,850 real conflict selection is unchanged by design.
