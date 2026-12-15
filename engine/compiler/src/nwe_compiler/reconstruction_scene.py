@@ -58,12 +58,12 @@ def crown_envelope(profile,sides=12):
             "authority":"illustrative-return-envelope-not-tree-surface",
             "supported_slice_indices":[i for i,_ in run]}
 
-def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagnostic=False):
+def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagnostic=False, evidence_only=False):
     if candidate.get("status")!="EXPERIMENT_ONLY" or candidate.get("schema")!="nwe.multisource-reconstruction/0.1-experiment":
         raise ValueError("expected experimental reconstruction candidate")
     if candidate.get("horizontal_crs")!="EPSG:25832" or candidate.get("vertical_datum")!="NN2000":
         raise ValueError("invalid candidate georeference")
-    if candidate.get("hybrid_assets") and not allow_diagnostic:
+    if candidate.get("hybrid_assets") and not (allow_diagnostic or evidence_only):
         raise ValueError("hybrid candidate requires explicit diagnostic export; generic shells are not final assets")
     if crown_sides not in (6,12,24): raise ValueError("unsupported crown resolution")
     grid=candidate["grid"]
@@ -117,6 +117,18 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
         meshes.append({"name":name,"primitives":primitives,"extras":extras})
         nodes.append({"name":name,"mesh":len(meshes)-1})
     for b in sorted(candidate.get("buildings",[]),key=lambda b:b["source_id"]):
+        if evidence_only:
+            mesh=b.get("observed_roof_detail",{}).get("mesh",{})
+            if mesh.get("triangles"):
+                add("roof-evidence:"+b["source_id"],mesh,[(0,len(mesh["triangles"]),[150,150,150],"illustrative-neutral-roof")],
+                    {"source_id":b["source_id"],"geometry_authority":mesh["authority"]})
+            for edge in b.get("facade_support",[]):
+                patch=edge.get("observed_patch",{})
+                if patch.get("triangles"):
+                    add("facade-evidence:"+b["source_id"]+":"+str(edge["ring"])+":"+str(edge["edge"]),patch,
+                        [(0,len(patch["triangles"]),[185,178,166],"illustrative-neutral-wall")],
+                        {"source_id":b["source_id"],"geometry_authority":patch["authority"]})
+            continue
         shell=b.get("shell",{})
         if b.get("status")!="inferred" or shell.get("status")!="candidate": continue
         n=shell["roof_triangle_count"]; total=len(shell["triangles"])
@@ -129,7 +141,7 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
             authority="observed-true-ortho-colour-not-albedo"
         add("building:"+b["source_id"],shell,[(0,n,rgb,authority),(n,total,[185,178,166],"illustrative-neutral-wall-floor")],
             {"source_id":b["source_id"],"geometry_authority":shell.get("authority"),"roof_kind":b.get("model",{}).get("kind")})
-    for p in sorted(candidate.get("tree_profiles_3d",[]),key=lambda p:p["crown_id"]):
+    for p in sorted([] if evidence_only else candidate.get("tree_profiles_3d",[]),key=lambda p:p["crown_id"]):
         envelope=crown_envelope(p,crown_sides)
         if envelope is not None:
             add("crown:"+str(p["crown_id"]),envelope,[(0,len(envelope["triangles"]),[68,111,65],"illustrative-canopy-colour")],
@@ -142,7 +154,7 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
          "extras":{"status":"EXPERIMENT_ONLY","horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
                    "origin_enu_m":origin.tolist(),"axes":"X=east,Y=up,Z=-north","crown_sides":crown_sides,
                    "candidate_canonical_sha256":hashlib.sha256(canonical_bytes(candidate)).hexdigest(),
-                   "triangle_count":count,"terrain_included":False,"diagnostic_only":True}}
+                   "triangle_count":count,"terrain_included":False,"diagnostic_only":True,"evidence_only":bool(evidence_only)}}
     payload=canonical_bytes(doc)
     payload+=b" "*((-len(payload))%4)
     return (struct.pack("<4sII",b"glTF",2,12+8+len(payload)+8+len(binary))+
@@ -155,10 +167,11 @@ def main():
     parser.add_argument("output",type=Path)
     parser.add_argument("--crown-sides",type=int,choices=[6,12,24],default=12)
     parser.add_argument("--allow-diagnostic",action="store_true",help="Explicitly export proxy geometry from a hybrid candidate")
+    parser.add_argument("--evidence-only",action="store_true",help="Export observed roof and facade mesh patches only; no generic shells or crowns")
     args=parser.parse_args()
     if args.output.exists(): raise ValueError("refusing to overwrite scene")
     candidate=json.loads(args.candidate.read_text(encoding="utf-8"))
-    data=glb_bytes(candidate,crown_sides=args.crown_sides,allow_diagnostic=args.allow_diagnostic)
+    data=glb_bytes(candidate,crown_sides=args.crown_sides,allow_diagnostic=args.allow_diagnostic,evidence_only=args.evidence_only)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open("xb") as stream: stream.write(data)
     print(json.dumps({"status":"EXPERIMENT_ONLY","bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}))
