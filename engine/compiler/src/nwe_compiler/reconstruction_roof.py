@@ -104,6 +104,15 @@ def fit_roof(xyz, footprint, *, max_rmse=.35, min_coverage=.55, cell=.5):
     if coef is None: return {'status':'unresolved'}
     residual=z-a@coef
     inlier=float(np.mean(np.abs(residual)<=max(.2,max_rmse*1.5)))
+    # Try richer continuous envelopes only when a simple model is poor.
+    # Decide whether to use the richer model from validation, not test error.
+    if selection_rmse>max_rmse*.65:
+        from .reconstruction_composite import fit_composite
+        composite=fit_composite(xy,z,train,validation,test,max_rmse=max_rmse)
+        if composite and composite["selection_rmse_m"]+.10<selection_rmse:
+            return {"status":"inferred","origin":origin.tolist(),"z_origin":z0,
+                    "coverage":float(coverage),"cells":len(samples),"holdout_cells":int(test.sum()),
+                    "authority":"inferred-not-surveyed",**composite}
     if rmse>max_rmse or inlier<.8:
         return {"status":"complex-or-unsupported","holdout_rmse_m":rmse,"coverage":coverage,"inlier_fraction":inlier}
     return {"status":"inferred","kind":kind,"origin":origin.tolist(),"z_origin":z0,
@@ -115,6 +124,9 @@ def height_at(model,x,y):
     xy=np.array([x,y])-model["origin"]; c=model["coefficients"]
     if model["kind"]=="flat": v=c[0]
     elif model["kind"]=="plane": v=c[0]+c[1]*xy[0]+c[2]*xy[1]
+    elif model["kind"] in ("cross-gable","cross-valley"):
+        from .reconstruction_composite import envelope_values
+        v=envelope_values(np.array([[1,*xy]]),model["planes"],model["kind"])[0]
     elif model["kind"] in ("hip","pyramid"):
         v=c[0]+c[1]*min(np.array([1,*xy])@np.asarray(model["planes"]).T)
     else:
@@ -131,7 +143,7 @@ def roof_facets(model, footprint):
         center=np.array(model["origin"])+normal*model["ridge_offset"]
         extent=4*np.hypot(footprint.bounds[2]-footprint.bounds[0],footprint.bounds[3]-footprint.bounds[1])
         parts=list(split(footprint,LineString([center-tangent*extent,center+tangent*extent])).geoms)
-    if model["kind"] in ("hip","pyramid"):
+    if model["kind"] in ("hip","pyramid","cross-gable","cross-valley"):
         # Split by every pairwise plane intersection so no triangle crosses
         # a ridge or hip. Extra subdivisions are geometrically harmless.
         planes=np.asarray(model["planes"]); origin=np.asarray(model["origin"])
