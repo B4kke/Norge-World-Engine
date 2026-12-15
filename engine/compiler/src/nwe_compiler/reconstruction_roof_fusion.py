@@ -55,8 +55,12 @@ def infer_roof_points(points,*,support_cell,origin):
         ids=ids[ids!=i]
         c=_local_plane(b[ids],q[:2])
         if c is not None and abs(c[0]-q[2])<=.25:accepted[i]=True
-    chosen=b[accepted]
-    return chosen,{"input_returns":len(p),"support_bins":len(b),"accepted_bins":len(chosen),
+    # Preserve actual XYZ returns in accepted bins, not synthetic median XYZ.
+    keys=np.floor((b[accepted,:2]-origin)/support_cell+1e-9).astype(np.int64)
+    allowed=set(map(tuple,keys));ids=np.floor((p[:,:2]-origin)/support_cell+1e-9).astype(np.int64)
+    selected=np.array([tuple(k) in allowed for k in ids],bool)
+    chosen=p[selected]
+    return chosen,{"input_returns":len(p),"support_bins":len(b),"accepted_bins":int(accepted.sum()),"accepted_raw_returns":len(chosen),
         "authority":"planar-elevated-unclassified-hypothesis-not-las-class-6"}
 
 def _epoch_compatible(epochs,anchor,donor):
@@ -80,7 +84,7 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
     origin=np.array([footprint.centroid.x,footprint.centroid.y])
     codes=np.zeros(local.shape,np.uint8)
     report={"anchor":anchor,"authority":"compatible-local-roof-hypothesis-not-source-promotion",
-            "source_codes":{"1":anchor,"2":"lidar","3":"dom"},"donors":{}}
+            "source_codes":{"1":anchor,"2":"classified-lidar","3":"dom","4":"inferred-unclassified-lidar"},"donors":{}}
     if anchor not in surfaces:return local,None,g,codes,{**report,"reason":"missing-anchor"},sl
     a=np.asarray(surfaces[anchor][sl],float)
     out=np.where(inside,a,np.nan)
@@ -107,8 +111,9 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
         if not _epoch_compatible(epochs,anchor,donor):
             qa["reason"]="unknown-or-newer-donor-epoch";continue
         z=np.full(local.shape,np.nan) if d is None else np.asarray(d[sl],float).copy()
+        raw_take=np.zeros(local.shape,bool)
         if donor=="lidar" and raw is not None:
-            take=~np.isfinite(z)&np.isfinite(raw);z[take]=raw[take]
+            take=~np.isfinite(z)&np.isfinite(raw);z[take]=raw[take];raw_take=take
             qa["inferred_lidar_cells"]=int(take.sum())
         eligible=inside&np.isfinite(z)&np.isfinite(g)&(z-g>1.8)&(z-g<100)
         support=_bins(np.column_stack((x[eligible],y[eligible],z[eligible])),scales[donor],origin)
@@ -143,12 +148,15 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
                 if abs(out[r,c]-z[r,c])>.35:
                     out[r,c]=np.nan;codes[r,c]=0;donor_conflict[r,c]=True
                 continue
-            out[r,c]=z[r,c];codes[r,c]=code
-        qa["admitted_cells"]=int((codes==code).sum())
+            out[r,c]=z[r,c];codes[r,c]=4 if raw_take[r,c] else code
+        qa["admitted_cells"]=int(((codes==code)|((codes==4) if donor=="lidar" else False)).sum())
         qa["status"]="compatible-local-support" if qa["admitted_cells"] else "no-compatible-cells"
     for donor,code in (("lidar",2),("dom",3)):
         if donor in report["donors"]:
-            report["donors"][donor]["admitted_cells"]=int((codes==code).sum())
+            qa=report["donors"][donor]
+            qa["admitted_cells"]=int(((codes==code)|((codes==4) if donor=="lidar" else False)).sum())
+            if donor=="lidar":qa["admitted_inferred_cells"]=int((codes==4).sum())
+            if qa["status"]=="compatible-local-support" and not qa["admitted_cells"]:qa["status"]="no-compatible-cells"
     report["donor_conflict_cells"]=int(donor_conflict.sum())
     report["admitted_donor_cells"]=int((codes>1).sum())
     report["anchor_roof_cells"]=int(roof.sum())
