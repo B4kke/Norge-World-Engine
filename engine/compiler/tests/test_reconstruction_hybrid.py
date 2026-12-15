@@ -139,6 +139,39 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(candidate["buildings"][0]["status"],"source-conflict")
         print("completed complex roof",a["source_samples"],"samples",a["roof_triangles"],"roof triangles")
 
+    def test_unclassified_canopy_hypothesis(self):
+        from shapely.geometry import box,mapping
+        from nwe_compiler.reconstruction_canopy_inference import infer_canopy_returns
+        from nwe_compiler.reconstruction_resolution import crown_support_grid, expand_crown_labels
+        from nwe_compiler.reconstruction_vegetation import individual_crowns
+        g=Grid(0,30,.2,150,150)
+        ground=np.full(g.shape,100.)
+        x,y=np.meshgrid(np.arange(-3,3.01,.4),np.arange(-3,3.01,.4))
+        r=np.hypot(x,y);keep=r<=3
+        x,y,r=x[keep],y[keep],r[keep]
+        crown=np.column_stack((8+x,10+y,112-.4*r**2+.8*np.sin(5*x)*np.cos(4*y)))
+        plane=np.column_stack((20+x,10+y,109+.3*x+.2*y))
+        covered=crown+[12,12,0]
+        line=np.column_stack((np.arange(4,12,.2),np.full(40,22.),np.linspace(108,110,40)))
+        p=np.vstack((crown,plane,covered,line));cls=np.ones(len(p),np.uint8)
+        footprint={"type":"FeatureCollection","features":[{"type":"Feature","geometry":mapping(box(16,18,24,26))}]}
+        mask,report=infer_canopy_returns(g,p,cls,ground,footprint)
+        n=len(crown)
+        self.assertGreater(mask[:n].sum(),n//2)
+        self.assertFalse(mask[n:].any())
+        self.assertEqual(report["excluded_building"],n)
+        self.assertTrue((cls==1).all())
+        support,v,b,_,factor=crown_support_grid(g,p,cls,ground,5,inferred_canopy_mask=mask)
+        crowns,labels=individual_crowns(support,v,b,return_labels=True)
+        self.assertGreater(len(crowns),0)
+        profiles=tree_profiles(g,p,cls,ground,expand_crown_labels(g,labels,factor),crowns,inferred_canopy_mask=mask)
+        self.assertGreater(sum(q["inferred_canopy_returns"] for q in profiles),0)
+        self.assertEqual(sum(q["classified_vegetation_returns"] for q in profiles),0)
+        fits=fit_tree_assets(profiles,crowns,lambda x,y:100.,allow_sparse=True)
+        self.assertTrue(any(f["status"]=="fit-candidate" for f in fits),fits)
+        self.assertTrue(all(f.get("canopy_return_authority")=="geometric-hypothesis" for f in fits if f["status"]=="fit-candidate"))
+        self.assertFalse(np.isfinite(crown_support_grid(g,p,cls,ground,5)[1]).any())
+
     def test_runtime_plan(self):
         p=profile();fit=fit_tree_assets([p],[{"crown_id":1,"area_m2":12}],lambda x,y:99.)[0]
         candidate={"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
