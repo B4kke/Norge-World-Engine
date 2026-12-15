@@ -100,14 +100,32 @@ def request_url(type_id):
         (west-2,south-2,east+2,north+2)),"srid":str(nv.SOURCE_SRID),"antall":"1000",
         "inkluderAntall":"false","inkluder":"metadata,egenskaper,lokasjon,geometri"},safe=",")
 
+def speed_rules(obj):
+    """Preserve restrictions and unknown values, including without geometry."""
+    raw = obj.get("egenskaper")
+    values = [p.get("verdi") for p in raw if isinstance(p,dict) and p.get("id")==2021] if isinstance(raw,list) else []
+    value = values[0] if len(values)==1 else None
+    if isinstance(value,str) and value.isascii() and value.isdecimal(): value=int(value)
+    kmh = value if type(value) is int and 10<=value<=130 else None
+    locations = (obj.get("lokasjon") or {}).get("stedfestinger") or []
+    for loc in locations:
+        if not isinstance(loc,dict): continue
+        seq,start,end = (loc.get(k) for k in ("veglenkesekvensid","startposisjon","sluttposisjon"))
+        if type(seq) is not int or seq<=0 or type(start) not in (int,float) or type(end) not in (int,float) or not 0<=start<end<=1:
+            continue
+        yield {"source_object_id":obj["id"],"sequence_id":seq,"start":start,"end":end,
+               "kmh":kmh,"unrestricted":loc.get("retning") in (None,"BEGGE") and not loc.get("kjørefelt"),
+               "direction":loc.get("retning"),"lanes":loc.get("kjørefelt")}
+
 def compile_nvdb(fetch=nv.fetch_bytes):
     t=Transformer.from_crs(nv.SOURCE_CRS,CRS,always_xy=True).transform
     clip=box(*BOUNDS)
-    features=[]; snapshots=[]
+    features=[]; snapshots=[]; rules=[]
     for type_id,name in sorted(TYPES.items()):
         objects,pages=nv.fetch_collection_pages(request_url(type_id),fetch=fetch)
         unplaced=0; count=0
         for obj in objects:
+            if type_id==105: rules.extend(speed_rules(obj))
             geom=obj.get("geometri") or {}
             if geom.get("srid")!=nv.SOURCE_SRID or not geom.get("wkt"):
                 unplaced+=1; continue
@@ -124,7 +142,7 @@ def compile_nvdb(fetch=nv.fetch_bytes):
         snapshots.append({"type_id":type_id,"objects":len(objects),"emitted":count,
                           "unplaced":unplaced,**pages})
     features.sort(key=lambda f:(f["type_id"],f["id"]))
-    return {"features":features,"snapshots":snapshots,"license":"NLOD-1.0",
+    return {"features":features,"snapshots":snapshots,"speed_rules":sorted(rules,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"license":"NLOD-1.0",
             "attribution":"Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av Statens vegvesen."}
 
 def main():
