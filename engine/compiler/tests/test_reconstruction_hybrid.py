@@ -233,6 +233,10 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(plan["trees"][0]["root_ground_z_m"],99.)
         self.assertEqual(plan["trees"][0]["trunk_radius_m"],fit["trunk_radius_m"])
         self.assertNotIn("returns",plan["trees"][0]["sections"][0])
+        candidate["hybrid_assets"]["tree_fits"]=[{**fit,"temporal_check":{"status":"height-consistent"}}]
+        self.assertEqual(tree_runtime_plan(candidate,candidate_sha256="b"*64)["trees"][0]["temporal_check"]["status"],"height-consistent")
+        candidate["hybrid_assets"]["tree_fits"]=[{**fit,"temporal_check":{"status":"potential-change"}}]
+        with self.assertRaisesRegex(ValueError,"historical tree"):tree_runtime_plan(candidate,candidate_sha256="b"*64)
         candidate["hybrid_assets"]["tree_fits"]=[fit,{**fit,"height_m":50}]
         with self.assertRaisesRegex(ValueError,"duplicate"): tree_runtime_plan(candidate,candidate_sha256="b"*64)
 
