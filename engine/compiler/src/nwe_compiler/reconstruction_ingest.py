@@ -75,6 +75,7 @@ def align_raster(path,grid,source):
     with rasterio.open(path) as ds:
         crs=check_crs(ds.crs,source)
         if ds.count!=1: raise ValueError("single-band height raster required")
+        native_resolution=list(map(float,ds.res))
         # Read only the source window covering the projected tile + margin.
         from rasterio.warp import transform_bounds
         from rasterio.windows import from_bounds,Window
@@ -99,4 +100,6 @@ def align_raster(path,grid,source):
         out[support<.999999]=np.nan
         if not np.isfinite(out).any(): raise ValueError("no valid aligned raster coverage")
     return out,{"horizontal_transform":str(crs.to_epsg())+"->25832","resampling":policy,
-                "vertical_transform":"none-NN2000-declared","valid_cells":int(np.isfinite(out).sum())}
+                "vertical_transform":"none-NN2000-declared","valid_cells":int(np.isfinite(out).sum()),
+                "native_pixel_size_m":native_resolution,"target_pixel_size_m":grid.cell,
+                "upsampled":bool(grid.cell<max(native_resolution))}
