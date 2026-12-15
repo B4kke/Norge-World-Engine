@@ -666,7 +666,10 @@ class ReconstructionTests(unittest.TestCase):
         self.assertEqual(conflict_ground_preview(g,original,ambiguous,raw)[3]["selected_cells"],0)
         # No extrapolation beyond the support hull.
         sparse={k:p[p[:,0]<g.west+2] for k,p in raw.items()}
-        self.assertEqual(conflict_ground_preview(g,original,rasters,sparse)[3]["selected_cells"],0)
+        sparse_report=conflict_ground_preview(g,original,rasters,sparse)[3]
+        self.assertEqual(sparse_report["selected_cells"],0)
+        json.dumps(sparse_report,allow_nan=False)
+        json.dumps(q,allow_nan=False)
         # Same result when source insertion order changes.
         again=conflict_ground_preview(g,original,dict(reversed(list(rasters.items()))),dict(reversed(list(raw.items()))))
         np.testing.assert_array_equal(again[0],z)
