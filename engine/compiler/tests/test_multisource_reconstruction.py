@@ -251,7 +251,7 @@ class ReconstructionTests(unittest.TestCase):
         rgb=np.tile(np.array([180,130,90],np.uint8),(len(v),1))
         index=FacadeIndex(v,t,vertex_rgb=rgb)
         self.assertEqual(index.selected_count,3)
-        walls=index.measure(p,lambda x,y:100,lambda x,y:110)
+        walls=index.measure(p,lambda x,y:100,lambda x,y:110,retain_patches=True)
         supported=[w for w in walls if w["status"]=="observed-wall-support"]
         self.assertEqual(len(supported),1)
         wall=supported[0]
@@ -259,6 +259,11 @@ class ReconstructionTests(unittest.TestCase):
         self.assertAlmostEqual(wall["supported_area_m2"],100.)
         self.assertEqual(wall["observed_vertex_colour_srgb"],[180,130,90])
         self.assertEqual(wall["source_triangles"],3)
+        patch=wall["observed_patch"]
+        np.testing.assert_array_equal(np.asarray(patch["vertices"])[patch["triangles"]],v[t[patch["source_triangle_ids"]]])
+        self.assertEqual(patch["vertex_rgb"],[[180,130,90]]*len(patch["vertices"]))
+        with self.assertRaisesRegex(ValueError,"patch budget"):
+            index.measure(p,lambda x,y:100,lambda x,y:110,retain_patches=True,max_patch_triangles=1)
         self.assertEqual(len([w for w in walls if w["status"]=="insufficient-wall-support"]),3)
         self.assertTrue(all(w["status"]=="unresolved-height" for w in index.measure(p,lambda x,y:None,lambda x,y:110)))
         half=FacadeIndex(v,np.array([[0,1,2]]))
