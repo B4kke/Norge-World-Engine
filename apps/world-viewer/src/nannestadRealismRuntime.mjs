@@ -33,6 +33,7 @@ export const NANNESTAD_REALISM_CONTRACT = Object.freeze({
   road_realism: Object.freeze({
     schema: 'nwe.road-realism-artifact/0.1-candidate',
     compiler_algorithm: 'nvdb-838-primary-583-nonoverlap-fallback-241-surface-v0.1',
+    paginated_algorithm: 'nvdb-838-primary-583-nonoverlap-fallback-241-surface-v0.2-paginated',
   }),
   street_detail: Object.freeze({
     schema: 'nwe.nvdb-street-detail-artifact/0.1-candidate',
@@ -149,7 +150,7 @@ function assertRoadRealism(value) {
   if (!value || typeof value !== 'object') throw new Error('NANNESTAD_REALISM_ROADS_NOT_OBJECT');
   if (value.schema !== contract.schema) throw new Error('NANNESTAD_REALISM_ROADS_SCHEMA_MISMATCH');
   if (value.tile_id !== TILE_ID || value.horizontal_crs !== HORIZONTAL_CRS) throw new Error('NANNESTAD_REALISM_ROADS_WORLD_FRAME_MISMATCH');
-  if (value.compiler_algorithm !== contract.compiler_algorithm) throw new Error('NANNESTAD_REALISM_ROADS_ALGORITHM_MISMATCH');
+  if (![contract.compiler_algorithm,contract.paginated_algorithm].includes(value.compiler_algorithm)) throw new Error('NANNESTAD_REALISM_ROADS_ALGORITHM_MISMATCH');
   if (!Array.isArray(value.width_features) || value.width_features.length < 1) throw new Error('NANNESTAD_REALISM_ROADS_WIDTH_FEATURES_INVALID');
   for (const feature of value.width_features) {
     if (!(Number.isFinite(feature?.width_m) && feature.width_m >= 0.8 && feature.width_m <= 30)) throw new Error('NANNESTAD_REALISM_ROADS_WIDTH_INVALID');
@@ -157,6 +158,13 @@ function assertRoadRealism(value) {
     if (![838, 583].includes(Number(feature?.source_type_id))) throw new Error('NANNESTAD_REALISM_ROADS_SOURCE_TYPE_INVALID');
   }
   if (!Array.isArray(value.source_snapshots) || value.source_snapshots.length !== 3) throw new Error('NANNESTAD_REALISM_ROADS_SOURCE_SNAPSHOTS_INVALID');
+  if(value.compiler_algorithm===contract.paginated_algorithm){
+    const types=new Set();
+    for(const s of value.source_snapshots){
+      if(![838,583,241].includes(s.type_id)||types.has(s.type_id)||!Array.isArray(s.page_snapshots)||s.page_snapshots.length!==s.page_count||s.page_count<1||s.page_count>64||!s.page_snapshots.every((p,i)=>p.index===i&&/^[a-f0-9]{64}$/.test(p.raw_sha256)&&Number.isSafeInteger(p.object_count)&&p.object_count>=0&&Number.isSafeInteger(p.raw_byte_size)&&p.raw_byte_size>0)||s.page_snapshots.reduce((n,p)=>n+p.object_count,0)!==s.object_count||s.page_snapshots.reduce((n,p)=>n+p.raw_byte_size,0)!==s.raw_byte_size)throw new Error('NANNESTAD_REALISM_ROADS_PAGE_EVIDENCE_INVALID');
+      types.add(s.type_id);
+    }
+  }
 }
 
 function assertStreetDetail(value) {
