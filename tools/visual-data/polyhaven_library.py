@@ -79,14 +79,26 @@ def build_plan(selection,catalog,get_files,*,max_bytes):
                      "attribution":"Poly Haven","authority":"presentation-only"}
     return {"schema":"nwe.polyhaven-acquisition/1","assets":assets,"files":files,"total_bytes":total,
             "license":"CC0-1.0","runtime_policy":"same-origin-local-assets-only"}
-def stage(plan,output,opener=request):
+def stage(plan,output,opener=request,reuse=None):
     output=Path(output)
     if output.exists():raise ValueError("refusing overwrite")
+    reuse={relative(k):Path(v) for k,v in (reuse or {}).items()}
+    if not set(reuse)<=set(plan["files"]):raise ValueError("reuse entry outside plan")
     output.parent.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as tmp:
         root=Path(tmp)/"library";root.mkdir();receipt={}
         for name,d in sorted(plan["files"].items()):
             target=root/relative(name);target.parent.mkdir(parents=True,exist_ok=True)
+            if name in reuse:
+                source=reuse[name].resolve(strict=True)
+                sha=hashlib.sha256();md5=hashlib.md5(usedforsecurity=False);size=0
+                with source.open("rb") as src,target.open("xb") as dest:
+                    while chunk:=src.read(1024*1024):
+                        size+=len(chunk);sha.update(chunk);md5.update(chunk);dest.write(chunk)
+                if size!=d["byte_size"] or md5.hexdigest()!=d["md5"]:
+                    raise ValueError("reuse source checksum mismatch")
+                receipt[name]={**d,"sha256":sha.hexdigest(),"reused_from":str(source)}
+                continue
             sha=hashlib.sha256();md5=hashlib.md5(usedforsecurity=False);size=0
             with opener(checked_url(d["url"])) as source,target.open("xb") as dest:
                 while chunk:=source.read(1024*1024):
@@ -132,6 +144,7 @@ def main():
     p.add_argument("selection",type=Path);p.add_argument("output",type=Path)
     p.add_argument("--max-bytes",type=int,default=2_000_000_000)
     p.add_argument("--download",action="store_true")
+    p.add_argument("--reuse",type=Path,help="JSON map of planned file to verified local file")
     p.add_argument("--material-bindings",type=Path,help="Use selection as local receipt and generate existing material catalog instead of contacting API")
     args=p.parse_args()
     selection=json.loads(args.selection.read_text())
@@ -144,7 +157,7 @@ def main():
         if ident not in cache:cache[ident]=api("/files/"+ident)
         return cache[ident]
     plan=build_plan(selection,catalog,get_files,max_bytes=args.max_bytes)
-    if args.download:stage(plan,args.output)
+    if args.download:stage(plan,args.output,reuse=json.loads(args.reuse.read_text()) if args.reuse else None)
     else:
         with args.output.open("x") as f:json.dump(plan,f,indent=2,sort_keys=True)
     print("Poly Haven:",len(plan["assets"]),"variants,",plan["total_bytes"],"bytes")

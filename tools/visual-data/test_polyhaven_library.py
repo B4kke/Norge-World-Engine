@@ -42,6 +42,27 @@ class LibraryTests(unittest.TestCase):
             (root/"ground/2k/normal_dx.jpg").write_bytes(b"corrupted")
             with self.assertRaises(ValueError):material_catalog(receipt,bindings,root)
 
+    def test_stage_reuses_verified_local_files(self):
+        import json
+        a=rec("a.jpg",b"aaa");b=rec("b.jpg",b"bbb")
+        a["byte_size"]=a.pop("size");b["byte_size"]=b.pop("size")
+        plan={"assets":{},"files":{"x/a.jpg":a,"x/b.jpg":b},"total_bytes":6}
+        with TemporaryDirectory() as t:
+            local=Path(t)/"local";local.mkdir();(local/"a.jpg").write_bytes(b"aaa")
+            (local/"b.jpg").write_bytes(b"nope")
+            out=Path(t)/"out"
+            stage(plan,out,opener=lambda _:io.BytesIO(b"bbb"),reuse={"x/a.jpg":local/"a.jpg"})
+            self.assertEqual((out/"x/a.jpg").read_bytes(),b"aaa")
+            self.assertEqual((out/"x/b.jpg").read_bytes(),b"bbb")
+            receipt=json.loads((out/"manifest.json").read_text())
+            self.assertEqual(receipt["files"]["x/a.jpg"]["reused_from"],str((local/"a.jpg").resolve()))
+            with self.assertRaises(ValueError):
+                stage(plan,Path(t)/"bad",opener=lambda _:io.BytesIO(b"bbb"),
+                      reuse={"x/a.jpg":local/"b.jpg"})
+            self.assertFalse((Path(t)/"bad").exists())
+            with self.assertRaises(ValueError):
+                stage(plan,Path(t)/"outside",opener=lambda _:io.BytesIO(b"bbb"),
+                      reuse={"y/c.jpg":local/"a.jpg"})
     def test_path_and_url(self):
         for p in ("../x","/x","a/../x","a//x","C:/x","a\\x"):
             with self.assertRaises(ValueError):relative(p)

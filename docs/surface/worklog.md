@@ -48,3 +48,11 @@ Record date, exact code/input revision, decisions, measurements and failed check
 - Tests: 8/8 new `test_surface_nannestad_materials.py`; 32/32 `test_surface*.py` including the existing inventory, model-texture and quality suites.
 - Limits: files and source only, no browser frame, GPU state, backend, frame time or VRAM; provider extents are a local snapshot; feature periods are not calibrated; the density floor is a SURFACE heuristic.
 - Queue effect: SURFACE-05 evidence is complete with these limits; SURFACE-07 independent review remains. Coordination is through draft #93 stacked on #92; the SURFACE branch is pushed to #93 and a status comment is posted on #92, whose FORGE-owned branch is not modified.
+
+## 2026-12-15 • Pine Forest 2k working copy
+
+- The request named "Pinewood collection", which does not exist. The live Poly Haven collection index has 8 collections; the only pine collection is `pine_forest` (Pine Forest, 15 assets: 12 models and 3 textures, published 2023-10-04). The user confirmed Pine Forest.
+- Preflight from the provider file index: the whole collection is 67.62 GB; the scene zip is 2,746,288,533 B. Chosen scope after correction: `blend/2k` plus its 97 referenced textures, 1,855,025,614 B. Free disk was 220 GB, and staging is atomic, so peak temporary bytes equal the final size.
+- Acquired with `polyhaven_library.py` into `~/.cache/nwe92/collections/pine_forest/2k-blend`: 112 files, 15 asset variants, MD5 verified per file and SHA-256 recorded in `manifest.json`. One 4,529,321 B texture was reused from the verified `forest_ground_04` library instead of being downloaded again.
+- The adapter gained an optional verified `reuse` map (local file replaces a planned download, checked by size and MD5) with a regression test.
+- Not fetched: glTF (its `.bin` and textures would add 2.73 GB), the flat JPG set (0.427 GB), other formats and resolutions, and the scene zip. All Pine Forest assets are CC0-1.0. No runtime API call and no binary in Git.
