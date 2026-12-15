@@ -490,7 +490,14 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     }
     for(const [id,list] of crowd)for(let i=used.get(id);i<list.length;i++)list[i].root.visible=false;
   }
-  return {activePlayer,cycleAvatar,playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,
+  function trafficContacts(){
+    return people.map(p=>{
+      if(p.rag){const pos=p.rag.positions().pelvis;return {x:pos[0],z:pos[2]};}
+      const turn=(p.dir>0?0:Math.PI)+Math.PI*T.MathUtils.smoothstep(p.wait,0,.65);
+      return p.path.pose(p.m,Math.cos(turn)*p.offset,.42);
+    }).filter(p=>!blocked(p.x,p.z,.29));
+  }
+  return {trafficContacts,activePlayer,cycleAvatar,playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,
     ragdolls:people.filter(p=>p.rag).length,
     avatar:lastMode==='walk'?avatarId:'',eye:avatar?.eyeHeight??0}),bodyInView:camera=>Boolean(avatar?.bodyInView(camera)),dispose(){portraitFill.removeFromParent();avatar?.dispose();}};
 }
