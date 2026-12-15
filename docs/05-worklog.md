@@ -575,3 +575,21 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - NWE-RECON-01: normalize and evaluate a real Ramstad tile with explicit source provenance.
+
+
+## 2026-12-15 12:18 CET — FORGE — NWE-RECON-01
+
+**What**
+- Fixed NumPy planar orientation failure; added chunked LAS/LAZ reader and explicit nodata-aware UTM32/33 raster alignment, independent roof selection/validation/test folds, hip/pyramid lower-envelope models, watershed crowns, bounded local terrain inference and hashed NPY grid output.
+
+**Why**
+- User requested exceptional reconstruction quality; prioritize testable geometry and evidence over arbitrary surface hallucination while actual files are unavailable.
+
+**Result / evidence**
+- FACT: fix-only reconstruction and baseline CI passed (7e3817f); expanded eight-test reconstruction and baseline CI passed (e01fec7). Final terrain inference/export tests pending at entry. EXPERIMENT: no real Ramstad data, renderer or measured accuracy proof.
+
+**Changed**
+- PR #91, reconstruction_ingest.py and updated grid/roof/vegetation/CLI modules, dependency pins, regression tests and reconstruction documentation.
+
+**Next**
+- NWE-RECON-01: normalize and process a real Ramstad tile, measuring independent residuals and coverage before any promotion.
