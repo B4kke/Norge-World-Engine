@@ -13,7 +13,7 @@ import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
 from .reconstruction_ingest import read_las_tile, align_raster, check_crs
-from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height
+from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from .reconstruction_vegetation import canopy_candidates, individual_crowns
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 
@@ -32,7 +32,7 @@ def load_raster(path,grid):
         if not np.isfinite(a).any(): raise ValueError("empty raster "+str(path))
         return a
 
-def compile_candidate(manifest, root):
+def compile_candidate(manifest, root, *, grid_output=None):
     if manifest.get("horizontal_crs")!="EPSG:25832" or manifest.get("vertical_datum")!="NN2000":
         raise ValueError("explicit EPSG:25832 / NN2000 required")
     grid=Grid(**manifest["grid"])
@@ -80,6 +80,15 @@ def compile_candidate(manifest, root):
     # These are conservative experiment settings, not a source-approval policy.
     ground=fuse_candidates(grid,terrain,tolerance_m=.35,priority=[k for k in ("lidar","dtm") if k in terrain])
     top=fuse_candidates(grid,surface,tolerance_m=.8,priority=[k for k in ("photogeometry","lidar","dom") if k in surface])
+    # Keep observed ground immutable. Local interpolation is opt-in and
+    # appears only in the experimental presentation ground.
+    observed_ground=ground["height"]
+    ground_residual=np.full(grid.shape,np.nan)
+    inferred_mask=np.zeros(grid.shape,bool)
+    if manifest.get("infer_local_ground") is True:
+        inferred,ground_residual=infer_local_ground(grid,observed_ground,ground["conflict"])
+        inferred_mask=np.isfinite(inferred)
+        ground["height"]=np.where(inferred_mask,inferred,observed_ground)
     nhm,negative=relative_height(ground["height"],top["height"])
     features=json.loads(paths["footprints"].read_text(encoding="utf-8"))
     if features.get("type")!="FeatureCollection": raise ValueError("GeoJSON FeatureCollection required")
@@ -130,7 +139,7 @@ def compile_candidate(manifest, root):
         if conflicts:
             record.update(status='source-conflict',cell_disagreements=conflicts)
         elif good:
-            good.sort(key=lambda item:(item[1]["holdout_rmse_m"],item[0]))
+            good.sort(key=lambda item:(item[1]["selection_rmse_m"],item[0]))
             name,model=good[0]
             from .reconstruction_roof import height_at
             sample_x=x[inside]; sample_y=y[inside]
@@ -145,21 +154,45 @@ def compile_candidate(manifest, root):
     canopy=canopy_candidates(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
     crowns=individual_crowns(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
     def finite_count(a): return int(np.isfinite(a).sum())
+    grids={"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
+    grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "settings":{"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
-            "metrics":{"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
+            "grid_artifacts":grid_artifacts,"settings":{"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
             "buildings":sorted(buildings,key=lambda b:b["source_id"]),"canopy_components":canopy,"individual_crown_candidates":crowns}
 
+def write_grid_artifacts(directory,grids):
+    """Emit typed, deterministic, little-endian NPY arrays with hashes.
+    Directory must not exist, preventing accidental overwrite of a dataset.
+    """
+    from tempfile import TemporaryDirectory
+    import os
+    directory=Path(directory)
+    if directory.exists(): raise ValueError("grid output already exists")
+    directory.parent.mkdir(parents=True,exist_ok=True)
+    result={}
+    with TemporaryDirectory(dir=directory.parent) as tmp:
+        staging=Path(tmp)/"grids";staging.mkdir()
+        for name,a in sorted(grids.items()):
+            a=np.asarray(a)
+            dtype="<f4" if a.dtype.kind=="f" else "?" if a.dtype.kind=="b" else "<i2"
+            path=staging/(name+".npy")
+            np.save(path,np.asarray(a,dtype=dtype,order="C"),allow_pickle=False)
+            result[name]={"file":path.name,"sha256":digest(path),"bytes":path.stat().st_size,"dtype":dtype,"shape":list(a.shape)}
+        os.rename(staging,directory)
+    return result
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("manifest",type=Path);p.add_argument("output",type=Path)
+    p.add_argument("--grid-output",type=Path,help="Optional new directory of candidate grid arrays")
     args=p.parse_args()
     if args.output.exists(): raise ValueError("refusing to overwrite existing candidate")
     manifest=json.loads(args.manifest.read_text(encoding="utf-8"))
-    result=compile_candidate(manifest,args.manifest.parent.resolve())
+    result=compile_candidate(manifest,args.manifest.parent.resolve(),grid_output=args.grid_output)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     payload=canonical_bytes(result)
     with args.output.open("xb") as out: out.write(payload)
