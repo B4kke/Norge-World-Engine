@@ -1,0 +1,105 @@
+"""Hybrid asset fitting: observed dimensions, illustrative model geometry.
+
+Assets are normalized in metric ENU with root at (0,0,0).
+A template is not a botanical identification. Never stretch a trunk
+with the same XY scale as its crown.
+"""
+from __future__ import annotations
+import math
+import numpy as np
+
+def tree_fit(profile, crown):
+    ident=profile["crown_id"]
+    result={"crown_id":ident,"status":"unresolved","species":None}
+    if profile.get("status")!="profiled" or profile.get("touches_tile_edge"):
+        return {**result,"reason":"partial-or-insufficient-profile"}
+    anchor=profile.get("anchor_ground_z_m")
+    if anchor is None or not math.isfinite(anchor): return {**result,"reason":"missing-ground"}
+    apex=np.asarray(profile["apex_xy"],float)
+    height=float(profile["height_p98_m"])
+    if apex.shape!=(2,) or not np.isfinite(apex).all() or not 2.5<=height<=60:
+        return {**result,"reason":"invalid-dimensions"}
+    sections=[]
+    for s in profile["sections"]:
+        if s.get("support_quadrants",0)<3 or s.get("radius_p90_m",0)<.25: continue
+        h=float(s["absolute_z_median_m"])-anchor
+        if not 0<h<=height*1.15: continue
+        major,minor=s["principal_spread_m"]
+        ratio=float(np.clip(minor/max(major,.01),.25,1))
+        sections.append({"height_m":h,"center_xy":(apex+np.asarray(s["center_offset_m"])).tolist(),
+                         "radius_major_m":float(s["radius_p90_m"]),
+                         "radius_minor_m":float(s["radius_p90_m"]*ratio),
+                         "azimuth_deg":float(s["major_axis_azimuth_deg"]),
+                         "returns":int(s["returns"])})
+    sections.sort(key=lambda s:s["height_m"])
+    if len(sections)<3 or any(b["height_m"]-a["height_m"]<.05 for a,b in zip(sections,sections[1:])):
+        return {**result,"reason":"insufficient-monotonic-crown-sections"}
+    # A stem hypothesis is NOT a measured diameter; use an explicitly
+    # illustrative allometric proxy, with the trunk scaled independently.
+    stem=profile.get("stem_candidate")
+    root=np.asarray(stem["xy"] if stem else apex,float)
+    if root.shape!=(2,) or not np.isfinite(root).all(): return {**result,"reason":"invalid-root"}
+    radius=max(s["radius_major_m"] for s in sections)
+    first,last=sections[0],sections[-1]
+    if radius<.25 or last["height_m"]-first["height_m"]<.5:
+        return {**result,"reason":"insufficient-crown-extent"}
+    crown_base=max(.3,first["height_m"])
+    crown_top=max(last["height_m"],height)
+    taper=profile.get("upper_to_middle_radius_ratio")
+    aspect=height/(2*radius)
+    # Shape groups only. No species label or calibrated classifier.
+    group="unknown"
+    if taper is not None and aspect>=1.8 and taper<=.65: group="narrow-tapered"
+    elif crown_base/height>=.4 and aspect>=1.2: group="raised-crown"
+    elif aspect<=1.8: group="broad-crown"
+    # Root elevation at a displaced stem is unresolved unless a caller
+    # samples it; retain anchor XY explicitly instead of implying survey.
+    return {**result,"status":"fit-candidate","shape_group":group,
+            "root_xy":root.tolist(),"anchor_xy":apex.tolist(),"anchor_ground_z_m":float(anchor),
+            "ground_authority":"inferred" if profile.get("anchor_ground_inferred") else "candidate-ground",
+            "root_authority":"lower-column-hypothesis" if stem else "apex-projection-hypothesis",
+            "height_m":height,"crown_base_m":crown_base,"crown_top_m":crown_top,
+            "crown_diameter_major_m":2*radius,"sections":sections,
+            "trunk_radius_m":float(np.clip(.009*height+.018*radius,.035,.65)),
+            "trunk_radius_authority":"illustrative-allometric-proxy-not-dbh",
+            "crown_extent_m2":float(crown["area_m2"]),
+            "authority":"measured-return-descriptors-illustrative-asset-fit"}
+
+def deform_tree(vertices,part,fit):
+    """Deform a normalized template: trunk radius 1, height 0..1;
+    crown unit circle at each normalized height 0..1. Parts 0 trunk,
+    1 crown. Template mesh topology/UVs remain the caller's property.
+    Output ENU metres. Interpolate shape, not invented observations.
+    """
+    v=np.asarray(vertices,float);part=np.asarray(part)
+    if v.ndim!=2 or v.shape[1]!=3 or part.shape!=(len(v),) or not np.isfinite(v).all() or not np.isin(part,[0,1]).all():
+        raise ValueError("invalid tree template")
+    if np.any((v[:,2]<0)|(v[:,2]>1)) or fit.get("status")!="fit-candidate":
+        raise ValueError("invalid normalized heights or fit")
+    if not np.isfinite(fit.get("root_ground_z_m",np.nan)):
+        raise ValueError("root elevation must be sampled separately")
+    if np.any(np.linalg.norm(v[:,:2],axis=1)>1.000001): raise ValueError("template outside unit radius")
+    root=np.asarray(fit["root_xy"],float);z0=fit["root_ground_z_m"]
+    out=np.empty_like(v);trunk=part==0
+    s=fit["sections"];hs=np.array([q["height_m"] for q in s])
+    centers=np.array([q["center_xy"] for q in s])
+    # Stem centreline bends toward the lowest supported crown centre.
+    t=v[trunk,2];center=root+(centers[0]-root)*t[:,None]
+    out[trunk,:2]=center+v[trunk,:2]*fit["trunk_radius_m"]*(1-.55*t[:,None])
+    out[trunk,2]=z0+t*fit["crown_base_m"]
+    t=v[~trunk,2]
+    h=fit["crown_base_m"]+t*(fit["crown_top_m"]-fit["crown_base_m"])
+    # Slice heights were relative to apex ground, not root ground.
+    # Preserve their absolute vertical reference on sloping land.
+    cx=np.interp(h,hs,centers[:,0]);cy=np.interp(h,hs,centers[:,1])
+    rx=np.interp(h,hs,[q["radius_major_m"] for q in s]);ry=np.interp(h,hs,[q["radius_minor_m"] for q in s])
+    # Interpolate unoriented major axes via doubled angle to avoid flips.
+    angle=np.deg2rad([q["azimuth_deg"] for q in s])
+    theta=.5*np.arctan2(np.interp(h,hs,np.sin(2*angle)),np.interp(h,hs,np.cos(2*angle)))
+    # Keep azimuth branch continuous for asymmetric template geometry.
+    theta=np.unwrap(2*theta)/2 if len(theta) else theta
+    a=v[~trunk,0]*rx;b=v[~trunk,1]*ry
+    out[~trunk,0]=cx+a*np.sin(theta)-b*np.cos(theta)
+    out[~trunk,1]=cy+a*np.cos(theta)+b*np.sin(theta)
+    out[~trunk,2]=fit["anchor_ground_z_m"]+h
+    return out
