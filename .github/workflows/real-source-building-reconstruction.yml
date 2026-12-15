@@ -13,12 +13,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: real-source-building-reconstruction-${{ github.event.pull_request.number || github.ref }}
+  group: real-source-building-reconstruction-profiled-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   building-ab:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      BLIS_NUM_THREADS: '1'
     steps:
       - uses: actions/checkout@v4
         with:
