@@ -41,7 +41,7 @@ export function route(points){
   }
   const ringIndices=line.map((p,i)=>p[5]==='ring'?i:-1).filter(i=>i>=0);
   const ring=ringIndices.length>1?{entry:lengths[Math.max(0,ringIndices[0]-1)],exit:lengths[Math.min(line.length-1,ringIndices.at(-1)+1)],arc: ringIndices.map(i=>line[i].slice(0,2))}:null;
-  return {length,pose,ring,points:line,surface(m){const i=segmentAt(m);return segmentSurface(line[i-1],line[i]);},speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
+  return {length,pose,ring,points:line,advisorySpeed(m){const i=segmentAt(m);return Math.min(line[i-1]?.[7]??Infinity,line[i]?.[7]??Infinity)/3.6;},surface(m){const i=segmentAt(m);return segmentSurface(line[i-1],line[i]);},speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
 }
 
 export function trafficPaths(paths,origin,limits=new Map(),surfaces=new Map()){
@@ -188,7 +188,12 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         const ring=path.ring,inside=ring&&a.m+b.halfLength>=ring.entry&&a.m-b.halfLength<=ring.exit;
         let cap=path.length;
         let target=inside?5:coach?9:10.7;
-        if(a.networkTrip&&path.speedLimit(a.m)==null)target=Math.min(target,7);
+        if(a.networkTrip){
+          if(path.speedLimit(a.m)==null)target=Math.min(target,7);
+          target=Math.min(target,path.advisorySpeed(a.m));
+          const advisory=path.advisorySpeed(Math.min(path.length,a.m+15));
+          if(Number.isFinite(advisory))target=Math.min(target,stoppingTarget(Math.min(15,path.length-a.m),advisory,policy.decel));
+        }
         if(path.surface(a.m)==='gravel')target=Math.min(target,7.5);
         if(ring&&!inside&&a.m<ring.entry&&a.id!==allowed&&ring.entry-a.m<45){
           const stop=Math.max(a.m,ring.entry-b.halfLength-1);
