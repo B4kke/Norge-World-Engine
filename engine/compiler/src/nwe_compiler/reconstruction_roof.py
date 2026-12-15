@@ -104,7 +104,8 @@ def roof_facets(model, footprint):
             if tri.area<=1e-9: continue
             ring=list(tri.exterior.coords)[:3]
             # CCW from above, independent of Shapely ring convention.
-            if np.cross(np.subtract(ring[1],ring[0]),np.subtract(ring[2],ring[0]))<0:
+            a,b=np.subtract(ring[1],ring[0]),np.subtract(ring[2],ring[0])
+            if a[0]*b[1]-a[1]*b[0]<0:
                 ring.reverse()
             triangles.append([[float(x),float(y),height_at(model,x,y)] for x,y in ring])
     return triangles
