@@ -6,12 +6,43 @@ hypothesis, not an approved building, measured wall, or source reconciliation.
 from __future__ import annotations
 import numpy as np
 from scipy.spatial import Delaunay,cKDTree,QhullError
+from scipy.interpolate import LinearNDInterpolator
 from shapely import contains_xy, polygons, covers, area
 from shapely.affinity import translate
 from .reconstruction_roof import closed_building_shell, robust_fit
 
+def local_boundary_height(q,points,heights,tree,*,radius,gradient_limit,residual_limit):
+    """Validated local linear/quadratic estimate. No tolerance relaxation."""
+    d,ids=tree.query(q,k=min(48,len(points)),distance_upper_bound=radius)
+    ok=np.isfinite(d);d,ids=d[ok],ids[ok]
+    if len(ids)<8:return None
+    xy=points[ids]-q;z=heights[ids];center=float(np.median(z))
+    # Fit on independent spatial cells and evaluate withheld points.
+    # Holdout groups use a stable interleaving of sorted local coordinates.
+    order=np.lexsort((xy[:,1],xy[:,0]));hold=order[::4]
+    train=np.ones(len(z),bool);train[hold]=False
+    linear=np.column_stack((np.ones(len(z)),xy))
+    quadratic=np.column_stack((linear,xy[:,0]**2,xy[:,0]*xy[:,1],xy[:,1]**2))
+    candidates=[]
+    for design in (linear,quadratic):
+        if train.sum()<design.shape[1]+2:continue
+        if np.linalg.cond(design[train])>200:continue
+        coef=robust_fit(design[train],z[train]-center)
+        if coef is None:continue
+        err=float(np.quantile(np.abs(design[hold]@coef+center-z[hold]),.9))
+        if err>residual_limit:continue
+        full=robust_fit(design,z-center)
+        if full is None or np.linalg.norm(full[1:3])>gradient_limit:continue
+        value=float(full[0]+center)
+        if not z.min()-gradient_limit*d[0]-.05<=value<=z.max()+gradient_limit*d[0]+.05:continue
+        if np.quantile(np.abs(design@full+center-z),.9)>residual_limit:continue
+        candidates.append((err+.025*(design.shape[1]-3),value,design.shape[1],err))
+    return min(candidates) if candidates else None
+
+
 def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
-                          min_coverage=.75,max_gap_m=.75,max_step_slope=2.5):
+                          min_coverage=.75,max_gap_m=.75,max_step_slope=2.5,
+                          adaptive_foundation=False,adaptive_roof_edges=False):
     z=np.asarray(surface,dtype=float);g=np.asarray(ground,dtype=float)
     if z.shape!=grid.shape or g.shape!=grid.shape:raise ValueError("unaligned completion arrays")
     if not np.isfinite([min_coverage,max_gap_m,max_step_slope]).all() or not 0<min_coverage<=1 or min(max_gap_m,max_step_slope)<=0:
@@ -40,7 +71,8 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
     a=np.column_stack((np.ones(len(bz)),bx,by));coef=robust_fit(a,bz)
     if coef is None:return reject("unresolved-ground-plane")
     error=np.abs(a@coef-bz);p95=float(np.quantile(error,.95))
-    if p95>.35 or np.linalg.norm(coef[1:])>.6:return reject("nonplanar-or-steep-ground",ground_p95_m=p95)
+    local_foundation=p95>.35 or np.linalg.norm(coef[1:])>.6
+    if local_foundation and not adaptive_foundation:return reject("nonplanar-or-steep-ground",ground_p95_m=p95)
     # Require ground evidence distributed along the perimeter.
     bxy=np.column_stack((bx,by));btree=cKDTree(bxy)
     boundary=[]
@@ -54,10 +86,22 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
     if np.max(btree.query(boundary,k=1)[0])>max(1.,3*grid.cell):
         return reject("perimeter-ground-gap")
     base=coef[0]+coef[1]*x+coef[2]*y
+    ground_authority="robust-perimeter-plane-not-surveyed-foundation"
+    if local_foundation:
+        estimates=[local_boundary_height(q,bxy,bz,btree,radius=max(1.,3*grid.cell),gradient_limit=1.5,residual_limit=.35) for q in boundary]
+        if any(v is None for v in estimates):return reject("unsupported-local-foundation",ground_p95_m=p95)
+        heights=np.asarray([v[1] for v in estimates])
+        try: foundation=LinearNDInterpolator(boundary,heights)
+        except QhullError:return reject("foundation-triangulation-failed")
+        base=foundation(x,y)
+        if not np.isfinite(base[inside]).all():return reject("incomplete-local-foundation")
+        ground_authority="locally-estimated-perimeter-interpolated-floor-not-surveyed"
+        report.update(foundation_boundary_samples=len(boundary),foundation_height_range_m=float(np.ptp(heights)),
+                      foundation_holdout_p90_max_m=max(v[3] for v in estimates))
     mask=inside&np.isfinite(zs)&(zs-base>1.8)&(zs-base<100)
     coverage=float(mask.sum()/max(1,inside.sum()))
     report.update(coverage=coverage,ground_p95_m=p95,ground_samples=len(bz),
-                  ground_authority="robust-perimeter-plane-not-surveyed-foundation")
+                  ground_authority=ground_authority)
     if coverage<min_coverage or mask.sum()<20:return reject("insufficient-roof-coverage")
     p=np.column_stack((x[mask],y[mask]));h=zs[mask]
     if len(p)+len(boundary)>max_points:return reject("roof-point-budget")
@@ -67,15 +111,16 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
     # Local plane at each boundary point, evaluated only within the bounded
     # nearest-source distance. Reject unstable extrapolation, e.g. eaves
     # with mixed ground/roof points. Interior samples retain their exact Z.
-    bh=[]
+    bh=[];adaptive_edge_count=0
     for q,dist,ids in zip(boundary,d,idx):
         keep=dist<=max(max_gap_m,grid.cell*3)
         pp=p[ids[keep]]-q;hh=h[ids[keep]]
-        if len(hh)<4:return reject("insufficient-local-boundary-support")
-        a=np.column_stack((np.ones(len(hh)),pp));fit=robust_fit(a,hh)
+        a=np.column_stack((np.ones(len(hh)),pp));fit=robust_fit(a,hh) if len(hh)>=5 else None
         if fit is None or np.linalg.norm(fit[1:])>max_step_slope or np.quantile(np.abs(a@fit-hh),.9)>.35:
-            return reject("unstable-boundary-height")
-        bh.append(float(fit[0]))
+            alt=local_boundary_height(q,p,h,tree,radius=max_gap_m,gradient_limit=max_step_slope,residual_limit=.35) if adaptive_roof_edges else None
+            if alt is None:return reject("unstable-boundary-height" if len(hh)>=4 else "insufficient-local-boundary-support")
+            bh.append(alt[1]);adaptive_edge_count+=1
+        else:bh.append(float(fit[0]))
     xy=np.vstack((p,boundary));zz=np.r_[h,bh]
     # Boundary and cell-centre coordinates can coincide to machine epsilon.
     # Prefer actual source sample; only round for deduplication key.
@@ -102,9 +147,18 @@ def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
     t[signed<0]=t[signed<0][:,[0,2,1]]
     xyz=np.column_stack((xy+origin,zz))
     roof=xyz[t].tolist()
-    def ground_at(x,y):return float(coef[0]+coef[1]*(x-origin[0])+coef[2]*(y-origin[1]))
+    def ground_at(x,y):
+        q=np.array([x-origin[0],y-origin[1]])
+        if not local_foundation:return float(coef[0]+coef[1]*q[0]+coef[2]*q[1])
+        value=float(foundation(q)[0])
+        if not np.isfinite(value):
+            # Rounding in shell indexing can move exact perimeter vertices
+            # by sub-micrometres. Only recover a matching perimeter sample.
+            delta=np.linalg.norm(boundary-q,axis=1);idx=int(np.argmin(delta))
+            if delta[idx]<=1e-6:return float(heights[idx])
+        return value
     shell=closed_building_shell(roof,ground_at)
     if shell["status"]!="candidate":return reject("shell-"+shell["status"])
     shell["authority"]="single-source-roof-surface-interpolated-boundary-inferred-wall-floor"
     return {**report,"status":"preview-candidate","source_samples":len(p),"boundary_samples":len(boundary),
-            "footprint_coverage":footprint_coverage,"roof_triangles":len(t),"shell":shell}
+            "footprint_coverage":footprint_coverage,"roof_triangles":len(t),"adaptive_roof_edge_samples":adaptive_edge_count,"shell":shell}
