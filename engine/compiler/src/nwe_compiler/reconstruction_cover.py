@@ -68,3 +68,55 @@ def surface_evidence(relative_height, source_codes, *, rgb=None, rgb_valid=None,
     low_labels=np.isin(codes,[1,2,3,4,5,6,8])
     result[low_labels&valid&(h>=2.)]|=16
     return result
+
+
+def ground_presentation_masks(grid,footprints,crowns,relative_height,source_codes,*,rgb=None,rgb_valid=None,fade_m=.6):
+    """Renderer-neutral replacement weights, not a reconstructed photograph.
+
+    Keep measured imagery untouched. Mask known occluders, elevated surfaces
+    and possible adjacent shadows for a PBR presentation overlay.
+    """
+    from scipy import ndimage as ndi
+    h=np.asarray(relative_height,dtype=float);codes=np.asarray(source_codes)
+    if h.shape!=grid.shape or codes.shape!=grid.shape or not np.isfinite(fade_m) or fade_m<=0:
+        raise ValueError("invalid ground presentation input")
+    transform=from_origin(grid.west,grid.north,grid.cell,grid.cell)
+    def mask(records):
+        geoms=[]
+        for record in records:
+            g=shape(record["geometry"])
+            if g.geom_type in ("Polygon","MultiPolygon") and g.is_valid and not g.is_empty:
+                geoms.append((g,1))
+        return rasterize(geoms,out_shape=grid.shape,transform=transform,fill=0,dtype="uint8").astype(bool) if geoms else np.zeros(grid.shape,bool)
+    buildings=mask(footprints["features"]);canopy=mask(crowns)
+    high=np.isfinite(h)&(h>=2.)&(h<=100.)
+    flags=buildings.astype(np.uint8)|canopy.astype(np.uint8)*2|high.astype(np.uint8)*4
+    occluded=flags!=0
+    if rgb is not None:
+        a=np.asarray(rgb,dtype=float);valid=np.asarray(rgb_valid,dtype=bool)
+        if a.shape!=(3,*grid.shape) or valid.shape!=grid.shape:raise ValueError("invalid RGB")
+        lum=np.einsum("i,ijk->jk",[.2126,.7152,.0722],a)
+        # Only compare local pixels of the same known cover class. Water,
+        # building and conflicting/unknown labels never become shadow guesses.
+        sigma=max(1.,1./grid.cell)
+        adjacent=ndi.distance_transform_edt(~occluded)*grid.cell<=3 if occluded.any() else np.zeros(grid.shape,bool)
+        for code in (1,2,3,4,5,7,8,10):
+            clean=valid&~occluded&(codes==code)
+            if not clean.any():continue
+            weight=ndi.gaussian_filter(clean.astype(float),sigma)
+            mean=np.divide(ndi.gaussian_filter(np.where(clean,lum,0.),sigma),weight,out=np.zeros_like(lum),where=weight>.1)
+            dark=clean&adjacent&(weight>.3)&(mean>45)&(lum<.55*mean)&(mean-lum>25)
+            flags[dark]|=8
+    replacement=flags!=0
+    blend=np.zeros(grid.shape,np.float32)
+    if replacement.any():
+        distance=ndi.distance_transform_edt(~replacement)*grid.cell
+        blend=np.clip(1-distance/fade_m,0,1).astype(np.float32)
+    # Preserve unknown/conflict roles. No colour-only material classification.
+    roles=np.where((codes>0)&(codes<=10),codes,0).astype(np.uint8)
+    report={"authority":"presentation-mask-not-recovered-ground-albedo",
+            "flag_codes":{"1":"building footprint","2":"canopy candidate","4":"elevated surface","8":"possible adjacent shadow"},
+            "flag_counts":{str(i):int(((flags&i)!=0).sum()) for i in (1,2,4,8)},
+            "material_role_codes":COVER_CODES,"unknown_or_conflict_cells":int((roles==0).sum()),
+            "fade_m":fade_m,"rgb_available":rgb is not None}
+    return {"ground_pbr_mask_flags":flags,"ground_pbr_replace_weight":blend,"ground_material_role":roles},report
