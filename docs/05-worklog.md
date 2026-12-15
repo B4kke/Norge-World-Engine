@@ -735,3 +735,10 @@ verified 0/16,850 real conflict selection is unchanged by design.
 - **Next:** inspect per-variant actual geometry and timing, identify dominant rejection reason, then address it and replay exact sources for A/B.
 
 Phase 22 follow-up: all 55 reconstruction regressions passed at 72533b9 (49652610070), including checkpoint/replay. Real building A/B output remains unverified at this review. No measured performance claim.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 phase 23
+- **What:** inspected actual phase21 artifact, implemented native-support validated sparse photo TIN fallback, independent held-out spatial bins and topology/gap gates; added C comparison and material-ready GLB semantic surface roles/metric planar UV.
+- **Evidence:** 5/40 centre, 7/13 Ramstad exported, no A/B increase. Centre raw median coverage 14.47%; 23/35 segmented failures holdout. Native TIN synthetic 56 tests passed at 3c92d85 (49653942939); final UV/export and real C runs 49654160392 / 49654160480. No demonstrated real C gain or rendered photorealism yet.
+- **Changed:** reconstruction_native_roof.py, reconstruction_completion.py, reconstruction_cli.py, reconstruction_scene.py, reconstruction_release_building_probe.py, test_reconstruction_hybrid.py, docs.
+- **Next:** read actual C results and hand off experimental material-ready GLB to SURFACE/LUMEN; retain verified curated assets for visual vertical slice, not automatic replacement of accepted world. Resolve PR92 binding validation independently; no merge/promotion.
