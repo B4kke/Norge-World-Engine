@@ -222,7 +222,7 @@ class HybridTests(unittest.TestCase):
 
     def test_multisource_roof_donors_and_unknown_classes(self):
         from shapely.geometry import box
-        from nwe_compiler.reconstruction_roof_fusion import fuse_roof_evidence,infer_roof_points
+        from nwe_compiler.reconstruction_roof_fusion import fuse_roof_evidence,infer_roof_points,audit_fused_roof
         from nwe_compiler.reconstruction_raw_roof import RoofPointIndex
         from nwe_compiler.reconstruction_segmented_roof import segmented_roof_preview
         g=Grid(0,24,.2,120,120);x,y=g.xy()
@@ -257,6 +257,11 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(segmented_roof_preview(g,footprint,photo,ground)["status"],"unresolved")
         result=segmented_roof_preview(lg,footprint,mixed,base,support_cell=.6)
         self.assertEqual(result["status"],"preview-candidate",result)
+        self.assertEqual(audit_fused_roof(lg,mixed,codes,result)["status"],"consistent")
+        corrupted=mixed.copy();corrupted[codes==4]+=.8
+        qaudit=audit_fused_roof(lg,corrupted,codes,result)
+        self.assertEqual(qaudit["status"],"inconsistent")
+        self.assertGreater(qaudit["source_residuals"]["4"]["absolute_p90_m"],.35)
         # A larger gap remains unsupported even after compatible donors.
         broad=np.where(inside,exact,np.nan);broad[inside&(x>9)&(x<15)]=np.nan
         l,m,b,c,q,_=run({**surfaces,"photogeometry":broad})
