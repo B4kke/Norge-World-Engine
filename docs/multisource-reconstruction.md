@@ -464,3 +464,81 @@ and explicit diagnostic GLB gate passed reconstruction and baseline CI
 on 10ccb52 (runs 49567100711 and 49567100748). Native facade patch tests and all 32 synthetic reconstruction tests passed
 on 94101a7 (run 49567560194). Real-world assets and renderer admission
 remain open.
+
+
+## Phase 10: empty-tree diagnosis and source building detail (2026-12-15)
+
+User's real RTX 2080 Super preview at 620bc07 reported zero exported tree
+placements. Actual raw files and candidate reports were not available to
+this agent. Prior strict profiling required >=40 classified vegetation
+returns and >=4 supported vertical slices, which can reject valid
+upper-canopy-only airborne data. It is a plausible cause, not a confirmed
+diagnosis of that run.
+
+The compiler and runtime plan now include tree_diagnostics: input LAS
+class counts, vegetation return count, ground-supported vegetation cells,
+component/crown counts, attributed returns, profile statuses and rejection
+reasons, fit statuses/modes and rejection reasons. The runtime exporter
+prints the same funnel even if no trees survive. If classes 3/4/5 are
+absent, the compiler does not silently reinterpret unclassified points
+or DOM heights as trees. Fine-grid segmentation uses an explicit nominal
+density when supplied, otherwise a bounded tile-average all-return
+density heuristic; this does not imply uniform coverage.
+
+Hybrid mode defaults allow_sparse_tree_fits=true unless explicitly
+disabled. A partial profile with >=8 upper-canopy returns, >=3 quadrants
+and nondegenerate horizontal covariance can size a candidate from the
+horizontal return extent. Vertical three-section envelope is explicitly
+illustrative, fit_mode=sparse-envelope-proxy, shape_group=unknown.
+Detailed profiles retain measured-slices mode. Both modes retain
+separate root ground, estimated trunk radius, source descriptors and
+reject edge crowns or inconsistent root elevations. The runtime schema
+remains /1 and adds fit_mode and section_authority; older viewers may
+ignore these metadata fields. This is not a species, trunk or full crown
+measurement and does not solve an absence of classified vegetation.
+
+Set retain_roof_detail=true to retain fine photogeometry surface samples
+within building footprints. No bridge across missing quads, >=0.6 m
+height range threshold, conservative footprint erosion, max 100k
+triangles per building. This is an open evidence surface, not a closed
+roof. Native source normalization metadata is retained (a resampled
+raster is not new measured detail). Connected positive/negative model
+residuals >=0.25 m and >=0.5 m² are anomaly candidates, not confirmed
+chimneys, HVAC or roof extensions. Works even if parametric fitting fails.
+
+For LAS/LAZ photogeometry, measure_facades=true or retain_facade_patches=true
+also enables raw point facade analysis for classes 0/1/6. Select points
+near perimeter, between ground and fitted roof, dominant coherent
+wall offset and vertical/horizontal occupancy at 0.3 m support scale.
+Retain original XYZ under point_facade_support; occupancy is not measured
+triangle area. This evidence does not establish wall material, windows
+or doors. Requires a supported roof fit and ground along the wall.
+The existing NPZ mesh facade extraction is unchanged.
+
+Suggested manifest flags:
+```json
+{
+  "hybrid_asset_fitting": true,
+  "allow_sparse_tree_fits": true,
+  "retain_roof_detail": true,
+  "measure_facades": true,
+  "retain_facade_patches": true
+}
+```
+
+Compile and export in a fresh output directory:
+```sh
+python -m nwe_compiler.reconstruction_cli manifest.json candidate.json --grid-output grids
+python -m nwe_compiler.reconstruction_runtime_plan candidate.json trees.json
+python -m nwe_compiler.reconstruction_scene candidate.json observed-building-evidence.glb --evidence-only
+```
+Evidence GLB exports retained roof and original mesh facade patches only,
+neutral materials, no shell/crown overlays. Point-only facade evidence
+remains JSON, not triangle surfaces. No overwrite of existing assets.
+If there is no mesh evidence the exporter fails explicitly.
+No PR89/90 runtime changes, production promotion or real-data screenshots
+in this phase. Actual local candidate tree_diagnostics and runtime
+matching diagnostics are required to confirm root cause and visualize
+improvements. Synthetic tests and baseline passed on 368d041
+(run 49575290523 and 49575290776), 36 tests. Additional GLB and compiler
+integration regression on 675a33f checked separately.
