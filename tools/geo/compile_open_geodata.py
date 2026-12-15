@@ -29,6 +29,12 @@ OPEN_LICENSES = {"NLOD-1.0", "NLOD-2.0", "CC-BY-4.0", "CC0-1.0"}
 TYPES = {79:"Stikkrenne/Kulvert",83:"Kum",103:"Fartsdemper",105:"Fartsgrense",
          241:"Vegdekke",540:"Trafikkmengde",39:"Rasteplass",
          596:"Forkjørsveg",91:"Signalhode",573:"Svingerestriksjon",977:"Tillatt kjøreretning",856:"Trafikkreguleringer"}
+USAGE = {
+    79:"source_only_drainage",83:"own_point_visual",103:"matched_npc_advisory",
+    105:"matched_npc_speed_cap",241:"source_only_surface",540:"matched_two_way_population",
+    39:"source_only_rest_area",596:"source_only_priority",91:"source_only_signal",
+    573:"source_only_turn_restriction",977:"source_only_direction",856:"source_only_regulation",
+}
 DOMAINS = {"species": {"spruce":1,"pine":2,"broadleaf":3},
            "moisture":{"dry":1,"wet":2,"very_wet":3},
            "landcover":{"forest":1,"field":2,"wetland":3,"water":4,"bare":5,"developed":6},
@@ -152,7 +158,7 @@ def compile_nvdb(fetch=nv.fetch_bytes):
             geom=obj.get("geometri") or {}
             if geom.get("srid")!=nv.SOURCE_SRID or not geom.get("wkt"):
                 unplaced+=1
-                unresolved.append({"type_id":type_id,"id":obj["id"],"reason":"missing_or_unaccepted_geometry","location":nv.location_snapshot(obj)})
+                unresolved.append({"type_id":type_id,"id":obj["id"],"reason":"missing_or_unaccepted_geometry","location":nv.location_snapshot(obj),"properties":nv.property_map(obj)})
                 continue
             original=force_2d(wkt.loads(geom["wkt"]))
             if not original.is_valid: raise ValueError("Invalid NVDB geometry")
@@ -165,7 +171,7 @@ def compile_nvdb(fetch=nv.fetch_bytes):
                 "source_geometry_metadata":{k:v for k,v in geom.items() if k!="wkt"}})
             count+=1
         snapshots.append({"type_id":type_id,"objects":len(objects),"emitted":count,
-                          "unplaced":unplaced,**pages})
+                          "unplaced":unplaced,"outside_clip":len(objects)-count-unplaced,"runtime_usage":USAGE[type_id],**pages})
     features.sort(key=lambda f:(f["type_id"],f["id"]))
     return {"features":features,"snapshots":snapshots,"unresolved":unresolved,"volume_rules":sorted(volumes,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"speed_rules":sorted(rules,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"license":"NLOD-1.0",
             "attribution":"Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av Statens vegvesen."}
