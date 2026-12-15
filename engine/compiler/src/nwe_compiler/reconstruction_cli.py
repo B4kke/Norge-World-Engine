@@ -419,24 +419,6 @@ def compile_candidate(manifest, root, *, grid_output=None):
             completion.update(source="photogeometry",original_status=record["status"],
                               source_normalization=provenance["photogeometry"].get("normalization",{}))
             record["preview_completion"]=completion
-        if (manifest.get("structural_roof_previews") is True
-                and manifest.get("complete_building_previews") is True
-                and record["status"]!="historical-roof-withheld"
-                and record.get("shell",{}).get("status")!="candidate"
-                and record.get("preview_completion",{}).get("status")!="preview-candidate"
-                and "photogeometry" in roof_sources):
-            from .reconstruction_structural_roof import structural_roof_preview
-            alternative=structural_roof_preview(x,y,inside,
-                roof_sources["photogeometry"][r0:r1,c0:c1],
-                ground["height"][r0:r1,c0:c1],geom,fits["photogeometry"],
-                support_cell=photo_support,ground_at=ground_at)
-            if alternative["status"]=="preview-candidate":
-                alternative.update(original_status=record["status"],
-                    source_normalization=provenance["photogeometry"].get("normalization",{}),
-                    prior_completion_failure=record.get("preview_completion",{}))
-                record["preview_completion"]=alternative
-            else:
-                record["structural_roof_attempt"]=alternative
         if multisource_enabled:
             # Independent source evidence counts, even for rejected models.
             local_ground=ground["height"][r0:r1,c0:c1]
@@ -493,6 +475,24 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 historical["original_status"]=record["status"]
                 record["preview_completion"]=historical
             else:record["historical_roof_attempt"]=historical
+        if (manifest.get("structural_roof_previews") is True
+                and manifest.get("complete_building_previews") is True
+                and record["status"]!="historical-roof-withheld"
+                and record.get("shell",{}).get("status")!="candidate"
+                and record.get("preview_completion",{}).get("status")!="preview-candidate"
+                and "photogeometry" in roof_sources):
+            from .reconstruction_structural_roof import structural_roof_preview
+            alternative=structural_roof_preview(x,y,inside,
+                roof_sources["photogeometry"][r0:r1,c0:c1],
+                ground["height"][r0:r1,c0:c1],geom,fits["photogeometry"],
+                support_cell=photo_support,ground_at=ground_at)
+            if alternative["status"]=="preview-candidate":
+                alternative.update(original_status=record["status"],
+                    source_normalization=provenance["photogeometry"].get("normalization",{}),
+                    prior_completion_failure=record.get("preview_completion",{}))
+                record["preview_completion"]=alternative
+            else:
+                record["structural_roof_attempt"]=alternative
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)

@@ -6,7 +6,6 @@ fine cell. Never treat the resulting roof, walls or floor as observed truth.
 from __future__ import annotations
 import numpy as np
 from scipy.spatial import cKDTree
-from shapely import contains_xy
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 from .reconstruction_roof import height_at, roof_facets, closed_building_shell

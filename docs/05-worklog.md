@@ -781,3 +781,5 @@ Phase 24 review: all 56 reconstruction regressions passed at 9eca514 (4965983320
 - **Result / evidence:** experimental implementation and adversarial fixture; actual CI pending. No coverage gain or new source authority claimed. Structural predictions and walls/floor remain inferred. Nominal support scale is not measured accuracy.
 - **Changed:** reconstruction_structural_roof.py, reconstruction_cli.py, reconstruction_release_building_probe.py, hybrid tests, real-source workflow and docs.
 - **Next:** inspect D/E real results and address dominant measured rejection; retain accepted assets and primary ground.
+
+Phase 26 self-review: moved the structural fallback after existing compatible multisource and historical preview attempts. E must not replace a successful D candidate merely because the new method runs earlier. Removed unused import. CI required on final head.
