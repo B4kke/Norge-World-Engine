@@ -70,3 +70,12 @@ Name matching yielded 3 tactile-paving, 19 concrete/masonry, 12 seasonal and
 1 forest-floor candidate. No named candidate was found for roof felt, glazing,
 water, cultivated earth or natural gravel; this is not yet a visual or use-case
 gap certification.
+
+## Follow-up QA
+
+[Scale, seam and lookalike audit](quality.md) reads all 2,515 variant headers
+(0 dimension/format mismatches), joins the 55 declared scales against local
+ambientCG detail pages (55/55 match, 0 conflicts), records 174 materials without
+a provider-declared size, and reports three seam leads plus two lookalike
+leads. It does not certify the corpus as seamless, calibrated or free of
+near-duplicates.

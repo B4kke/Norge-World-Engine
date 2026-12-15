@@ -50,6 +50,20 @@ def file_verified(root, name, receipt):
     return digest
 
 
+def variant_role(name):
+    """Map a catalog variant path to a declared material role, or None."""
+    stem = pathlib.PurePosixPath(name).stem
+    role = ROLES.get(stem.removeprefix("web-"))
+    if not role:
+        role = next((ROLES[k] for k in ("normal_gl", "normal_dx", "roughness", "ao", "opacity")
+                     if f"_{k}_" in stem), None)
+    if not role:
+        role = next((v for k, v in {"diff": "base_color", "nor_gl": "normal_gl",
+                                   "nor_dx": "normal_dx", "rough": "roughness", "disp": "height"}.items()
+                     if f"_{k}_" in stem), None)
+    return role
+
+
 def material(root, row):
     provider = row["provider"]
     asset = row["asset_id"]
@@ -65,15 +79,7 @@ def material(root, row):
     variants = []
     for name, rec in sorted(row.get("variant_files", {}).items()):
         # Existing catalog records decoded dimensions; do not infer fidelity from the variant label.
-        stem = pathlib.PurePosixPath(name).stem
-        role = ROLES.get(stem.removeprefix("web-"))
-        if not role:
-            role = next((ROLES[k] for k in ("normal_gl", "normal_dx", "roughness", "ao", "opacity")
-                         if f"_{k}_" in stem), None)
-        if not role:
-            role = next((v for k, v in {"diff":"base_color","nor_gl":"normal_gl",
-                                       "nor_dx":"normal_dx","rough":"roughness","disp":"height"}.items()
-                         if f"_{k}_" in stem), None)
+        role = variant_role(name)
         if role is None:
             continue
         pixels = rec.get("pixels")
