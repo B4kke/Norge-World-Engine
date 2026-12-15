@@ -29,6 +29,9 @@ def tree_runtime_plan(candidate, *, candidate_sha256):
         if fit.get("status")!="fit-candidate":
             unresolved+=1;continue
         rec={k:fit[k] for k in keys}
+        rec["fit_mode"]=fit.get("fit_mode","measured-slices")
+        rec["section_authority"]=fit.get("section_authority","observed-return-sections")
+        if rec["fit_mode"] not in ("measured-slices","sparse-envelope-proxy"): raise ValueError("unknown fit mode")
         rec["sections"]=[{k:s[k] for k in section_keys} for s in fit["sections"]]
         # Keep invalid geometry out before browser validation.
         if not all(math.isfinite(rec[k]) for k in keys[3:10]) or not 2.5<=rec["height_m"]<=60 or not .5<=rec["crown_diameter_major_m"]<=45 or not 0<rec["trunk_radius_m"]<=1 or not 0<rec["crown_base_m"]<rec["crown_top_m"]<=70:
@@ -49,6 +52,8 @@ def tree_runtime_plan(candidate, *, candidate_sha256):
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","candidate_sha256":candidate_sha256,
             "source_digests":{name:source["sha256"] for name,source in sorted(candidate.get("sources",{}).items())},
             "grid":candidate.get("grid"),"trees":trees,"unresolved_count":unresolved,
+            "tree_diagnostics":candidate.get("tree_diagnostics",{}),
+            "fit_mode_counts":{mode:sum(t["fit_mode"]==mode for t in trees) for mode in ("measured-slices","sparse-envelope-proxy")},
             "authority":"source-return-descriptors-and-illustrative-trunk-not-species"}
 
 def main():
@@ -61,6 +66,6 @@ def main():
     if len(out)>32*1024*1024: raise ValueError("plan byte budget exceeded")
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open("xb") as f: f.write(out)
-    print(json.dumps({"trees":len(plan["trees"]),"bytes":len(out),"sha256":hashlib.sha256(out).hexdigest()}))
+    print(json.dumps({"trees":len(plan["trees"]),"fit_mode_counts":plan["fit_mode_counts"],"tree_diagnostics":plan["tree_diagnostics"],"bytes":len(out),"sha256":hashlib.sha256(out).hexdigest()}))
 
 if __name__=="__main__": main()
