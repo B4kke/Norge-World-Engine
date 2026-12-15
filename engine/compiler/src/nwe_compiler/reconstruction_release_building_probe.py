@@ -127,7 +127,8 @@ def summarize(candidate,meshes):
             "fit_quality":{name:{k:v for k,v in fit.items() if k in ("status","coverage","cells","holdout_rmse_m","selection_rmse_m","support_cell_m","sample_basis","inlier_fraction")} for name,fit in b.get("fits",{}).items()},
             "shell_reason":b.get("shell",{}).get("reason"),
             "multisource_failure":b.get("multisource_roof_attempt",{}).get("reason"),
-            "segmented_failure":p.get("segmented_roof_attempt",{}).get("reason")})
+            "segmented_failure":p.get("segmented_roof_attempt",{}).get("reason"),
+            "native_tin_evidence":p.get("native_support",p.get("native_roof_tin_attempt",{}))})
     return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
             "status_counts":dict(Counter(b["status"] for b in records)),"buildings":records}
 
@@ -200,12 +201,13 @@ def probe(archive,output,*,osm_replay=None):
             checkpoint(output/"area-report.json",report)
             target=output/photo;target.mkdir()
             (target/"footprints.json").write_bytes(fp.read_bytes())
-            for variant in ("A","B"):
+            for variant in ("A","B","C"):
                 if variant=="B":
                     manifest["multisource_roof_previews"]=True
                     for name,key in (("roof_lidar_secondary","lidar-417"),("roof_dom_secondary","dom-5pkt"),("roof_dtm_secondary","dtm-5pkt")):
                         if key in files:source_map[name]=source_record(key,m["layers"][key],files[key])
                     densities["roof_lidar_secondary"]=5
+                if variant=="C":manifest["native_roof_tin_previews"]=True
                 grid_dir=root/"candidate-grids"
                 print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
                 start=time.perf_counter()
@@ -236,11 +238,17 @@ def probe(archive,output,*,osm_replay=None):
             sample["new_closed_ids"]=sorted(bset-aset);sample["lost_closed_ids"]=sorted(aset-bset)
             if a["ground_grid_sha256"]!=b["ground_grid_sha256"] or a["metrics"]["ground_cells"]!=b["metrics"]["ground_cells"] or a["metrics"]["ground_conflicts"]!=b["metrics"]["ground_conflicts"]:
                 raise ValueError("ground policy unexpectedly changed")
+            c=sample["variants"]["C"]
+            cset={x["source_id"] for x in c["buildings"] if x["exported"]}
+            if b["ground_grid_sha256"]!=c["ground_grid_sha256"]:raise ValueError("native TIN changed ground policy")
+            sample["native_tin_new_closed_ids"]=sorted(cset-bset)
+            sample["native_tin_lost_closed_ids"]=sorted(bset-cset)
             sample["ground_grid_byte_identical"]=True
             checkpoint(output/"area-report.json",report)
             print("BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),
-                "A":len(aset),"B":len(bset),"new":sample["new_closed_ids"],"lost":sample["lost_closed_ids"],
-                "reasons":dict(Counter(x["preview_reason"] or x["status"] for x in b["buildings"] if not x["exported"]))},allow_nan=False),flush=True)
+                "A":len(aset),"B":len(bset),"C":len(cset),"new":sample["new_closed_ids"],"lost":sample["lost_closed_ids"],
+                "native_tin_new":sample["native_tin_new_closed_ids"],"native_tin_lost":sample["native_tin_lost_closed_ids"],
+                "reasons":dict(Counter(x["preview_reason"] or x["status"] for x in c["buildings"] if not x["exported"]))},allow_nan=False),flush=True)
         report["execution_status"]="complete"
         checkpoint(output/"area-report.json",report)
         return report
