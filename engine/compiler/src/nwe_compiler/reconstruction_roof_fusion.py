@@ -1,0 +1,145 @@
+"""Experimental roof evidence fusion, separate from canonical source grids.
+
+Unclassified returns are hypotheses, never re-labelled LAS points. Only
+original anchor observations may authorize donor cells; no recursive filling.
+Native-scale spatial bins avoid treating interpolated rasters as independent
+observations. Same-campaign DOM and LiDAR are not independent corroboration.
+"""
+import numpy as np
+from scipy.spatial import cKDTree
+from shapely import contains_xy
+from .reconstruction_roof import robust_fit
+from .reconstruction_grid import Grid,grid_points
+from datetime import date
+
+def _bins(p,scale,origin):
+    if not len(p):return np.empty((0,3))
+    keys=np.floor((p[:,:2]-origin)/scale+1e-9).astype(np.int64)
+    order=np.lexsort((p[:,2],keys[:,1],keys[:,0]))
+    p,keys=p[order],keys[order]
+    _,starts,counts=np.unique(keys,axis=0,return_index=True,return_counts=True)
+    return np.array([np.median(p[i:i+n],axis=0) for i,n in zip(starts,counts)])
+
+def _local_plane(p,q,*,limit=.25):
+    if len(p)<8:return None
+    xy=p[:,:2]-q;z=p[:,2];z0=float(np.median(z))
+    a=np.column_stack((np.ones(len(p)),xy))
+    if np.linalg.cond(a)>30:return None
+    if np.linalg.eigvalsh(np.cov(xy.T))[0]<.035:return None
+    # Spatially distributed development and held-out bins.
+    order=np.lexsort((xy[:,1],xy[:,0]));test=order[::4]
+    keep=np.ones(len(p),bool);keep[test]=False
+    c=robust_fit(a[keep],z[keep]-z0)
+    if c is None:return None
+    error=float(np.quantile(np.abs(a[test]@c+z0-z[test]),.9))
+    if error>limit:return None
+    c=robust_fit(a,z-z0)
+    if c is None or np.linalg.norm(c[1:])>2.5:return None
+    if np.quantile(np.abs(a@c+z0-z),.9)>limit:return None
+    return np.r_[c[0]+z0,c[1:]]
+
+def infer_roof_points(points,*,support_cell,origin):
+    """Find independently planar elevated raw returns inside a footprint.
+    Caller already filters classes 0/1 and valid ground-relative heights.
+    """
+    p=np.asarray(points,float)
+    if len(p)>100000:return np.empty((0,3)),{"reason":"raw-roof-budget","input_returns":len(p)}
+    b=_bins(p,support_cell,origin)
+    if len(b)<8:return np.empty((0,3)),{"reason":"insufficient-support","input_returns":len(p)}
+    tree=cKDTree(b[:,:2]);radius=min(3.,max(1.5,3*support_cell))
+    accepted=np.zeros(len(b),bool)
+    for i,q in enumerate(b):
+        d,ids=tree.query(q[:2],k=min(32,len(b)),distance_upper_bound=radius)
+        ids=ids[np.isfinite(d)]
+        # Exclude the tested support bin from the geometric fit.
+        ids=ids[ids!=i]
+        c=_local_plane(b[ids],q[:2])
+        if c is not None and abs(c[0]-q[2])<=.25:accepted[i]=True
+    chosen=b[accepted]
+    return chosen,{"input_returns":len(p),"support_bins":len(b),"accepted_bins":len(chosen),
+        "authority":"planar-elevated-unclassified-hypothesis-not-las-class-6"}
+
+def _epoch_compatible(epochs,anchor,donor):
+    # No guessed dates or reverse-time filling into a historical anchor.
+    if anchor not in epochs or donor not in epochs:return False
+    a,b=epochs[anchor],epochs[donor]
+    return date.fromisoformat(b["end"])<=date.fromisoformat(a["end"])
+
+def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=None,anchor="photogeometry"):
+    """Return footprint-local candidate raster and provenance codes.
+    Donors supply measured cells only, constrained by nearby independent
+    anchor and donor planes. Known younger/unknown donors are not admitted.
+    Existing anchor pixels, including groundlike returns, are never replaced.
+    """
+    w,s,e,n=footprint.bounds;pad=int(np.ceil(2/grid.cell))
+    c0=max(0,int(np.floor((w-grid.west)/grid.cell))-pad);c1=min(grid.width,int(np.ceil((e-grid.west)/grid.cell))+pad)
+    r0=max(0,int(np.floor((grid.north-n)/grid.cell))-pad);r1=min(grid.height,int(np.ceil((grid.north-s)/grid.cell))+pad)
+    sl=np.s_[r0:r1,c0:c1]
+    local=Grid(grid.west+c0*grid.cell,grid.north-r0*grid.cell,grid.cell,c1-c0,r1-r0)
+    x,y=local.xy();g=ground[sl];inside=contains_xy(footprint,x,y)
+    origin=np.array([footprint.centroid.x,footprint.centroid.y])
+    codes=np.zeros(local.shape,np.uint8)
+    report={"anchor":anchor,"authority":"compatible-local-roof-hypothesis-not-source-promotion",
+            "source_codes":{"1":anchor,"2":"lidar","3":"dom"},"donors":{}}
+    if anchor not in surfaces:return local,None,g,codes,{**report,"reason":"missing-anchor"},sl
+    a=np.asarray(surfaces[anchor][sl],float)
+    out=np.where(inside,a,np.nan)
+    roof=inside&np.isfinite(a)&np.isfinite(g)&(a-g>1.8)&(a-g<100)
+    codes[roof]=1
+    primary=_bins(np.column_stack((x[roof],y[roof],a[roof])),scales[anchor],origin)
+    report["anchor_support_bins"]=len(primary)
+    if len(primary)<20:return local,out,g,codes,{**report,"reason":"insufficient-anchor-support"},sl
+    ptree=cKDTree(primary[:,:2])
+    # Raw elevated unclassified points are an additional hypothesis, not
+    # a replacement for class-6 or the original generic surface layer.
+    raw=None
+    if raw_index is not None and "lidar" in scales:
+        p=raw_index.query(footprint,grid,ground)
+        selected,qa=infer_roof_points(p,support_cell=scales["lidar"],origin=origin)
+        raw,_=grid_points(local,selected,min_count=1)
+        report["unclassified_lidar"]=qa
+    for donor,code in (("lidar",2),("dom",3)):
+        if donor==anchor:continue
+        d=surfaces.get(donor)
+        if d is None and (donor!="lidar" or raw is None):continue
+        qa={"admitted_cells":0,"status":"not-selected"};report["donors"][donor]=qa
+        if not _epoch_compatible(epochs,anchor,donor):
+            qa["reason"]="unknown-or-newer-donor-epoch";continue
+        z=np.full(local.shape,np.nan) if d is None else np.asarray(d[sl],float).copy()
+        if donor=="lidar" and raw is not None:
+            take=~np.isfinite(z)&np.isfinite(raw);z[take]=raw[take]
+            qa["inferred_lidar_cells"]=int(take.sum())
+        eligible=inside&np.isfinite(z)&np.isfinite(g)&(z-g>1.8)&(z-g<100)
+        support=_bins(np.column_stack((x[eligible],y[eligible],z[eligible])),scales[donor],origin)
+        qa["support_bins"]=len(support)
+        if len(support)<8:
+            qa["reason"]="insufficient-donor-support";continue
+        dtree=cKDTree(support[:,:2])
+        missing=eligible&~np.isfinite(a)&~np.isfinite(out)
+        rr,cc=np.nonzero(missing)
+        qa["eligible_missing_cells"]=len(rr)
+        if len(rr)>50000:
+            qa["reason"]="candidate-cell-budget";continue
+        radius=min(3.,max(2.,3*scales[anchor],3*scales[donor]))
+        distance=min(1.5,max(.75,2*scales[anchor],2*scales[donor]))
+        for r,c in zip(rr,cc):
+            q=np.array([x[r,c],y[r,c]])
+            dd,ids=ptree.query(q,k=min(40,len(primary)),distance_upper_bound=radius)
+            if dd[0]>distance:continue
+            pa=primary[ids[np.isfinite(dd)]]
+            dd,ids=dtree.query(q,k=min(40,len(support)),distance_upper_bound=radius)
+            pb=support[ids[np.isfinite(dd)]]
+            ca,cb=_local_plane(pa,q),_local_plane(pb,q)
+            if ca is None or cb is None:continue
+            # Same local plane: compare offset AND slope and cross-predict
+            # both sensors at their actual support coordinates.
+            if abs(ca[0]-cb[0])>.35 or np.linalg.norm(ca[1:]-cb[1:])>.20:continue
+            if abs(z[r,c]-ca[0])>.35 or abs(z[r,c]-cb[0])>.25:continue
+            if np.quantile(np.abs(pa[:,2]-(cb[0]+(pa[:,:2]-q)@cb[1:])),.9)>.35:continue
+            if np.quantile(np.abs(pb[:,2]-(ca[0]+(pb[:,:2]-q)@ca[1:])),.9)>.35:continue
+            out[r,c]=z[r,c];codes[r,c]=code
+        qa["admitted_cells"]=int((codes==code).sum())
+        qa["status"]="compatible-local-support" if qa["admitted_cells"] else "no-compatible-cells"
+    report["admitted_donor_cells"]=int((codes>1).sum())
+    report["anchor_roof_cells"]=int(roof.sum())
+    return local,out,g,codes,report,sl
