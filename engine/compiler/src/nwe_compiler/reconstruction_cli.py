@@ -13,7 +13,7 @@ import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height
-from .reconstruction_roof import fit_roof, roof_facets
+from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 
 def digest(path):
     h=hashlib.sha256()
@@ -71,6 +71,10 @@ def compile_candidate(manifest, root):
     nhm,negative=relative_height(ground["height"],top["height"])
     features=json.loads(paths["footprints"].read_text(encoding="utf-8"))
     if features.get("type")!="FeatureCollection": raise ValueError("GeoJSON FeatureCollection required")
+    def ground_at(x,y):
+        col=int(np.floor((x-grid.west)/grid.cell)); row=int(np.floor((grid.north-y)/grid.cell))
+        if 0<=row<grid.height and 0<=col<grid.width: return ground['height'][row,col]
+        return None
     buildings=[]; seen=set()
     for feature in features["features"]:
         ident=str(feature.get("id") or feature.get("properties",{}).get("source_id") or "")
@@ -111,6 +115,7 @@ def compile_candidate(manifest, root):
             else:
                 record.update(status="inferred",selected_source=name,model=model,model_disagreement_rmse_m=disagreements,
                               roof_triangles=roof_facets(model,geom))
+                record['shell']=closed_building_shell(record['roof_triangles'],ground_at)
         buildings.append(record)
     def finite_count(a): return int(np.isfinite(a).sum())
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
