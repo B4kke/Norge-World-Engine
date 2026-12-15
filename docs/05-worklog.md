@@ -744,3 +744,11 @@ Phase 22 follow-up: all 55 reconstruction regressions passed at 72533b9 (4965261
 - **Next:** read actual C results and hand off experimental material-ready GLB to SURFACE/LUMEN; retain verified curated assets for visual vertical slice, not automatic replacement of accepted world. Resolve PR92 binding validation independently; no merge/promotion.
 
 Phase 23 review: combined UV regression at d2d792d failed at the final diagnostic print because the test fixture variable `a` was shadowed by a UV ndarray. Assertions before that print passed. Fixed test variable at b225cec; final CI must be verified. Real C workflow 49654160480 was active at review. No measured real C gain yet.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 phase 24
+- **What:** verified Phase 23 real A/B/C evidence and native TIN rejection breakdown; bounded anchor-plane reuse, early unchanged donor gates, fit-work counters and exact-source replay comparison.
+- **Why:** actual centre B cost 264.389s vs A 15.896s, no additional buildings. Avoid further geometry tolerance changes while SURFACE works independently.
+- **Result / evidence:** Phase 23 56 tests/baseline/real run passed; 12/53 buildings unchanged A/B/C. Optimized code 79fb626, test 9eca514, exact replay c75cc6d (49659869326), reconstruction 49659869329. New run status must be checked; no speedup or geometry-equivalence claim yet. Replay optional for later ordinary CI (0787973); no merge or renderer change.
+- **Changed:** reconstruction_roof_fusion.py, test_reconstruction_hybrid.py, real-source-building-reconstruction.yml, docs.
+- **Next:** compare real replay with pinned artifact and supply existing material-ready GLB to SURFACE/LUMEN visual slice.
