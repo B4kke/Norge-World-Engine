@@ -17,7 +17,7 @@ from .reconstruction_cover import source_cover, surface_evidence, ground_present
 from .reconstruction_photogeometry import read_mesh, mesh_arrays
 from .reconstruction_facade import FacadeIndex
 from .reconstruction_point_facade import PointFacadeIndex
-from .reconstruction_ingest import read_las_tile, align_raster, check_crs, NoTileCoverage
+from .reconstruction_ingest import read_las_tile, align_raster, check_crs, NoTileCoverage, horizontal_crs
 from .reconstruction_resolution import resolution_plan, split_grid, crown_support_grid, expand_crown_labels
 from .reconstruction_raw_roof import RoofPointIndex
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
@@ -44,7 +44,7 @@ def digest(path):
 def load_raster(path,grid):
     with rasterio.open(path) as ds:
         expected=(grid.cell,0,grid.west,0,-grid.cell,grid.north)
-        if ds.crs is None or ds.crs.to_epsg()!=25832 or ds.count!=1 or (ds.height,ds.width)!=grid.shape or tuple(ds.transform)[:6]!=expected:
+        if ds.crs is None or horizontal_crs(ds.crs).to_epsg()!=25832 or ds.count!=1 or (ds.height,ds.width)!=grid.shape or tuple(ds.transform)[:6]!=expected:
             raise ValueError("raster not exactly aligned EPSG:25832: "+str(path))
         a=ds.read(1,masked=True).astype(np.float64).filled(np.nan)
         if not np.isfinite(a).any(): raise NoTileCoverage("empty raster "+str(path))
