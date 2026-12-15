@@ -66,4 +66,30 @@ class OpenGeoTests(unittest.TestCase):
         self.assertIsNone(list(m.speed_rules(obj))[0]["kmh"])
         obj["lokasjon"]["stedfestinger"]=[dict(loc,startposisjon=-1)]
         self.assertEqual(list(m.speed_rules(obj)),[])
+    def test_road_width_pagination_and_invalid_primary_fallback(self):
+        from unittest.mock import patch
+        from urllib.parse import parse_qs
+        import compile_nvdb_road_realism as road
+        t=Transformer.from_crs(m.CRS,m.nv.SOURCE_CRS,always_xy=True)
+        a,b=t.transform(611100,6677100); c,d=t.transform(611200,6677200)
+        geometry={"srid":5973,"wkt":f"LINESTRING ({a} {b}, {c} {d})"}
+        def obj(id,sequence,width):
+            return {"id":id,"geometri":geometry,
+                "egenskaper":[{"navn":"Dekkebredde","verdi":width}],
+                "lokasjon":{"stedfestinger":[{"veglenkesekvensid":sequence,"startposisjon":0,"sluttposisjon":1}]}}
+        def fetch(url):
+            parsed=urlsplit(url); type_id=int(parsed.path.rsplit("/",1)[-1])
+            cursor=parse_qs(parsed.query).get("start",[""])[0]
+            metadata={}
+            if type_id==838 and not cursor:
+                items=[obj(1,1,0)];metadata["neste"]={"start":"more"}
+            elif type_id==838 and cursor=="more": items=[obj(2,2,5)]
+            elif type_id==583: items=[obj(3,1,4)]
+            else: items=[]
+            metadata["returnert"]=len(items)
+            return json.dumps({"objekter":items,"metadata":metadata}).encode()
+        with patch.object(road,"fetch_bytes",fetch):
+            artifact,_=road.compile_artifact()
+        self.assertEqual({f["source_object_id"] for f in artifact["width_features"]},{2,3})
+        self.assertEqual(next(s for s in artifact["source_snapshots"] if s["type_id"]==838)["page_count"],2)
 if __name__=="__main__": unittest.main()
