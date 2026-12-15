@@ -9,7 +9,7 @@ const paths=[road([[0,0],[100,0],[200,0]]),road([[100,0],[100,100],[200,100]]),
  {road_type:'source-width-overlay',width_m:6,points:[[0,0],[200,0]]}];
 const g=buildRoadNetwork(paths,[0,0]);
 assert.equal(g.edges.length,13);
-assert.ok(g.edges.some(e=>e.parking&&e.speed===10));
+assert.ok(g.edges.some(e=>e.parking&&e.advisory===10&&e.speed===null));
 assert.ok(!g.edges.some(e=>e.a.point[0]>=300));
 assert.ok(!g.edges.some(e=>e.a.point[1]===-150));
 const trips=networkTrips(g,10);
