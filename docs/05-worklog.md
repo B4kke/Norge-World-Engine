@@ -586,7 +586,7 @@ Every completed work session appends exactly one entry using this structure:
 - User requested exceptional reconstruction quality; prioritize testable geometry and evidence over arbitrary surface hallucination while actual files are unavailable.
 
 **Result / evidence**
-- FACT: fix-only reconstruction and baseline CI passed (7e3817f); expanded eight-test reconstruction and baseline CI passed (e01fec7). Final terrain inference/export tests pending at entry. EXPERIMENT: no real Ramstad data, renderer or measured accuracy proof.
+- FACT: fix-only reconstruction and baseline CI passed (7e3817f); expanded eight-test reconstruction and baseline CI passed (e01fec7). Final nine-test reconstruction and baseline CI passed on 4378db9, including terrain inference/export. EXPERIMENT: no real Ramstad data, renderer or measured accuracy proof.
 
 **Changed**
 - PR #91, reconstruction_ingest.py and updated grid/roof/vegetation/CLI modules, dependency pins, regression tests and reconstruction documentation.
