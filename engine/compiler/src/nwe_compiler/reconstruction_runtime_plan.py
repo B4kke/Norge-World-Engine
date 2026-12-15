@@ -30,6 +30,9 @@ def tree_runtime_plan(candidate, *, candidate_sha256):
             unresolved+=1;continue
         rec={k:fit[k] for k in keys}
         rec["fit_mode"]=fit.get("fit_mode","measured-slices")
+        rec["canopy_return_authority"]=fit.get("canopy_return_authority","source-classified")
+        rec["classified_vegetation_returns"]=fit.get("classified_vegetation_returns",0)
+        rec["inferred_canopy_returns"]=fit.get("inferred_canopy_returns",0)
         rec["section_authority"]=fit.get("section_authority","observed-return-sections")
         if rec["fit_mode"] not in ("measured-slices","sparse-envelope-proxy"): raise ValueError("unknown fit mode")
         rec["sections"]=[{k:s[k] for k in section_keys} for s in fit["sections"]]
