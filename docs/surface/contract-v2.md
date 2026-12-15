@@ -24,6 +24,8 @@ python3 tools/visual-data/surface_contract.py --source /tmp/nwe-surface-registry
 python3 tools/visual-data/surface_contract.py --validate /tmp/material-contract-v2.json
 python3 tools/visual-data/surface_scale.py --source /tmp/nwe-surface-registry.json \
   --assets "$HOME/.cache/nwe92" --output /tmp/nwe-surface-scale.json
+python3 tools/visual-data/surface_scale_corrections.py \
+  --output /tmp/nwe-scale-corrections.json
 python3 tools/visual-data/surface_resolver.py --contract /tmp/material-contract-v2.json \
   --coverage /tmp/nwe-surface-coverage.json
 python3 tools/visual-data/surface_model_repair.py \
@@ -123,6 +125,30 @@ No estimate is written into the contract. The credible conclusion is that
 absolute scale cannot be recovered reliably from these images: a period gives a
 ratio, not metres, and the prior families (brick, tile, board) are exactly the
 ambiguous cases. `unknown` remains the contract value.
+
+### LUMEN scale-correction contract
+
+[surface_scale_corrections.py](../../tools/visual-data/surface_scale_corrections.py)
+turns the measured deviations into `nwe.surface.scale-correction-contract/1`.
+It contains 8 bindings for 3 assets: 5 are LUMEN-fixable (UV transform or catalog
+tile size) and 3 are embedded GLB maps that only the model owner can re-export.
+Every binding keeps the building geometry unchanged.
+
+| Binding | Location | Current tile | Recommended | Factor | Owner |
+|---|---|---:|---:|---:|---|
+| `rooflines.gabled_faces` | `roofLines.mjs:29` | 2.4 m | 8.0 m | 3.333 | LUMEN |
+| `catalog.building_roofs` | `manifest.json:104` | 4.0 m | 8.0 m | 2.000 | SURFACE/LUMEN |
+| `smedstuvegen.roof_embedded` | `build_smedstuvegen_housing.py:197` | 2.2 m | 8.0 m | 3.636 | model owner |
+| `catalog.building_walls` | `manifest.json:73` | 4.0 m | 1.57 m | 0.393 | SURFACE/LUMEN |
+| `smedstuvegen.wall_embedded` | `build_smedstuvegen_housing.py:200` | 1.1 m | 1.57 m | 1.427 | model owner |
+| `smedstuvegen.accent_embedded` | `build_smedstuvegen_housing.py:203` | 1.1 m | 1.57 m | 1.427 | model owner |
+| `landmarks.generic_masonry` | `landmarks.mjs:16` | 1.333 m | 3.0 m | 2.250 | LUMEN |
+| `architecture.school_pale_brick` | `architecture.mjs:115` | 1.681 m | 3.0 m | 1.785 | LUMEN |
+
+The factor is recommended/current tile; `uv_multiplier` is current/recommended
+(multiply existing UVs). `frontage.mjs:160` already uses the 3 m scan and is
+recorded as compliant. The contract is validated (`--check`) and makes no claim
+that LUMEN has applied it.
 
 ### Semantic resolver coverage (32 requests)
 

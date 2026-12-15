@@ -70,3 +70,10 @@ Record date, exact code/input revision, decisions, measurements and failed check
 - Tests: new `test_surface_contract.py` (7), `test_surface_scale.py` (6), `test_surface_resolver.py` (8), `test_surface_model_repair.py` (5) and `test_surface_encode_compare.py` (2); all `test_surface*.py` pass.
 - Limits: no GPU/VRAM/frame-time measurement, no visual quality comparison, no consumer acceptance, no #91 artifacts, and scale/semantic estimates are heuristics with explicit uncertainty.
 - Queue effect: SURFACE-02 implemented with handoff pending; SURFACE-03 still blocked; SURFACE-05 evidence complete; SURFACE-06 ready with a gap list but no download.
+
+## 2026-12-16 • Scale-correction contract for LUMEN
+
+- Added `surface_scale_corrections.py` (`nwe.surface.scale-correction-contract/1`) with 8 bindings for the three measured deviations: 5 LUMEN-fixable UV/catalog bindings and 3 embedded-GLB bindings owned by the model owner. No geometry is changed; each binding records current tile, provider patch as the recommended tile, correction factor, UV multiplier, current/recommended feature size and owner.
+- Bindings: `grey_roof_01` rooflines 2.4→8.0 m (3.333x), catalog roof 4.0→8.0 m, Smedstuvegen roof 2.2→8.0 m; `weathered_plank_siding` catalog wall 4.0→1.57 m (0.393x), Smedstuvegen wall/accent 1.1→1.57 m; `brick_wall_001` generic masonry 1.333→3.0 m (2.25x), school pale brick 1.681→3.0 m. `frontage.mjs:160` is recorded as already compliant at 3.0 m.
+- Validator rejects a recommended tile that differs from the provider patch, a geometry change, a LUMEN owner on a model-only binding, or renderer-specific instructions. 5/5 new tests pass; contract validates with 0 errors.
+- Limits: tile sizes are provider records plus image measurements, not survey; the contract states the correction but does not prove LUMEN applied it, and SURFACE does not edit the embedded models.
