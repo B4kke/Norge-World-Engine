@@ -585,3 +585,38 @@ Use the previous tree runtime plan separately, and keep the same viewer
 and camera. The legacy exporter and approved asset path remain unchanged.
 If no building passes the gates, the exporter fails rather than inventing
 a complete town. Real Ramstad coverage and appearance remain unverified.
+
+
+## Phase 12: unclassified canopy evidence (local render feedback)
+
+Frank's local report for 7ba1970 confirmed zero LAS class 3/4/5
+returns in both tile sets, so sparse tree fitting alone cannot help.
+Set infer_unclassified_canopy=true to enable a separate hypothesis mask
+for classes 0/1. Original class arrays and source files remain unchanged.
+Require valid candidate ground, elevation >=2 m and <=60 m, exclusion
+from valid buffered building footprints (0.75 m), at least eight
+neighbouring elevated returns within a 2 m horizontal radius, spatial
+spread in both horizontal axes and nonplanarity relative to a local
+least-squares plane. Tests include synthetic irregular crown, sloping
+plane, narrow linear structure and building exclusion. The metre cells
+are evaluation units, not geometric output resolution. Limit 250k
+occupied neighbourhoods; at most 256 samples per neighbourhood for
+the local test. These are provisional heuristics: nonplanar structures
+and trees with planar/sparse crowns may still be misclassified.
+No claim of species, real-world precision/recall or survey accuracy.
+
+The separate mask feeds crown segmentation and profile attribution
+without altering the classified vegetation evidence raster. Profiles,
+fits and runtime exports carry separate classified/inferred counts
+and canopy_return_authority. The original LAS class counts remain
+unchanged in tree_diagnostics, alongside canopy_inference counts
+and attributed_inferred_returns. Existing renderer matching/clearance
+requirements still apply; the old renderer need not be changed to
+read the additive runtime schema metadata.
+
+This only addresses the missing vegetation class dependency. Ramstad
+building rejections remain: unstable boundary heights (1/2) and
+nonplanar or steep perimeter ground (4/5/6); use local perimeter
+foundation models and roof edge evidence in a subsequent phase,
+not blanket threshold relaxation. No local source data or real GPU
+validation performed by this agent.
