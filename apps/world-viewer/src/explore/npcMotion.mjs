@@ -38,7 +38,7 @@ export function npcStep(state,vehicle,{m,speed,target,dt,cap=Infinity,grade=0,cu
   const emergency=error<-Math.max(2,speed*.35)||cap-m<speed*speed/(2*netBrake)+.5;
   const lower=state.accel-(emergency?12:vehicle.jerk)*h;
   state.accel=clamp(clamp(desired,lower,state.accel+vehicle.jerk*h),-netBrake,netAccel);
-  if(speed<=.02&&target<=.02)state.accel=0;
+  if(speed<=.02&&target<=.02){speed=0;state.accel=0;}
   let next=Math.max(0,speed+state.accel*h);
   let end=m+(speed+next)*.5*h;
   if(end>=cap&&cap>=m){end=cap;next=0;state.accel=0;}
