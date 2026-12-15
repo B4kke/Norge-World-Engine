@@ -84,7 +84,8 @@ export function createCitizenNetwork(routes,places=[]){
   return {nodes,links,anchors,choose};
 }
 export function initCitizen(p){
-  p.role=roles[p.style%roles.length];p.serial=0;p.activity='walk';p.timer=0;
+  p.role=roles[p.style%roles.length];p.serial=0;p.activity='walk';p.timer=p.style===0?0:hash(p.style)*2;
+  p.stall=0;p.socialPartner=null;
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.goal=null;p.itinerary=[];p.face=null;
   p.lateral=p.offset*(p.dir>0?1:-1);
 }
@@ -107,7 +108,7 @@ export function stepCitizen(p,network,dt,context={}){
   const before=citizenPose(p);
   if(p.timer>0){
     p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;
-    if(p.timer===0){p.activity='walk';}
+    if(p.timer===0){p.activity='walk';p.socialPartner=null;}
     return;
   }
   if(!p.itinerary.length){
@@ -128,7 +129,14 @@ export function stepCitizen(p,network,dt,context={}){
   const obstacle=context.yieldAt?.(before,ahead,p);
   const target=blocked||obstacle?0:desired;
   p.actualSpeed+=clamp(target-p.actualSpeed,-3.4*dt,1.8*dt);
-  if(blocked||obstacle){p.activity='yield';p.actualSpeed=0;return;}
+  if(blocked||obstacle){
+    p.activity='yield';p.actualSpeed=0;p.stall+=dt;
+    // A persistent obstacle may invalidate an itinerary; replan rather than
+    // walking through geometry. Cars and other people remain dynamic hazards.
+    if(p.stall>8){p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.stall=0;}
+    return;
+  }
+  p.stall=0;
   p.activity=jog?'jog':'walk';
   const m=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),p.actualSpeed*dt);
   p.travelled+=Math.abs(m-p.m);p.gait+=Math.abs(m-p.m)*4.8;p.m=m;
@@ -149,6 +157,31 @@ export function stepCitizen(p,network,dt,context={}){
 export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
-    destination:p.goal?.id??null,path:network.links.get(p.path)?.id??null,
+    destination:p.goal?.id??null,socialPartner:p.socialPartner,path:network.links.get(p.path)?.id??null,
     m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0};
+}
+
+// Pair already stationary citizens only, never teleport a character to a
+// conversation or interrupt a road crossing. Partner IDs survive LOD changes.
+export function socialEncounters(people,clock){
+  const candidates=people.filter(p=>!p.rag&&p.timer>2&&['social-pause','look-around','browse'].includes(p.activity)&&!p.socialPartner);
+  const paired=new Set();
+  for(let i=0;i<candidates.length;i++){
+    const a=candidates[i];if(paired.has(a)||a.role!=='social')continue;
+    const ap=citizenPose(a);
+    let best=null;
+    for(let j=0;j<candidates.length;j++){
+      const b=candidates[j];if(a===b||paired.has(b)||a.path!==b.path)continue;
+      const bp=citizenPose(b),d=dist(ap,bp);
+      if(d>.65&&d<2.2&&(!best||d<best.d))best={b,bp,d};
+    }
+    if(!best)continue;
+    const {b,bp}=best;
+    const duration=6+hash(a.style+b.style+Math.floor(clock))*6;
+    a.activity=b.activity='social-pause';a.timer=b.timer=duration;
+    a.socialPartner='citizen:'+b.style;b.socialPartner='citizen:'+a.style;
+    a.face=Math.atan2(bp.x-ap.x,ap.z-bp.z);b.face=Math.atan2(ap.x-bp.x,bp.z-ap.z);
+    paired.add(a);paired.add(b);
+  }
+  return paired.size/2;
 }
