@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {walkingDecision,walkingPose,crowdIndex} from './src/explore/crowdMotion.mjs';
 import {worldClock,routineIntent,trafficDemand,updateNeeds} from './src/explore/citizenRoutine.mjs';
 import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './src/explore/citizenLife.mjs';
 import {createSignClearance,solveSignPlacement,createPavementClearance} from './src/signPlacement.mjs';
@@ -70,3 +71,38 @@ assert.equal(commuter.goal.id,'home:0');
 assert.equal(sa.acquaintances['citizen:2'],1);
 assert.equal(sb.acquaintances['citizen:5'],1);
 console.log('Daily routine, home return, demand, social memory and clock regressions passed');
+
+const broad=line([0,0],[30,0]);broad.walkWidth=2.6;
+const walker={path:broad,m:5,style:6,dir:1,offset:.3,speed:1.45};
+initCitizen(walker);walker.actualSpeed=1.4;
+const obstaclePose=walkingPose(walker,6.2,.3);
+const avoid=walkingDecision(walker,{end:25,desired:1.4,preferred:.3,neighbors:[{id:9,...obstaclePose,vx:0,vz:0}]});
+assert.ok(avoid.speed<1.4||Math.abs(avoid.offset-.3)>.1);
+assert.ok(Math.abs(avoid.offset)<=.97);
+const open=walkingDecision(walker,{end:25,desired:1.4,preferred:.3});
+assert.equal(open.speed,1.4);assert.equal(open.offset,.3);
+const narrow=line([0,0],[30,0]);narrow.walkWidth=1;
+walker.path=narrow;walker.lateral=0;
+const wall=walkingDecision(walker,{end:25,desired:1.4,preferred:.3,blocked:()=>true});
+assert.equal(wall.speed,0);assert.ok(wall.emergency);
+const near=crowdIndex([{x:2,z:1,id:1},{x:40,z:40,id:2}]);
+assert.equal(near(0,0,5).length,1);
+const approaching={x:8,z:0,fx:-1,fz:0,halfLength:1,halfWidth:1,vx:-2,vz:0};
+const vehicle=walkingDecision(walker,{end:25,desired:1.4,preferred:0,cars:[approaching]});
+assert.ok(vehicle.speed<1.4);
+const runner={path:broad,m:8,style:3,dir:1,offset:.2,speed:1.45};
+initCitizen(runner);runner.timer=0;runner.itinerary=[{path:broad,end:20,dir:1}];
+const simpleNetwork={choose:()=>null};
+let peakSpeed=0,lastSpeed=0,braked=false;
+for(let i=0;i<600;i++){
+  const old=runner.m;
+  stepCitizen(runner,simpleNetwork,1/60,{rain:0,blocked:()=>false});
+  peakSpeed=Math.max(peakSpeed,runner.actualSpeed);
+  if(runner.actualSpeed<lastSpeed-.01&&runner.m>18&&runner.m<19.99)braked=true;
+  lastSpeed=runner.actualSpeed;
+  if(runner.timer>0)break;
+  assert.ok(runner.m>=old);
+}
+assert.ok(peakSpeed>1.8&&braked);
+assert.ok(Math.abs(runner.m-20)<.01);
+console.log('Predictive passing, vehicle awareness, corridor limits and braking regressions passed');
