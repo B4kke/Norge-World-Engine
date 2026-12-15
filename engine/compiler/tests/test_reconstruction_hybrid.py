@@ -285,6 +285,18 @@ class HybridTests(unittest.TestCase):
         # An old roof 2m above the current geometry must not fill the gap.
         _,_,_,c,q,_=run({**surfaces,"dom":dom+2})
         self.assertEqual(q["donors"]["dom"]["admitted_cells"],0)
+        # Overlapping donor footprints must reuse only the same anchor
+        # queries, and a clearly incompatible donor cannot change the
+        # chosen source or height. Existing geometry gates remain strict.
+        overlap_dates={**epochs,"roof_dom_other":epochs["dom"]}
+        overlap_scales={**scales,"roof_dom_other":scales["dom"]}
+        _,m,_,c,q,_=fuse_roof_evidence(g,footprint,ground,{**surfaces,"roof_dom_other":dom+2},
+            overlap_scales,overlap_dates,raw_index=idx,extra_roles={"roof_dom_other":"dom"})
+        np.testing.assert_array_equal(m,mixed)
+        np.testing.assert_array_equal(c,codes)
+        self.assertEqual(q["donors"]["roof_dom_other"]["admitted_cells"],0)
+        self.assertGreater(q["fit_work"]["anchor_cache_hits"],0)
+        self.assertGreater(q["fit_work"]["early_anchor_rejects"],0)
         # Undated donors cannot silently enter a current roof.
         _,_,_,c,q,_=run(dates={"photogeometry":epochs["photogeometry"]})
         self.assertEqual(int((c>1).sum()),0)
