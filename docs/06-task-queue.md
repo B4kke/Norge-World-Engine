@@ -520,3 +520,7 @@ Neste: visuell kontroll mot Street View fra samme kamerapunkter (forhåndsvalgen
 ### WEB-SMEDSTUVEGEN-17 · 2026-12-13
 
 Takflatene er nå tilpasset NHM DOM-laserskanningen per bygg (møneretning, forskyvning, helning, høyde, `R²`), og materialene bruker Poly Haven CC0-teksturer. Rå LAZ er blokkert av Høydedata-eksportens operatørtilgang (Potree 401), og fasadedetaljer er fortsatt familiebaserte anslag. Neste: Street View-sammenligning fra samme kamerapunkter, matrikkeloppslag, og eventuell LAZ-eksport når en operatør kan levere punktdataene.
+
+### NPC-JUNCTION-PROGRESS-01 — candidate, validation pending
+
+PR #90: queue-head-only reservation eligibility and route continuation ordering. Next: run exact-head CI and sustained real Nannestad 3×3 km traffic, measure per-junction dwell, throughput, collisions and stuck actors; classify terminal, grade, pedestrian and downstream blockage. No timeout override of collision or lawful yielding. General directed lane graph/priority remains open.

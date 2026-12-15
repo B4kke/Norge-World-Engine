@@ -36,9 +36,10 @@ export function roundaboutController(){
     // Assign tickets in deterministic distance order for simultaneous arrivals.
     approaching.sort((a,b)=>(a.ring.entry-a.m)-(b.ring.entry-b.m)||a.id.localeCompare(b.id));
     for(const a of approaching)if(!tickets.has(a.id))tickets.set(a.id,next++);
-    if(owner&&!eligible.has(owner))owner=null;
+    const ready=new Set(approaching.filter(a=>a.ready!==false).map(a=>a.id));
+    if(owner&&!ready.has(owner))owner=null;
     if(playerInside||inside.length)return {allowed:null,waiting:tickets.size,occupied:inside.length};
-    if(!owner)owner=[...tickets].sort((a,b)=>a[1]-b[1])[0]?.[0]??null;
+    if(!owner)owner=[...tickets].filter(([id])=>ready.has(id)).sort((a,b)=>a[1]-b[1])[0]?.[0]??null;
     return {allowed:owner,waiting:tickets.size-(owner?1:0),occupied:0};
   }};
 }

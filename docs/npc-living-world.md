@@ -125,3 +125,7 @@ and earlier schedule/sign tests. The two-person test is a synthetic 2.6 m
 wide straight corridor at 60 Hz, not a guarantee of separation across
 all real paths or dense crowds. Rendering and full-world performance
 remain subject to CI/browser verification.
+
+## Junction queue progress (PR #90, 2026-12-15)
+
+Separate a persistent arrival ticket from eligibility to enter: only a vehicle within 12 m of its stop line without a same-lane predecessor can hold a pending reservation. A blocked queue follower releases its pending grant but keeps its ticket. Occupants retain precedence until the rear clears; player/obstacle checks and collision guards remain. Cross-trip predecessor detection is a local heading/corridor heuristic, not a lane graph or legal priority classifier. Finalize route continuations before admission and headway calculations. The fixed roundabout remains single-owner. Adjacent junction conflicts, terminal queues and real-map throughput remain open; run a sustained browser scenario before acceptance.

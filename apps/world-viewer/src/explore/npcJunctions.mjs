@@ -18,12 +18,13 @@ export function junctionReservations(){
         for(const r of occupying)admitted.add(r.id);
         owners.set(zone,occupying[0].id);continue;
       }
-      let owner=rs.find(r=>r.id===owners.get(zone));
+      const ready=rs.filter(r=>r.ready!==false);
+      let owner=ready.find(r=>r.id===owners.get(zone));
       if(!owner){
-        owner=rs.slice().sort((a,b)=>tickets.get(zone+':'+a.id)-tickets.get(zone+':'+b.id)||a.id.localeCompare(b.id))[0];
-        owners.set(zone,owner.id);
+        owner=ready.slice().sort((a,b)=>tickets.get(zone+':'+a.id)-tickets.get(zone+':'+b.id)||a.id.localeCompare(b.id))[0];
+        if(owner)owners.set(zone,owner.id);else owners.delete(zone);
       }
-      if(!blocked.has(zone))admitted.add(owner.id);
+      if(owner&&!blocked.has(zone))admitted.add(owner.id);
     }
     return admitted;
   }};
@@ -37,4 +38,29 @@ export function turnIntent(path,m,speed){
   const d=path.pose(junction.m+4).yaw-path.pose(junction.m-4).yaw;
   const angle=Math.atan2(Math.sin(d),Math.cos(d));
   return Math.abs(angle)>.45?(angle>0?'right':'left'):null;
+}
+
+// A ticket is a place in the queue, not a right to reserve from behind
+// another car. Only a near, unqueued approach can hold an entry token.
+// Shared-route arc distance handles curves; the local forward corridor
+// also catches a leader on a different trip over the same stretch of road.
+export function approachReady(actor,body,stop,actors,bodies){
+  const remaining=stop-actor.m;
+  if(remaining>12)return false;
+  if(remaining<0)return true;
+  for(let i=0;i<actors.length;i++){
+    const other=actors[i],b=bodies[i];
+    if(other.id===actor.id)continue;
+    if(other.path===actor.path){
+      const lead=other.m-actor.m;
+      if(lead>0&&lead-b.halfLength<=remaining+.5)return false;
+      continue;
+    }
+    const dx=b.x-body.x,dz=b.z-body.z;
+    const lead=dx*body.fx+dz*body.fz;
+    const lateral=Math.abs(dx*body.fz-dz*body.fx);
+    if(lead>0&&lead-b.halfLength<=remaining+.5&&lateral<1.6&&
+       b.fx*body.fx+b.fz*body.fz>.65)return false;
+  }
+  return true;
 }

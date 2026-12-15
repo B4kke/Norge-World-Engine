@@ -1451,3 +1451,10 @@ Bruker: «Jobb grundigere med bilfysikken. Den skal være avansert, finn inspira
 - **Result / evidence** — `npm run build:world-viewer` PASS på treet før commit (stage-world, full regresjonskjede inkl. `test_explore_*`/`test_pilot`, vite build). Staged-omfang verifisert: 0 filer fra `asset-workspace/`, største enkeltfil 10,7 MB, hemmelighetsskanning ren. `asset-workspace/` (~1 GB Blender-kandidater inkl. `.blend1`) er nå gitignored og forblir lokal; `opencode.json` (maskinlokal MCP-config) er bevisst ikke tatt med. Worklog-konflikt mot #85-head løst med begge innlegg bevart kronologisk. Draft-PR: https://github.com/B4kke/Norge-World-Engine/pull/89
 - **Changed** — Publiseringscommit `782d94d` på ny branch + dette worklog-innlegget. Ingen runtime-endring utover det som allerede lå lokalt.
 - **Next** — Uavhengig review av eksakt PR-head; avgjørelse om #85 før #89 merges/re-targetes mot main. Blender-kildene i `asset-workspace/` må enten versjoneres separat (f.eks. LFS/eget arkiv) eller regenereres fra `tools/visual-data/`-skriptene.
+
+### 2026-12-15 — NPC-JUNCTION-PROGRESS-01 (PR #90)
+
+- Changed: queue-head eligibility and revocation for junction and roundabout grants; moved route continuation before admission; added regression cases for queue inversion, occupancy, release, separate trips and adjacent/opposing lanes.
+- Evidence: 15 focused pure-function assertions evaluated on the edited module source in JS; traffic adapter syntax parsed. Full repository Node/CI and browser evidence not yet obtained.
+- Scope: no collision bypass, source/world changes, merge or deployment. 12 m eligibility and local lane corridor are provisional heuristic parameters; no full right-of-way claim.
+- Next: sustained 3×3 km real-map NPC regression, stop-reason instrumentation, downstream storage and adjacent junction coordination; distinguish legitimate waiting from deadlock.

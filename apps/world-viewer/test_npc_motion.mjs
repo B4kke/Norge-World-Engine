@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {npcVehicle,npcState,npcStep,npcWheelPose,routeCurvature} from './src/explore/npcMotion.mjs';
-import {junctionReservations,upcomingJunction,turnIntent} from './src/explore/npcJunctions.mjs';
+import {junctionReservations,upcomingJunction,turnIntent,approachReady} from './src/explore/npcJunctions.mjs';
 const car=npcVehicle('executive-sedan',1),bus=npcVehicle('city-bus',1),dt=1/60;
 function accelerate(vehicle,grade=0){
   const state=npcState();let m=0,speed=0;
@@ -47,4 +47,21 @@ assert.equal(ctl.decide([a,b],new Set([4])).size,0);
 assert.deepEqual([...ctl.decide([{...a,inside:true},b])],['a']);
 assert.deepEqual([...ctl.decide([b])],['b']);
 assert.deepEqual([...ctl.decide([b,{...a,zone:9}])],['b','a']);
+// A rear actor can be registered first; it must not hold the token from
+// behind a queue head. Preserve its ticket for when it becomes eligible.
+const queueCtl=junctionReservations();
+assert.equal(queueCtl.decide([{...a,ready:false}]).size,0);
+assert.deepEqual([...queueCtl.decide([{...a,ready:false},{...b,ready:true}])],['b']);
+assert.deepEqual([...queueCtl.decide([{...a,ready:true},{...b,inside:true}])],['b']);
+assert.deepEqual([...queueCtl.decide([{...a,ready:true}])],['a']);
+const approach={id:'rear',path,m:20};
+const head={id:'head',path,m:28};
+const body={x:0,z:0,fx:0,fz:-1,halfLength:2.35};
+const ahead={...body,z:-8};
+assert.equal(approachReady(approach,body,30,[approach,head],[body,ahead]),false);
+assert.equal(approachReady(head,ahead,30,[approach,head],[body,ahead]),true);
+assert.equal(approachReady(approach,body,40,[approach],[body]),false);
+assert.equal(approachReady(approach,body,30,[approach,{...head,path:{}}],[body,ahead]),false);
+assert.equal(approachReady(approach,body,30,[approach,{...head,path:{}}],[body,{...ahead,x:3}]),true);
+assert.equal(approachReady(approach,body,30,[approach,{...head,path:{}}],[body,{...ahead,fx:0,fz:1}]),true);
 console.log('NPC reduced dynamics and junction reservation regressions passed');

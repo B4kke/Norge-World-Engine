@@ -5,7 +5,7 @@ import { cars } from './car.mjs';
 import {box, overlap} from './vehicleContact.mjs';
 import {segmentSpeed} from './nvdbSpeed.mjs';
 import {npcVehicle,npcState,npcStep,npcWheelPose,routeCurvature} from './npcMotion.mjs';
-import {junctionReservations,upcomingJunction,turnIntent} from './npcJunctions.mjs';
+import {junctionReservations,upcomingJunction,turnIntent,approachReady} from './npcJunctions.mjs';
 import {buildRoadNetwork,networkTrips} from './roadNetwork.mjs';
 import {routeVolume} from './nvdbVolume.mjs';
 import {routeBumps} from './nvdbBumps.mjs';
@@ -184,13 +184,41 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
     stats:()=>({demand,delayedDepartures:actors.filter(a=>(a.retryAt??0)>clock).length,junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player,playerBox){
       clock+=dt;
-      const reservation=junction.decide(actors.filter(a=>a.path.ring).map(a=>({id:a.id,m:a.m,ring:a.path.ring,halfLength:a.coach?6.05:2.35})),playerOnRing(playerBox));
+      // Finalize route coordinates before computing admission and headway.
+      // Otherwise a continuation can change arc metres after reservations.
+      let extendedAny=false;
+      for(const a of actors){
+        if(a.networkTrip&&a.path.length-a.m<45&&!a.noSuccessor){
+          const next=a.networkTrip.continuation(a.odometer|0);
+          if(next){
+            const old=a.path.points;let trim=0,index=0;
+            while(index+1<old.length){
+              const d=Math.hypot(old[index+1][0]-old[index][0],old[index+1][1]-old[index][1]);
+              if(trim+d>a.m-12)break;
+              trim+=d;index++;
+            }
+            const extended=route([...old.slice(index),...next.points.slice(1)]);
+            extended.bumps=routeBumps(extended.points,widthFeatures,nvdbFeatures,origin);
+            extended.volume=routeVolume(extended.points,volumes);
+            a.path=extended;a.m-=trim;a.networkTrip={...a.networkTrip,...next};a.previewAge=1;
+            extendedAny=true;
+          }else a.noSuccessor=true;
+        }
+      }
+      if(extendedAny)updateBodies();
+      const reservation=junction.decide(actors.flatMap((a,i)=>{
+        if(!a.path.ring)return [];
+        const b=bodies[i],ring=a.path.ring;
+        return [{id:a.id,m:a.m,ring,halfLength:b.halfLength,
+          ready:approachReady(a,b,ring.entry-b.halfLength-1,actors,bodies)}];
+      }),playerOnRing(playerBox));
       const allowed=reservation.allowed;waiting=reservation.waiting;occupied=reservation.occupied;
       const requests=[],blocked=new Set(),requestById=new Map();
       for(let i=0;i<actors.length;i++){
         const a=actors[i],b=bodies[i],j=upcomingJunction(a.path,a.m,b.halfLength);
         if(!j)continue;
-        const request={zone:j.id,id:a.id,inside:Math.abs(j.m-a.m)<=7+b.halfLength,j};
+        const request={zone:j.id,id:a.id,inside:Math.abs(j.m-a.m)<=7+b.halfLength,j,
+          ready:approachReady(a,b,j.m-8-b.halfLength,actors,bodies)};
         requests.push(request);requestById.set(a.id,request);
       }
       for(const req of requests){
@@ -210,23 +238,6 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
       // Snapshot neighbours; accepted proposals also prevent simultaneous overlaps.
       for(let i=0;i<actors.length;i++){
         const a=actors[i],b=bodies[i],{coach}=a;
-        // Extend while still approaching the last vertex; keep the previous
-        // geometry and actor's arc position, avoiding a visible teleport.
-        if(a.networkTrip&&a.path.length-a.m<45&&!a.noSuccessor){
-          const next=a.networkTrip.continuation(a.odometer|0);
-          if(next){
-            const old=a.path.points;let trim=0,index=0;
-            while(index+1<old.length){
-              const d=Math.hypot(old[index+1][0]-old[index][0],old[index+1][1]-old[index][1]);
-              if(trim+d>a.m-12)break;
-              trim+=d;index++;
-            }
-            const extended=route([...old.slice(index),...next.points.slice(1)]);
-            extended.bumps=routeBumps(extended.points,widthFeatures,nvdbFeatures,origin);
-            extended.volume=routeVolume(extended.points,volumes);
-            a.path=extended;a.m-=trim;a.networkTrip={...a.networkTrip,...next};a.previewAge=1;
-          }else a.noSuccessor=true;
-        }
         const path=a.path;
         const {x,z,fx:sn,fz}=b,cs=-fz;
         const policy=conditions({wet,visibility,surface:path.surface(a.m)});
