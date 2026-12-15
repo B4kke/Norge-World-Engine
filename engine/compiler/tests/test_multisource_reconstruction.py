@@ -411,7 +411,7 @@ class ReconstructionTests(unittest.TestCase):
             # Exercise actual tree attribution through the compiler, with
             # synthetic classified returns away from the footprint.
             xyz=np.array([[611000.25+i*.1,6677999.75-j*.1,100+5+k*.3]
-                          for i in range(10) for j in range(10) for k in range(20)])
+                          for i in range(18) for j in range(22) for k in range(20)])
             np.savez(root/"trees.npz",xyz=xyz,classification=np.full(len(xyz),5,np.uint8))
             manifest["sources"]["lidar"]={"path":"trees.npz","sha256":digest(root/"trees.npz"),
                 "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","dataset":"lidar",
@@ -419,7 +419,9 @@ class ReconstructionTests(unittest.TestCase):
             manifest["profile_trees_3d"]=True
             tree_candidate=compile_candidate(manifest,root,grid_output=root/"tree-grids")
             self.assertIn("crown_labels",tree_candidate["grid_artifacts"])
-            self.assertIn("tree_profiles_3d",tree_candidate)
+            self.assertTrue(tree_candidate["tree_profiles_3d"])
+            self.assertGreater(tree_candidate["tree_profiles_3d"][0]["raw_vegetation_returns"],40)
+            self.assertGreater(np.count_nonzero(np.load(root/"tree-grids"/"crown_labels.npy")),0)
             manifest["sources"]["dom"]["sha256"]="0"*64
             with self.assertRaisesRegex(ValueError,"digest mismatch"): compile_candidate(manifest,root)
 
