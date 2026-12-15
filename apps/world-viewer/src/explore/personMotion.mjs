@@ -125,7 +125,7 @@ export function makeMotion(rig,variation=0){
     });
   }
   return {
-    walk(phase,strength,clock,runBlend=0,crouch=0){
+    walk(phase,strength,clock,runBlend=0,crouch=0,activity='walk'){
       // Brief changes of fixation between longer holds. Both eyes track
       // together, subtly countering the idle turn of the head.
       const gaze=T.MathUtils.smoothstep(Math.sin(clock*1.47),-.065,.065);
@@ -170,6 +170,15 @@ export function makeMotion(rig,variation=0){
         limb.elbow(fieldRig?.06-.32*crouch-energy*(.23+.32*varElbow*flexTerm)-.63*runBlend:
           .2+energy*(.1+.38*varElbow*flexTerm)+.18*runBlend*flexTerm);
         limb.hand(.09+.16*flexTerm*energy,sign*.07,sign*.11);
+      }
+      // Distinct idle activity poses are procedural, not captured animations.
+      if(energy<.1){
+        if(activity==='wait-bus'||activity==='yield')head(.02,0,.35*Math.sin(clock*.61));
+        else if(activity==='browse'){head(.23,0,.15*Math.sin(clock*.7));spine(.055);}
+        else if(activity==='social-pause'){
+          head(-.025,0,.18*Math.sin(clock*.9));
+          sides[0].shoulder(-.48-.12*Math.sin(clock*1.7),-.35);sides[0].elbow(.73+.16*Math.cos(clock*1.5));
+        }else if(activity==='recover'){spine(.12);head(.12);}
       }
       return dip;
     },
