@@ -217,3 +217,78 @@ def audit_fused_roof(grid,heights,codes,completion):
             "absolute_p90_m":float(np.quantile(residual,.9))}
     return {"status":"consistent" if results and all(v["absolute_p90_m"]<=.35 for v in results.values()) else "inconsistent",
             "authority":"final-model-per-source-residual-not-independent-holdout","source_residuals":results}
+
+
+def roof_without_photo(grid,footprint,ground,surfaces,scales,epochs,*,generic_surfaces,raw_indices,roles):
+    """Independent historical roof preview only when photo is genuinely absent.
+
+    Reject rival disagreement, including observed low surfaces. Never use this
+    to override a failed current photo fit or a temporal withholding decision.
+    No claim of current existence. All participating dates must be explicit
+    for cross-epoch authority; no implicit temporal priority is used here.
+    """
+    from .reconstruction_segmented_roof import segmented_roof_preview
+    from .reconstruction_roof import fit_roof,roof_facets,closed_building_shell,height_at
+    w,s,e,n=footprint.bounds;pad=int(np.ceil(2/grid.cell))
+    c0=max(0,int(np.floor((w-grid.west)/grid.cell))-pad);c1=min(grid.width,int(np.ceil((e-grid.west)/grid.cell))+pad)
+    r0=max(0,int(np.floor((grid.north-n)/grid.cell))-pad);r1=min(grid.height,int(np.ceil((grid.north-s)/grid.cell))+pad)
+    sl=np.s_[r0:r1,c0:c1]
+    local=Grid(grid.west+c0*grid.cell,grid.north-r0*grid.cell,grid.cell,c1-c0,r1-r0)
+    x,y=local.xy();g=ground[sl];inside=contains_xy(footprint,x,y)
+    report={"status":"unresolved","authority":"historical-or-undated-roof-preview-not-current-existence","attempts":{}}
+    if "photogeometry" in surfaces and np.any(inside&np.isfinite(surfaces["photogeometry"][sl])):
+        return {**report,"reason":"photo-observations-present"}
+    # Require explicit epoch for every rival with observed footprint support;
+    # a newer campaign with no coverage cannot decide this object.
+    observed={name:np.asarray(a[sl],float) for name,a in generic_surfaces.items()
+              if name!="photogeometry" and np.any(inside&np.isfinite(a[sl]))}
+    if not observed:return {**report,"reason":"no-historical-surface"}
+    if any(name not in epochs for name in observed):
+        return {**report,"reason":"unknown-surface-acquisition"}
+    # Pairwise comparison before model fitting. No blending disagreements.
+    names=sorted(observed)
+    for i,a in enumerate(names):
+        for b in names[i+1:]:
+            overlap=inside&np.isfinite(observed[a])&np.isfinite(observed[b])
+            if overlap.any() and np.any(np.abs(observed[a][overlap]-observed[b][overlap])>.8):
+                return {**report,"reason":"rival-surface-conflict","sources":[a,b]}
+    origin=np.array([footprint.centroid.x,footprint.centroid.y])
+    candidates=[]
+    for name in sorted(observed,key=lambda k:(scales[k],k)):
+        z=np.asarray(surfaces[name][sl],float).copy()
+        raw=raw_indices.get(name)
+        inferred_count=0
+        if raw is not None:
+            pts=raw.query(footprint,grid,ground)
+            inferred,qa=infer_roof_points(pts,support_cell=scales[name],origin=origin)
+            inferred_grid,_=grid_points(local,inferred)
+            take=~np.isfinite(z)&np.isfinite(inferred_grid);z[take]=inferred_grid[take]
+            inferred_count=int(take.sum())
+        # DOM, or class-6 and geometrically inferred LiDAR only.
+        preview=segmented_roof_preview(local,footprint,z,g,support_cell=scales[name])
+        if preview["status"]!="preview-candidate":
+            report["attempts"][name]={"status":"unresolved","reason":preview.get("reason"),"inferred_lidar_cells":inferred_count}
+            continue
+        model=preview["model_parameters"];coef=np.asarray(model["coefficients"])
+        # Compare to every observed rival, even sparse groundlike returns.
+        # A local model must not overwrite evidence of missing/changed roof.
+        rival_stats={};compatible=True
+        for rival,arr in observed.items():
+            mask=inside&np.isfinite(arr)
+            xy=np.column_stack((x[mask],y[mask]))-np.asarray(model["origin_xy"])
+            pred=model["z_origin"]+coef[0]+xy@coef[1:3]
+            for i,h in enumerate(preview["model_hinges"]):
+                pred+=coef[3+i]*np.maximum(xy@np.asarray(h["normal"])-h["offset_m"],0)
+            residual=np.abs(pred-arr[mask])
+            max_error=float(np.max(residual))
+            rival_stats[rival]={"cells":int(mask.sum()),"max_abs_m":max_error}
+            if max_error>.8:compatible=False
+        report["attempts"][name]={"status":"compatible" if compatible else "rival-model-conflict",
+                                    "inferred_lidar_cells":inferred_count,"rival_residuals":rival_stats}
+        if compatible:
+            candidates.append((name,preview,rival_stats,inferred_count))
+    if not candidates:return {**report,"reason":"no-compatible-historical-roof"}
+    name,preview,stats,inferred_count=candidates[0]
+    return {**preview,"method":"independent-historical-roof-no-photo","source":name,
+            "authority":report["authority"],"acquisition":epochs[name],"historical_roof_evidence":report,
+            "inferred_lidar_cells":inferred_count,"rival_residuals":stats}
