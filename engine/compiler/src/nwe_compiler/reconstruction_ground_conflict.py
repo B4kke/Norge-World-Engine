@@ -59,6 +59,9 @@ def conflict_ground_preview(grid,combined,rasters,raw_ground):
     if len(raw_names)<2 or len(names)<2:
         reason[mask]=1;report["reason"]="insufficient-distinct-campaigns-or-rasters"
         return candidate,codes,reason,report
+    if not mask.any():
+        report["reason"]="no-conflicts"
+        return candidate,codes,reason,report
     bins={n:_support_bins(raw_ground[n],.5) for n in raw_names}
     trees={n:cKDTree(p[:,:2]) for n,p in bins.items() if len(p)}
     if len(trees)<2:
@@ -88,7 +91,9 @@ def conflict_ground_preview(grid,combined,rasters,raw_ground):
         support=valid.sum(axis=0)>=2
         low=np.min(np.where(valid,est,np.inf),axis=0)
         high=np.max(np.where(valid,est,-np.inf),axis=0)
-        agreement=support&((high-low)<=.15)
+        spread=np.full(low.shape,np.inf)
+        np.subtract(high,low,out=spread,where=support)
+        agreement=support&(spread<=.15)
         reason[r,c]=np.where(~support,1,np.where(~agreement,2,3))
         # A unique original raster must agree with every supported campaign.
         values=np.stack([rasters[n][r,c] for n in names])
