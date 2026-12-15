@@ -26,6 +26,7 @@ jobs:
       - run: python -m unittest discover -s tools/geo -p test_acquire_open_geodata.py
       - run: node apps/world-viewer/test_nvdb_speed.mjs
       - run: node apps/world-viewer/test_traffic_law.mjs
+      - run: node apps/world-viewer/test_npc_driving.mjs
   live-nvdb:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
