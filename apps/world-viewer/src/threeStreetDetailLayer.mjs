@@ -326,10 +326,10 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
       continue;
     }
 
-    const lift = typeId === TYPE.KERB ? 0.07 : typeId === TYPE.SIDEWALK ? 0.04 : 0.025;
+    const lift = typeId === TYPE.KERB ? 0.07 : typeId === TYPE.SIDEWALK ? 0.12 : 0.025;
     const points = feature.points.map((point) => localPoint(point, terrainPayload, sampleHeight));
     if (typeId === TYPE.KERB) appendContinuous(buckets.kerb, points, 0.18, lift);
-    else if (typeId === TYPE.SIDEWALK || typeId === TYPE.BIKE_LANE) appendContinuous(buckets.sidewalk, points, typeId === TYPE.SIDEWALK ? 1.5 : 1.2, lift);
+    else if (typeId === TYPE.SIDEWALK || typeId === TYPE.BIKE_LANE) appendContinuous(buckets.sidewalk, points, typeId === TYPE.SIDEWALK ? Math.max(1,Math.min(4,finite(feature.properties?.Bredde,1.5))) : 1.2, lift);
     else if (typeId === TYPE.DITCH) appendContinuous(buckets.ditch, points, 0.45, lift);
     else if (typeId === TYPE.GUARDRAIL) appendContinuous(buckets.guardrail, points, 0.12, lift);
     else skippedUnsupported += 1;
@@ -357,7 +357,7 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
     if (!buckets[name].indices.length) { material.dispose(); disposables.materials.delete(material); }
   }
 
-  const trafficSignLayer = signPlateFeatures.length > 0 ? createThreeTrafficSignLayer({ artifact, terrainPayload, profile, roadsArtifact }) : null;
+  const trafficSignLayer = (signPlateFeatures.length > 0 || (signFeatures.length > 0 && roadsArtifact?.paths?.length)) ? createThreeTrafficSignLayer({ artifact, terrainPayload, profile, roadsArtifact }) : null;
   if (trafficSignLayer?.stats.draw_calls > 0) root.add(trafficSignLayer.root);
   const fallbackSignFeatures = trafficSignLayer ? trafficSignLayer.signPointsWithoutPlate : signFeatures;
 
