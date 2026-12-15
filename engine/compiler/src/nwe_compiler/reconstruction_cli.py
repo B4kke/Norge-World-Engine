@@ -13,7 +13,7 @@ import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
 from .reconstruction_appearance import sample_roof_colour, validate_rgb, aligned_rgb
-from .reconstruction_cover import source_cover, surface_evidence
+from .reconstruction_cover import source_cover, surface_evidence, ground_presentation_masks
 from .reconstruction_photogeometry import read_mesh, mesh_arrays
 from .reconstruction_facade import FacadeIndex
 from .reconstruction_point_facade import PointFacadeIndex
@@ -283,7 +283,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if (manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True):
             tree_records=tree_profiles(grid,xyz,cls,ground["height"],labels,crowns,ground_inferred_mask=inferred_mask,inferred_canopy_mask=inferred_canopy_mask)
     cover_grids={}; cover_report={}
-    if "landcover" in paths or manifest.get("measure_surface_evidence") is True:
+    if "landcover" in paths or manifest.get("measure_surface_evidence") is True or manifest.get("prepare_ground_materials") is True:
         if "landcover" in paths:
             codes,count,cover_report=source_cover(grid,json.loads(paths["landcover"].read_text(encoding="utf-8")))
         else:
@@ -298,6 +298,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
         cover_grids.update(cover_source_class=codes,cover_source_label_count=count,surface_evidence_bits=evidence)
         cover_report.update(evidence_bits={"1":"low surface","2":"tall surface","4":"green image appearance","8":"classified elevated vegetation","16":"low cover label with tall surface"},
                             source_conflict_cells=int((codes==-1).sum()),authority="source labels and independent evidence; no inferred material class")
+        if manifest.get("prepare_ground_materials") is True:
+            masks,material_report=ground_presentation_masks(grid,features,crowns,nhm,codes,rgb=rgb,rgb_valid=rgb_valid)
+            cover_grids.update(masks);cover_report["ground_presentation"]=material_report
     def finite_count(a): return int(np.isfinite(a).sum())
     hybrid={}
     if manifest.get("hybrid_asset_fitting") is True:
