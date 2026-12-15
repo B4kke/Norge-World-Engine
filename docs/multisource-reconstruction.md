@@ -68,7 +68,7 @@ noisy/sparse roofs, mesh area and closure, watershed crown separation, local
 terrain recovery and byte-identical repeated candidate/grid compilation. Thresholds
 are provisional. A real Ramstad tile is required to quantify absolute
 accuracy, coverage, conflicting cells, roof rejection, and mesh quality.
-Real-data ingestion evidence, photogrammetric mesh conversion, multiple-file
+Real-data ingestion evidence, native photogrammetric format conversion, multiple-file
 source mosaics, arbitrary complex roofs, tree species, textures, seams, LOD
 and web/Unreal consumption remain follow-up work. Do not claim photorealism
 or production validity before the real-data and renderer gates.
@@ -88,3 +88,46 @@ an explicit planar determinant. Fix-only reconstruction and baseline CI
 passed (7e3817f). Expanded eight-test synthetic reconstruction CI passed
 (e01fec7); the later nine-test reconstruction and baseline CI also passed (4378db9),
 including optional terrain interpolation and grid export. No actual Ramstad coverage or performance evidence yet.
+
+
+## Composite roofs and photogeometry (phase 3)
+
+When simpler roof models have poor validation scores, deterministic seeded
+consensus identifies up to eight plane candidates using training cells.
+All four-plane combinations and three pairings are ranked for two continuous
+envelopes: max(min(A,B),min(C,D)) for crossing gables, and
+min(max(A,B),max(C,D)) for crossing valleys. Each plane must have measurable
+support. Model selection uses validation, not final holdout; an accepted
+selection that fails its final holdout is rejected, not replaced using
+the test score. These are two additional model families, not arbitrary
+roof topology. Plane fits are provisional. Limit: 100,000 sampled roof
+cells; larger roofs require explicit subdivision. Plane intersections
+and constrained triangulation operate in local projected coordinates to
+reduce precision errors at large UTM offsets.
+
+Photogeometry can now also be an NPZ with float vertices Nx3 and integer
+triangles Mx3. Declare mesh_axes "east,north,up", mesh_units "m",
+horizontal_crs EPSG:25832 or EPSG:25833, vertical_datum NN2000, and optional
+mesh_origin [east,north,height] applied before horizontal reprojection.
+No implicit scale or axis conversion. Rasterization uses barycentric
+interpolation at target cell centres, picks the uppermost covered triangle,
+and exports triangle count and vertical spread diagnostics with --grid-output.
+Vertical/degenerate triangles are excluded; holes remain NaN. Limit 2 million
+triangles and 100 million bounding-box cell tests. This is a normalized mesh
+interchange, not a native proprietary photogrammetry reader or façade texture
+extractor. Source mesh CRS and datum must be verified externally.
+
+Optional orthophoto source: 8-bit RGB GeoTIFF in UTM32/33, explicit
+image_geometry "true-ortho" or "conventional-ortho", color_encoding "sRGB",
+optional rgb_bands [1,2,3]. No vertical datum needed for imagery. An eroded
+footprint and mask constrain sampling, with minimum 65% coverage and 20
+pixels. Median sRGB and channel MAD are reported after luminance trimming.
+Conventional ortho can displace roofs; the output is only observed image
+colour, not physical albedo, material class, or façade texture.
+
+Evidence: composite gable and mesh rasterization tests plus baseline passed
+on d0805ae; expanded orthophoto test suite passed on 1238996. Final UTM-offset
+topology, valley and full mesh compiler regressions need their own CI gate.
+Existing preview3 real-data workflow had HTTP 504 during external source
+acquisition on 8ebad66, independently of the synthetic compiler tests.
+No actual Ramstad reconstruction, web rendering, or runtime promotion.
