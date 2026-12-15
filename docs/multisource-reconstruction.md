@@ -461,6 +461,6 @@ asset. Do not render over the proxy shell without resolving overlap.
 
 Evidence: hybrid compiler, normalized template fitting, source clearance
 and explicit diagnostic GLB gate passed reconstruction and baseline CI
-on 10ccb52 (runs 49567100711 and 49567100748). Native facade patch tests
-require the subsequent CI gate. Real-world assets and renderer admission
+on 10ccb52 (runs 49567100711 and 49567100748). Native facade patch tests and all 32 synthetic reconstruction tests passed
+on 94101a7 (run 49567560194). Real-world assets and renderer admission
 remain open.
