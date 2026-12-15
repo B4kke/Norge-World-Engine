@@ -162,6 +162,16 @@ class ReconstructionTests(unittest.TestCase):
         triangles=roof_facets(model,p)
         self.assertAlmostEqual(sum(Polygon([(a,b) for a,b,_ in t]).area for t in triangles),p.area,places=5)
         self.assertEqual(closed_building_shell(triangles,lambda x,y:100)["status"],"candidate")
+        # The same arrangement must survive full Norwegian UTM coordinates.
+        from shapely.affinity import translate
+        shift=np.array([611000.,6678000.,0.])
+        projected=translate(p,xoff=shift[0],yoff=shift[1])
+        moved=fit_roof(xyz+shift,projected)
+        self.assertEqual(moved["kind"],"cross-gable")
+        self.assertLess(moved["holdout_rmse_m"],.1)
+        moved_tri=roof_facets(moved,projected)
+        self.assertAlmostEqual(sum(Polygon([(a,b) for a,b,_ in t]).area for t in moved_tri),projected.area,places=5)
+        self.assertEqual(closed_building_shell(moved_tri,lambda x,y:100)["status"],"candidate")
 
     def test_mesh_rasterization(self):
         g=Grid(611000,6678000,1,6,6)
