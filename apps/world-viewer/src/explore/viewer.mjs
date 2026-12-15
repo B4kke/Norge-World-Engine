@@ -266,8 +266,13 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     const blocked=colliders([...features,...entrances,...parked.obstacles],origin);
     const travel=createTravel({segments,ground,limit:1498,blocked,start,vehicle:vehicleId,traffic:roadTraffic});
     const walking=trafficPaths(paths,origin).walking;
+    // Existing landmark positions are approximate activity attractors, snapped
+    // onto mapped footways by the simulation (not claimed entrance geometry).
+    const activityPlaces=[['torgshelter','transit'],['holdeplass','transit'],['torget','retail'],['rema','retail'],['kiwi','retail'],['kommunehus','public'],['hall','public'],['museum','public']].flatMap(([id,kind])=>{
+      const place=landmarks.places[id];return place?[{id,kind,x:place[4],z:place[5]}]:[];
+    });
     const people=createPedestrians({scene,models:personModels,routes:walking,ground,blocked,compact:profile.compact,
-      getCars:()=>roadTraffic.contacts(),
+      getCars:()=>roadTraffic.contacts(),places:activityPlaces,
       getPerspective:()=>ui.get('[data-action=perspective]').dataset.perspective});
     travel.mode(params.get("mode"));
     places.onchange=()=>{
@@ -372,6 +377,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       stream?.update(camera,ui.canvas.height,now);
       parked.update(camera.position);
       const audibleTraffic=roadTraffic.render(camera.position,s);
+      people.setEnvironment({rain:weather.rain??0,light:weather.light??'day'});
       people.stepCrowd(camera,dt,s);
       roadTraffic.setEnvironment({pedestrians:people.trafficContacts(),wet:s.wetness,visibility:1-.55*(weather.rain??0)});
       const detail=JSON.stringify(vegetation.update(camera.position,camera));
@@ -395,6 +401,9 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
         const pedestrians=people.stats();
         app.dataset.pedestrians=String(pedestrians.visible);
         app.dataset.pedestrianPopulation=String(pedestrians.population);
+        app.dataset.citizenActivities=JSON.stringify(pedestrians.activities);
+        app.dataset.citizenAnchors=String(pedestrians.anchors);
+        app.dataset.citizenNetworkNodes=String(pedestrians.networkNodes);
         app.dataset.walkAvatar=pedestrians.avatar;
         if(params.has('people-proof')){
           app.dataset.walkEyeHeight=pedestrians.eye.toFixed(3);
