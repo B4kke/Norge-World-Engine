@@ -173,3 +173,53 @@ an automatic reclassification. Image RGB and validity export separately.
 No asphalt/gravel discrimination from RGB alone, no claim of exact grass
 or tree species, no material promotion. Image resampling is nearest
 neighbour, not a new texture or invented detail.
+
+
+## Phase 5: raw 3D tree profiles and portable scene export
+
+Enable `profile_trees_3d: true` in the manifest. The watershed returns
+a labelled crown raster (zero is unassigned), restricted to accepted
+crown components. Raw classified LiDAR returns (3/4/5 only) are attributed
+by cell membership and valid candidate ground. No attribution across gaps
+or to nearest tree; this can omit lower branches and stems in unlabelled
+cells. Limit 8M raw input points, including normalized NPZ.
+
+Each crown with at least 40 eligible returns exports ten relative-height
+slices, robust p98 height, p50/p10 height, observed absolute/relative slice
+median elevations, p90 radial spread, trimmed covariance principal axes
+and support quadrants. At least eight returns per slice; four supported
+slices for a profiled crown. Record returns over inferred ground and
+anchor provenance explicitly. Narrow consistent lower columns across
+three supported slices are stem hypotheses only; DBH and species remain
+unknown. Return density and taper ratio are descriptive, not a calibrated
+classifier or biological tree height guarantee.
+
+A separate deterministic GLB exporter consumes the experimental JSON:
+```sh
+python -m nwe_compiler.reconstruction_cli manifest.json candidate.json --grid-output grids
+python -m nwe_compiler.reconstruction_scene candidate.json scene.glb --crown-sides 12
+```
+Building candidate shells retain their triangle topology. Roof colour
+may use observed true-ortho median sRGB converted to linear glTF factors;
+walls/floor are neutral, not calibrated materials. Crown proxies use
+the longest contiguous run of at least three supported, radially
+distributed slices, approximate ellipses and actual median absolute Z.
+Non-monotonic, partial or tile-edge profiles are omitted. End caps,
+canopy material and envelopes are illustrative, not surveyed leaf or
+branch surfaces. 6, 12 or 24 sides produce three fixed resolutions
+(not a runtime LOD switch). No fabricated stem mesh or species asset.
+For a ten-ring crown these settings yield 116, 236 or 476 triangles.
+
+The GLB uses right-handed Y-up local metres (X=east, Y=up, Z=-north)
+relative to [grid west, grid north, 0 NN2000] with exact origin and source
+candidate canonical digest in extras. POSITION and NORMAL are float32,
+flat-shaded triangles; geometry calculations use float64 before local
+conversion. Limit 1M exported triangles, no overwrite. No terrain, road,
+UV/texture, runtime collision or Unreal import automation in this file.
+GLB byte structure and normals are tested synthetically; no actual
+renderer import or real Ramstad evaluation has been conducted.
+
+Phase 4 evidence recovered: 15 reconstruction tests and baseline passed
+on 322fff5, runs 49531440607 and 49531440802. The final phase 4 commit
+ddf6f22 also passed all five workflows (including both real-data preview
+publish workflows). Phase 5 CI evidence is recorded separately.
