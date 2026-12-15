@@ -12,6 +12,7 @@ import numpy as np
 import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
+from .reconstruction_appearance import sample_roof_colour, validate_rgb
 from .reconstruction_photogeometry import read_mesh
 from .reconstruction_ingest import read_las_tile, align_raster, check_crs
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
@@ -38,12 +39,12 @@ def compile_candidate(manifest, root, *, grid_output=None):
         raise ValueError("explicit EPSG:25832 / NN2000 required")
     grid=Grid(**manifest["grid"])
     if grid.width*grid.height>4_000_000: raise ValueError("tile exceeds 4 million cells; partition before compile")
-    allowed={"dtm","dom","lidar","photogeometry","footprints"}
+    allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto"}
     sources=manifest["sources"]
     if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
     paths={}; provenance={}
     for name,source in sorted(sources.items()):
-        if source.get("horizontal_crs") not in (("EPSG:25832",) if name=="footprints" else ("EPSG:25832","EPSG:25833")) or (name!="footprints" and source.get("vertical_datum")!="NN2000"):
+        if source.get("horizontal_crs") not in (("EPSG:25832",) if name=="footprints" else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto") and source.get("vertical_datum")!="NN2000"):
             raise ValueError("source datum/CRS missing or mismatched: "+name)
         if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
             raise ValueError("source provenance incomplete: "+name)
@@ -52,7 +53,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if actual!=source["sha256"]: raise ValueError("source digest mismatch: "+name)
         paths[name]=path
         provenance[name]={k:source[k] for k in ("dataset","snapshot","license","attribution","sha256","horizontal_crs")}
-        if name!="footprints": provenance[name]["vertical_datum"]=source["vertical_datum"]
+        if name not in ("footprints","orthophoto"): provenance[name]["vertical_datum"]=source["vertical_datum"]
+        if name=="orthophoto":
+            with rasterio.open(path) as ds: _,bands=validate_rgb(ds,source)
+            provenance[name].update(image_geometry=source["image_geometry"],color_encoding=source["color_encoding"],rgb_bands=bands)
     def raster(name):
         if sources[name].get('alignment'):
             a,report=align_raster(paths[name],grid,sources[name]);provenance[name]['normalization']=report;return a
@@ -159,6 +163,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 record.update(status="inferred",selected_source=name,model=model,model_disagreement_rmse_m=disagreements,
                               roof_triangles=roof_facets(model,geom))
                 record['shell']=closed_building_shell(record['roof_triangles'],ground_at)
+        if "orthophoto" in paths:
+            with rasterio.open(paths["orthophoto"]) as ds:
+                record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)
         buildings.append(record)
     canopy=canopy_candidates(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
     crowns=individual_crowns(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
