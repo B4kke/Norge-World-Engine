@@ -17,7 +17,7 @@ from .reconstruction_cover import source_cover, surface_evidence, ground_present
 from .reconstruction_photogeometry import read_mesh, mesh_arrays
 from .reconstruction_facade import FacadeIndex
 from .reconstruction_point_facade import PointFacadeIndex
-from .reconstruction_ingest import read_las_tile, align_raster, check_crs
+from .reconstruction_ingest import read_las_tile, align_raster, check_crs, NoTileCoverage
 from .reconstruction_resolution import resolution_plan, split_grid, crown_support_grid, expand_crown_labels
 from .reconstruction_raw_roof import RoofPointIndex
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
@@ -47,7 +47,7 @@ def load_raster(path,grid):
         if ds.crs is None or ds.crs.to_epsg()!=25832 or ds.count!=1 or (ds.height,ds.width)!=grid.shape or tuple(ds.transform)[:6]!=expected:
             raise ValueError("raster not exactly aligned EPSG:25832: "+str(path))
         a=ds.read(1,masked=True).astype(np.float64).filled(np.nan)
-        if not np.isfinite(a).any(): raise ValueError("empty raster "+str(path))
+        if not np.isfinite(a).any(): raise NoTileCoverage("empty raster "+str(path))
         return a
 
 def compile_candidate(manifest, root, *, grid_output=None):
@@ -142,35 +142,42 @@ def compile_candidate(manifest, root, *, grid_output=None):
             raw_grids["lidar_"+key+"_return_count"]=layers[key+"_count"]
     mesh_grids={}; facade_index=None;point_facade_index=None
     if "photogeometry" in paths:
-        if paths["photogeometry"].suffix.lower()==".npz":
-            a,spread,count,report=read_mesh(paths["photogeometry"],grid,sources["photogeometry"])
-            if not np.isfinite(a).any(): raise ValueError("photogeometry mesh has no covered cells")
-            surface["photogeometry"]=a
-            mesh_grids={"photogeometry_vertical_spread":spread,"photogeometry_triangle_count":count}
-            provenance["photogeometry"]["normalization"]=report
-            if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
-                vertices,triangles=mesh_arrays(paths["photogeometry"],sources["photogeometry"])
-                rgb=None
-                if sources["photogeometry"].get("vertex_color_encoding")=="sRGB":
-                    with np.load(paths["photogeometry"],allow_pickle=False) as data:
-                        rgb=data["vertex_rgb"]
-                facade_index=FacadeIndex(vertices,triangles,vertex_rgb=rgb)
-                provenance["photogeometry"]["facade_vertical_triangles"]=facade_index.selected_count
-                if rgb is not None: provenance["photogeometry"]["vertex_color_encoding"]="sRGB"
-        elif paths["photogeometry"].suffix.lower() in (".las",".laz"):
-            photo_xyz,photo_cls,report=read_las_tile(paths["photogeometry"],grid,sources["photogeometry"])
-            valid_photo=~np.isin(photo_cls,[7,18])
-            photo_xyz,photo_cls=photo_xyz[valid_photo],photo_cls[valid_photo]
-            if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
-                point_facade_index=PointFacadeIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
-            surface["photogeometry"],photo_count=grid_points(grid,photo_xyz,quantile=.9,min_count=1)
-            if not np.isfinite(surface["photogeometry"]).any(): raise ValueError("no valid photogeometry returns")
-            raw_grids["photogeometry_return_count"]=photo_count
-            report["surface_policy"]="p90 per occupied cell; generic photo points"
-            provenance["photogeometry"]["normalization"]=report
-        else:
-            surface["photogeometry"]=raster("photogeometry")
-        roof_sources["photogeometry"]=surface["photogeometry"]
+        try:
+            if paths["photogeometry"].suffix.lower()==".npz":
+                a,spread,count,report=read_mesh(paths["photogeometry"],grid,sources["photogeometry"])
+                if not np.isfinite(a).any(): raise NoTileCoverage("photogeometry mesh has no covered cells")
+                surface["photogeometry"]=a
+                mesh_grids={"photogeometry_vertical_spread":spread,"photogeometry_triangle_count":count}
+                provenance["photogeometry"]["normalization"]=report
+                if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
+                    vertices,triangles=mesh_arrays(paths["photogeometry"],sources["photogeometry"])
+                    rgb=None
+                    if sources["photogeometry"].get("vertex_color_encoding")=="sRGB":
+                        with np.load(paths["photogeometry"],allow_pickle=False) as data:
+                            rgb=data["vertex_rgb"]
+                    facade_index=FacadeIndex(vertices,triangles,vertex_rgb=rgb)
+                    provenance["photogeometry"]["facade_vertical_triangles"]=facade_index.selected_count
+                    if rgb is not None: provenance["photogeometry"]["vertex_color_encoding"]="sRGB"
+            elif paths["photogeometry"].suffix.lower() in (".las",".laz"):
+                photo_xyz,photo_cls,report=read_las_tile(paths["photogeometry"],grid,sources["photogeometry"])
+                valid_photo=~np.isin(photo_cls,[7,18])
+                photo_xyz,photo_cls=photo_xyz[valid_photo],photo_cls[valid_photo]
+                if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
+                    point_facade_index=PointFacadeIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
+                surface["photogeometry"],photo_count=grid_points(grid,photo_xyz,quantile=.9,min_count=1)
+                if not np.isfinite(surface["photogeometry"]).any(): raise NoTileCoverage("no valid photogeometry returns")
+                raw_grids["photogeometry_return_count"]=photo_count
+                report["surface_policy"]="p90 per occupied cell; generic photo points"
+                provenance["photogeometry"]["normalization"]=report
+            else:
+                surface["photogeometry"]=raster("photogeometry")
+            roof_sources["photogeometry"]=surface["photogeometry"]
+            provenance["photogeometry"]["tile_coverage"]="available"
+        except NoTileCoverage as error:
+            if sources["photogeometry"].get("allow_empty_tile") is not True:raise
+            surface.pop("photogeometry",None);roof_sources.pop("photogeometry",None)
+            facade_index=point_facade_index=None
+            provenance["photogeometry"].update(tile_coverage="none",coverage_reason=str(error))
     # Supplemental campaigns are diagnostic roof contributors only.
     # Keep their survey identity, classes and lineage independent.
     supplemental_roofs={};supplemental_surface={};supplemental_ground={};supplemental_indices={}
@@ -188,7 +195,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     keep=np.isfinite(p).all(axis=1)&(p[:,0]>=grid.west)&(p[:,0]<grid.west+grid.width*grid.cell)&(p[:,1]<=grid.north)&(p[:,1]>grid.north-grid.height*grid.cell)
                     provenance[name]["normalization"]={"tile_points":int(keep.sum()),"raw_points_scanned":len(p),"horizontal_transform":"identity","vertical_transform":"none-NN2000-declared"}
                     p,k=p[keep],k[keep]
-                    if not len(p):raise ValueError("no valid LiDAR points in tile")
+                    if not len(p):raise NoTileCoverage("no valid LiDAR points in tile")
                 else:raise ValueError("unsupported supplemental point format/CRS")
                 supplemental_points+=len(p)
                 if supplemental_points>8_000_000:raise ValueError("supplemental point budget exceeded: partition tile")
@@ -205,10 +212,8 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 if role=="dtm":supplemental_ground[name]=a
                 else:supplemental_roofs[name]=a;supplemental_surface[name]=a
             provenance[name]["supplemental_coverage"]="available"
-        except ValueError as error:
-            # An explicitly named campaign outside this tile is not corrupt.
-            # All other ingest failures remain fail-closed.
-            if not (str(error) in ("no valid LiDAR points in tile","raster does not overlap tile","no valid aligned raster coverage") or str(error).startswith("empty raster ")):raise
+        except NoTileCoverage as error:
+            # Coverage gaps are not contract, CRS or checksum errors.
             provenance[name]["supplemental_coverage"]="none"
             provenance[name]["coverage_reason"]=str(error)
     fusion_surfaces={**roof_sources,**supplemental_roofs}
