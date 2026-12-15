@@ -38,6 +38,7 @@ import { precipitation } from './rain.mjs';
 import { createWind } from './wind.mjs';
 import { bindWeather, createLandscapeAudio } from './weather-audio.mjs';
 import { DEFAULT_WEATHER, windAt } from './weather-state.mjs';
+import { matchTreePlan } from './hybridTrees.mjs';
 import { loadRealTreeAssets } from './realTreeAssets.mjs';
 import { createTravel, colliders, roadSegments } from './travel.mjs';
 import { dashboard, controls } from './cockpit.mjs';
@@ -206,7 +207,26 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       district.understory.push([e+r*Math.cos(a),n+r*Math.sin(a),height,.06,1.18+.15*Math.cos(i*17),1.4]);
     }
     schoolPlanting(origin,district.understory);
-    const vegetation=plants(scene,terrain,streetDistrict,ground,mask,profile,plantAssets,realTrees,wind,openGeo);
+    // Optional checked compiler output. Normal runtime and all curated models
+    // remain unchanged unless an explicit, content-addressed plan is supplied.
+    const hybridSha=params.get('hybrid-trees');
+    let hybridFits=new Map();
+    if(hybridSha){
+      if(!/^[a-f0-9]{64}$/.test(hybridSha))throw Error('NWE_HYBRID_TREE_SHA');
+      const bytes=await read('/nwe-hybrid/trees.json',hybridSha);
+      if(bytes.byteLength>32*1024*1024)throw Error('NWE_HYBRID_TREE_BUDGET');
+      const plan=JSON.parse(new TextDecoder().decode(bytes));
+      const pavement=createPavementClearance([{coords:district.surfaces_cm_from_nw.street,bounds:terrain.mesh.metadata.bounds},{coords:ring.street,bounds:ring.bounds}]);
+      const buildings=colliders([...features,...ring.buildings],origin);
+      const [west,south,east,north]=ring.bounds;
+      const matched=matchTreePlan(streetDistrict.crowns,plan,{
+        groundAt:(e,n)=>ground(e-origin[0],origin[1]-n)+origin[2],
+        clear:(e,n,r)=>e>=west+r&&e<=east-r&&n>=south+r&&n<=north-r&&
+          Math.hypot(e-middle(0),n-middle(1))>7&&clear([e,n])&&pavement([e,n],r)&&!buildings(e-origin[0],origin[1]-n,r)
+      });
+      hybridFits=matched.fits;app.dataset.hybridTrees=JSON.stringify(matched.stats);
+    }
+    const vegetation=plants(scene,terrain,streetDistrict,ground,mask,profile,plantAssets,realTrees,wind,openGeo,hybridFits);
     report('Laster bygninger og gateinventar …');
     const facades=await track('buildings',()=>architecture({checked:read,profile,wings:wings.wings,profiles:landmarks.profiles,scene,features,terrain,ground,materials,segments}));
     outerBuildings(scene,ring,materials);
