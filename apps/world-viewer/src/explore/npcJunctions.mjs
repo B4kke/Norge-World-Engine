@@ -1,0 +1,40 @@
+// Conservative conflict-zone admission for network junctions. Not a
+// right-of-way classifier: arrival order is a simulation fallback.
+export function junctionReservations(){
+  const owners=new Map(),tickets=new Map();let serial=0;
+  return {decide(requests,blocked=new Set()){
+    const groups=new Map(),admitted=new Set(),live=new Set();
+    for(const r of requests){
+      const key=r.zone+':'+r.id;live.add(key);
+      if(!tickets.has(key))tickets.set(key,serial++);
+      if(!groups.has(r.zone))groups.set(r.zone,[]);
+      groups.get(r.zone).push(r);
+    }
+    for(const key of tickets.keys())if(!live.has(key))tickets.delete(key);
+    for(const zone of owners.keys())if(!groups.has(zone))owners.delete(zone);
+    for(const [zone,rs] of groups){
+      const occupying=rs.filter(r=>r.inside);
+      if(occupying.length){
+        for(const r of occupying)admitted.add(r.id);
+        owners.set(zone,occupying[0].id);continue;
+      }
+      let owner=rs.find(r=>r.id===owners.get(zone));
+      if(!owner){
+        owner=rs.slice().sort((a,b)=>tickets.get(zone+':'+a.id)-tickets.get(zone+':'+b.id)||a.id.localeCompare(b.id))[0];
+        owners.set(zone,owner.id);
+      }
+      if(!blocked.has(zone))admitted.add(owner.id);
+    }
+    return admitted;
+  }};
+}
+export function upcomingJunction(path,m,halfLength){
+  return (path.junctions??[]).find(j=>j.m+7+halfLength>=m&&j.m-m<=35)??null;
+}
+export function turnIntent(path,m,speed){
+  const junction=(path.junctions??[]).find(j=>j.m>=m-2&&j.m-m<=Math.max(8,Math.min(24,speed*3)));
+  if(!junction||junction.m<4||junction.m+4>path.length)return null;
+  const d=path.pose(junction.m+4).yaw-path.pose(junction.m-4).yaw;
+  const angle=Math.atan2(Math.sin(d),Math.cos(d));
+  return Math.abs(angle)>.45?(angle>0?'right':'left'):null;
+}
