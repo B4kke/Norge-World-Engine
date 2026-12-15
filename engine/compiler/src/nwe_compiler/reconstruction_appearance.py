@@ -65,3 +65,29 @@ def sample_roof_colour(ds, source, footprint, *, max_pixels=2_000_000):
             "image_geometry":source["image_geometry"],
             "authority":"image-footprint-colour-not-albedo-or-facade",
             "roof_alignment":"declared-true-ortho" if source["image_geometry"]=="true-ortho" else "roof-displacement-possible"}
+
+
+def aligned_rgb(ds,source,grid,*,max_pixels=32_000_000):
+    """Explicit nearest-neighbour sampling of image and validity on target grid."""
+    from rasterio.warp import transform_bounds,reproject,Resampling
+    from rasterio.transform import from_origin
+    crs,bands=validate_rgb(ds,source)
+    bounds=transform_bounds("EPSG:25832",crs,grid.west,grid.north-grid.height*grid.cell,
+                            grid.west+grid.width*grid.cell,grid.north,densify_pts=21)
+    w=from_bounds(*bounds,transform=ds.transform)
+    c0=max(0,int(np.floor(w.col_off))-1);r0=max(0,int(np.floor(w.row_off))-1)
+    c1=min(ds.width,int(np.ceil(w.col_off+w.width))+1);r1=min(ds.height,int(np.ceil(w.row_off+w.height))+1)
+    out=np.zeros((3,*grid.shape),np.uint8)
+    valid=np.zeros(grid.shape,np.uint8)
+    if c1<=c0 or r1<=r0: return out,valid.astype(bool)
+    if (c1-c0)*(r1-r0)>max_pixels: raise ValueError("image source window budget exceeded")
+    window=Window(c0,r0,c1-c0,r1-r0)
+    a=ds.read(bands,window=window,masked=True)
+    support=(~np.ma.getmaskarray(a).any(axis=0)).astype(np.uint8)
+    args=dict(src_transform=ds.window_transform(window),src_crs=crs,
+              dst_transform=from_origin(grid.west,grid.north,grid.cell,grid.cell),
+              dst_crs="EPSG:25832",resampling=Resampling.nearest,num_threads=1)
+    for i in range(3): reproject(a.data[i],out[i],**args)
+    reproject(support,valid,dst_nodata=0,**args)
+    out[:,valid==0]=0
+    return out,valid.astype(bool)
