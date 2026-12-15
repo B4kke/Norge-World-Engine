@@ -102,9 +102,22 @@ def compile_candidate(manifest, root):
             z=a[r0:r1,c0:c1]; g=ground["height"][r0:r1,c0:c1]
             valid=inside&np.isfinite(z)&np.isfinite(g)&(z-g>1.8)&(z-g<100)
             fits[name]=fit_roof(np.column_stack((x[valid],y[valid],z[valid])),geom,cell=grid.cell)
+        # Reject strong cell-level disagreement even when the other source
+        # cannot fit a roof model. This is not a calibrated accuracy threshold.
+        conflicts=[]
+        names=sorted(roof_sources)
+        for i,first in enumerate(names):
+            for second in names[i+1:]:
+                a=roof_sources[first][r0:r1,c0:c1]; b=roof_sources[second][r0:r1,c0:c1]
+                overlap=inside&np.isfinite(a)&np.isfinite(b)
+                if overlap.sum()>=20:
+                    fraction=float(np.mean(np.abs(a[overlap]-b[overlap])>.8))
+                    if fraction>.25: conflicts.append({'sources':[first,second],'fraction_over_0_8m':fraction})
         good=[(name,m) for name,m in fits.items() if m["status"]=="inferred"]
         record={"source_id":ident,"fits":fits,"status":"unresolved"}
-        if good:
+        if conflicts:
+            record.update(status='source-conflict',cell_disagreements=conflicts)
+        elif good:
             good.sort(key=lambda item:(item[1]["holdout_rmse_m"],item[0]))
             name,model=good[0]
             from .reconstruction_roof import height_at
@@ -120,7 +133,7 @@ def compile_candidate(manifest, root):
     def finite_count(a): return int(np.isfinite(a).sum())
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "settings":{"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55},
+            "settings":{"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
