@@ -74,7 +74,7 @@ def aggregate_support(grid, values, counts, factor):
     return means.reshape(rows,cols),counts_out.reshape(rows,cols),occupied.reshape(rows,cols)
 
 
-def crown_support_grid(grid, xyz, classification, ground, nominal_density):
+def crown_support_grid(grid, xyz, classification, ground, nominal_density, *, inferred_canopy_mask=None):
     """Detect crowns at a support scale that can accommodate sparse returns.
 
     Fine geometry and observed point coordinates are unchanged. The coarse
@@ -97,7 +97,12 @@ def crown_support_grid(grid, xyz, classification, ground, nominal_density):
     xyz=np.asarray(xyz,dtype=float);cls=np.asarray(classification)
     if xyz.ndim!=2 or xyz.shape[1]!=3 or cls.shape!=(len(xyz),):
         raise ValueError("invalid vegetation samples")
-    p=xyz[np.isfinite(xyz).all(axis=1)&np.isin(cls,[3,4,5])]
+    selected=np.isin(cls,[3,4,5])
+    if inferred_canopy_mask is not None:
+        extra=np.asarray(inferred_canopy_mask,dtype=bool)
+        if extra.shape!=cls.shape or np.any(extra&~np.isin(cls,[0,1])): raise ValueError('invalid inferred canopy mask')
+        selected|=extra
+    p=xyz[np.isfinite(xyz).all(axis=1)&selected]
     c=np.floor((p[:,0]-grid.west)/grid.cell).astype(int)
     r=np.floor((grid.north-p[:,1])/grid.cell).astype(int)
     inside=(c>=0)&(c<grid.width)&(r>=0)&(r<grid.height)
