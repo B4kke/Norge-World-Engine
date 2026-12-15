@@ -634,6 +634,30 @@ class ReconstructionTests(unittest.TestCase):
             self.assertTrue(any(code_map[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
             self.assertTrue(any(code_map[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
 
+    def test_release_building_probe_footprints_and_window(self):
+        from nwe_compiler.reconstruction_release_building_probe import footprint_snapshot,choose_window
+        from pyproj import Transformer
+        tr=Transformer.from_crs("EPSG:25832","EPSG:4326",always_xy=True)
+        w,s=611000.,6677000.
+        # Closed mapped ways in two separate core windows, plus open way.
+        elements=[]
+        for ident,dx in ((10,30),(20,230),(30,35)):
+            coords=[(w+dx,s+50),(w+dx+8,s+50),(w+dx+8,s+58),(w+dx,s+58)]
+            ids=list(range(ident*10,ident*10+4))
+            for i,(x,y) in zip(ids,coords):
+                lon,lat=tr.transform(x,y)
+                elements.append({"type":"node","id":i,"lon":lon,"lat":lat})
+            elements.append({"type":"way","id":ident,"nodes":ids+[ids[0]] if ident!=30 else ids,"tags":{"building":"yes"}})
+        bounds=(w,s,w+400,s+400)
+        features,skipped=footprint_snapshot(json.dumps({"elements":elements}).encode(),bounds)
+        self.assertEqual([f["id"] for f in features],["osm:way:10","osm:way:20"])
+        self.assertEqual(skipped["open-way"],1)
+        occupied=np.zeros((40,40),bool);occupied[34,23]=True
+        halo,owned,score=choose_window(bounds,features,occupied)
+        self.assertEqual([f["id"] for f in owned],["osm:way:20"])
+        self.assertEqual(score,1)
+        self.assertIsNone(choose_window(bounds,features,np.zeros_like(occupied)))
+
     def test_raw_supported_ground_conflict_preview(self):
         from nwe_compiler.reconstruction_ground_conflict import conflict_ground_preview
         g=Grid(500000,7000010,.2,50,50);x,y=g.xy()
