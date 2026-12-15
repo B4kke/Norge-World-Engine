@@ -498,6 +498,24 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b["preview_completion"].get("reason"))
             self.assertEqual(b["preview_completion"]["original_status"],"source-conflict")
             self.assertEqual(b["preview_completion"]["source"],"photogeometry")
+            # Date labels alone must not alter the original policy.
+            for name,year in (("lidar",2015),("dtm",2015),("photogeometry",2023)):
+                manifest["sources"][name]["acquisition"]={"start":f"{year}-01-01","end":f"{year}-12-31","evidence":"synthetic survey interval"}
+            self.assertEqual(compile_candidate(manifest,root)["buildings"][0]["status"],"source-conflict")
+            manifest["temporal_fusion"]=True
+            # This fixture has only a narrow border of ground controls.
+            # Use a larger independent control domain in the dedicated test;
+            # here the compiler must remain fail-closed or select photo only
+            # after its explicit ground-consistency gate passes.
+            a=compile_candidate(manifest,root,grid_output=root/"epoch-grids")
+            b=a["buildings"][0]
+            self.assertTrue(a["temporal_fusion"]["enabled"])
+            self.assertEqual(a["sources"]["lidar"]["acquisition"]["start"],"2015-01-01")
+            self.assertEqual(b["status"],"source-conflict")
+            self.assertEqual(a["temporal_fusion"]["ground_control"]["status"],"insufficient-control")
+            self.assertEqual(a["temporal_fusion"]["resolved_surface_cells"],0)
+            self.assertTrue(np.load(root/"epoch-grids"/"surface_original_conflict.npy").any())
+
 
 
     def test_cli(self):
