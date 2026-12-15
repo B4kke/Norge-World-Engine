@@ -277,7 +277,7 @@ function nearestRoadHalfWidth(point, segments, preferredSequenceIds = new Set())
   return { halfWidthM: FALLBACK_HALF_WIDTH_M, source: 'fallback-3.5m', distanceM: best?.distanceM ?? null };
 }
 
-function roadsidePlacement(point, axis, widthInfo, facingTexts = []) {
+function roadsidePlacement(point, axis, widthInfo, facingTexts = [], roadSegments = []) {
   const targetLateralM = widthInfo.halfWidthM + SHOULDER_OFFSET_M;
   if (!axis?.tangentEN || !Array.isArray(point) || point.length < 2) {
     return { pointEN: point, movedM: 0, sideSign: null, targetLateralM, keptSourceLateral: false };
@@ -294,12 +294,21 @@ function roadsidePlacement(point, axis, widthInfo, facingTexts = []) {
     // travel with metering direction (and all other/unknown semantics) => -left.
     sideSign = facing.includes('mot metreringsretning') ? 1 : -1;
   }
-  if (sideSign === Math.sign(signed || sideSign) && Math.abs(signed) >= targetLateralM) {
+  const clear=p=>!roadSegments.some(segment=>distanceToSegmentSquared(p,segment.a,segment.b).distance2<(segment.halfWidthM+.35)**2);
+  if (sideSign === Math.sign(signed || sideSign) && Math.abs(signed) >= targetLateralM && clear(point)) {
     return { pointEN: point, movedM: 0, sideSign, targetLateralM, keptSourceLateral: true };
   }
-  const delta = sideSign * targetLateralM - signed;
+  let delta = sideSign * targetLateralM - signed;
+  let proposed=[point[0] + left[0] * delta, point[1] + left[1] * delta];
+  // At junctions the first shoulder candidate may land on a second road.
+  // Try the same roadside only, with a bounded additional offset.
+  for(let i=0;i<12&&!clear(proposed);i++){
+    delta+=sideSign*.5;
+    proposed=[point[0]+left[0]*delta,point[1]+left[1]*delta];
+  }
   return {
-    pointEN: [point[0] + left[0] * delta, point[1] + left[1] * delta],
+    pointEN: proposed,
+    clearanceUnresolved:!clear(proposed),
     movedM: Math.abs(delta),
     sideSign,
     targetLateralM,
@@ -650,7 +659,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
     if (axis?.sourceSequenceMatched) sourceLocationSequenceMatchedPlateCount += entries.length;
     const widthInfo = nearestRoadHalfWidth(parent.point, widthSegments, preferredSequenceIds);
     const placement = roadsidePlacement(parent.point, axis, widthInfo,
-      entries.map((entry) => entry.plate?.properties?.['Ansiktsside, rettet mot']));
+      entries.map((entry) => entry.plate?.properties?.['Ansiktsside, rettet mot']), widthSegments);
     if (placement.movedM > 0.01) roadsideOffsetParentCount += 1;
     else if (placement.keptSourceLateral) roadsideKeptLateralParentCount += 1;
     if (widthInfo.source === 'fallback-3.5m') halfWidthFallbackParentCount += 1;
@@ -660,6 +669,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
       movedM: placement.movedM,
       halfWidthM: widthInfo.halfWidthM,
       halfWidthSource: widthInfo.source,
+      clearanceUnresolved:placement.clearanceUnresolved??false,
     });
     for (const item of layout.placed) {
       if (item.placement == null) fallbackPlacementCount += 1; else sourcePlacementCodeCount += 1;
@@ -692,7 +702,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
     const sequenceIds = sequenceIdsFromSourceLocation(feature.source_location);
     const axis0 = inferredRoadAxis(feature.point, orientationSegments, sequenceIds);
     const widthInfo0 = nearestRoadHalfWidth(feature.point, widthSegments, sequenceIds);
-    const placement0 = roadsidePlacement(feature.point, axis0, widthInfo0, []);
+    const placement0 = roadsidePlacement(feature.point, axis0, widthInfo0, [], widthSegments);
     if (placement0.movedM > 0.01) roadsideOffsetParentCount += 1;
     else if (placement0.keptSourceLateral) roadsideKeptLateralParentCount += 1;
     if (widthInfo0.source === 'fallback-3.5m') halfWidthFallbackParentCount += 1;
@@ -702,6 +712,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
       movedM: placement0.movedM,
       halfWidthM: widthInfo0.halfWidthM,
       halfWidthSource: widthInfo0.source,
+      clearanceUnresolved:placement0.clearanceUnresolved??false,
     });
   }
 
@@ -785,6 +796,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
       inferred_nearby_linear_axis_plate_count: inferredRoadAxisCount,
       source_location_sequence_matched_plate_count: sourceLocationSequenceMatchedPlateCount,
       roadside_placement_parent_count: placementByParentId.size,
+      roadside_clearance_unresolved_count:[...placementByParentId.values()].filter(p=>p.clearanceUnresolved).length,
       roadside_offset_parent_count: roadsideOffsetParentCount,
       roadside_kept_source_lateral_parent_count: roadsideKeptLateralParentCount,
       roadside_halfwidth_fallback_parent_count: halfWidthFallbackParentCount,
