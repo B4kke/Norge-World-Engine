@@ -518,6 +518,90 @@ class ReconstructionTests(unittest.TestCase):
 
 
 
+    def test_temporal_full_compiler(self):
+        from shapely.geometry import box
+        from shapely import contains_xy
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);g=Grid(611000,6678000,.2,100,100);x,y=g.xy()
+            footprint=box(611006,6677986,611014,6677994)
+            inside=contains_xy(footprint,x,y)
+            ground=np.full(g.shape,100.)
+            photo=np.where(inside,110.,100.)
+            xyz=np.column_stack((x.ravel(),y.ravel(),np.where(inside,106.,100.).ravel()))
+            cls=np.where(inside,6,2).ravel()
+            np.savez(root/"lidar.npz",xyz=xyz,classification=cls)
+            (root/"footprints.json").write_text(json.dumps({"type":"FeatureCollection","features":[{"id":"house","geometry":mapping(footprint)}]}))
+            def raster(name,data):
+                with rasterio.open(root/(name+".tif"),"w",driver="GTiff",width=g.width,height=g.height,count=1,dtype="float32",
+                    crs="EPSG:25832",transform=from_origin(g.west,g.north,g.cell,g.cell)) as ds:ds.write(data.astype("float32"),1)
+            raster("dtm",ground);raster("photogeometry",photo)
+            sources={}
+            for name,file,year in (("lidar","lidar.npz",2015),("dtm","dtm.tif",2015),("photogeometry","photogeometry.tif",2023),("footprints","footprints.json",2023)):
+                sources[name]={"path":file,"sha256":digest(root/file),"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
+                    "dataset":name,"snapshot":"fixture","license":"test","attribution":"fixture",
+                    "acquisition":{"start":f"{year}-01-01","end":f"{year}-12-31","evidence":"synthetic fixture"}}
+            m={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":g.__dict__,"sources":sources}
+            old=compile_candidate(m,root,grid_output=root/"old")
+            self.assertEqual(old["buildings"][0]["status"],"source-conflict")
+            m["temporal_fusion"]=True
+            a=compile_candidate(m,root,grid_output=root/"new")
+            b=a["buildings"][0]
+            self.assertEqual(a["temporal_fusion"]["ground_control"]["status"],"consistent")
+            self.assertEqual(b["status"],"inferred")
+            self.assertEqual(b["selected_source"],"photogeometry")
+            self.assertEqual(b["pre_temporal_status"],"source-conflict")
+            self.assertEqual(b["shell"]["status"],"candidate")
+            self.assertTrue(b["cell_disagreements"])
+            self.assertTrue(b["temporal_selection"]["possible_change"])
+            original=np.load(root/"new"/"surface_original_conflict.npy")
+            resolved=np.load(root/"new"/"surface_temporal_selection.npy")
+            self.assertEqual(int(resolved.sum()),int(inside.sum()))
+            np.testing.assert_array_equal(original,resolved)
+            np.testing.assert_array_equal(np.load(root/"old"/"ground_candidate.npy"),np.load(root/"new"/"ground_candidate.npy"))
+            self.assertTrue(np.all(np.load(root/"new"/"surface_candidate.npy")[inside]==110.))
+            self.assertEqual(a["metrics"]["surface_conflicts"],0)
+            # A newer or undated rival must not be overridden.
+            lidar_epoch=sources["lidar"].pop("acquisition")
+            self.assertEqual(compile_candidate(m,root)["buildings"][0]["status"],"source-conflict")
+            sources["lidar"]["acquisition"]={**lidar_epoch,"start":"2024-01-01","end":"2024-12-31"}
+            self.assertEqual(compile_candidate(m,root)["buildings"][0]["status"],"source-conflict")
+            sources["lidar"]["acquisition"]=lidar_epoch
+            # Sensor-wide vertical bias is not urban change.
+            raster("photogeometry",photo+.8);sources["photogeometry"]["sha256"]=digest(root/"photogeometry.tif")
+            a=compile_candidate(m,root)
+            self.assertEqual(a["temporal_fusion"]["ground_control"]["status"],"inconsistent")
+            self.assertEqual(a["buildings"][0]["status"],"source-conflict")
+            # Newer groundlike coverage can withhold the historical roof;
+            # do not claim a demolition or reinsert it through completion.
+            raster("photogeometry",ground);sources["photogeometry"]["sha256"]=digest(root/"photogeometry.tif")
+            m["complete_building_previews"]=True
+            a=compile_candidate(m,root)
+            self.assertEqual(a["buildings"][0]["status"],"historical-roof-withheld")
+            self.assertNotIn("shell",a["buildings"][0])
+            self.assertNotIn("preview_completion",a["buildings"][0])
+            print("temporal proof: newer roof selected, unknown/newer rival and global bias rejected, historical roof withheld")
+
+    def test_temporal_intervals_and_crowns(self):
+        from nwe_compiler.reconstruction_temporal import acquisition_epochs,newer,crown_epoch_check,control_alignment
+        from shapely.geometry import box
+        def epoch(a,b):return {"acquisition":{"start":a,"end":b,"evidence":"fixture"}}
+        epochs=acquisition_epochs({"lidar":epoch("2015-01-01","2015-12-31"),"photogeometry":epoch("2023-01-01","2023-12-31")})
+        self.assertTrue(newer(epochs,"photogeometry","lidar"))
+        self.assertFalse(newer(epochs,"lidar","photogeometry"))
+        self.assertFalse(newer(acquisition_epochs({"lidar":epoch("2022-01-01","2023-02-01"),"photogeometry":epoch("2023-01-01","2023-12-31")}),"photogeometry","lidar"))
+        self.assertEqual(acquisition_epochs({"lidar":{"snapshot":"2015"}}),{})
+        with self.assertRaises(ValueError):acquisition_epochs({"lidar":epoch("2023-01-01","2015-01-01")})
+        with self.assertRaises(ValueError):acquisition_epochs({"lidar":epoch("2015","2015")})
+        g=Grid(0,20,.2,100,100);base=np.full(g.shape,100.)
+        crown={"geometry":mapping(box(5,5,10,10)),"height_p95_m":10.}
+        def check(z,alignment={"status":"consistent"}):return crown_epoch_check(g,crown,{},z,base,epochs,alignment)
+        self.assertEqual(check(base+10)["status"],"height-consistent")
+        self.assertEqual(check(base)["status"],"potential-change")
+        self.assertEqual(check(base+15)["status"],"potential-change")
+        self.assertEqual(check(np.full(g.shape,np.nan))["status"],"unverified")
+        self.assertEqual(check(base+10,{"status":"inconsistent"})["status"],"unverified")
+        self.assertEqual(control_alignment(g,base,base,{"features":[]},support_m=10)["status"],"insufficient-control")
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); grid=Grid(611000,6678000,.5,40,32)
