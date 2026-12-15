@@ -37,6 +37,7 @@ def fit_roof(xyz, footprint, *, max_rmse=.35, min_coverage=.55, cell=.5):
     _,starts,counts=np.unique(bins,axis=0,return_index=True,return_counts=True)
     samples=np.array([np.median(xyz[i:i+n],axis=0) for i,n in zip(starts,counts)])
     coverage=min(1,len(samples)*cell*cell/footprint.area)
+    if len(samples)>100_000: return {'status':'roof-cell-budget-exceeded','cells':len(samples),'coverage':float(coverage)}
     if len(samples)<20 or coverage<min_coverage:
         return {"status":"insufficient-coverage","coverage":float(coverage),"cells":len(samples)}
     xy=samples[:,:2]-origin
@@ -110,6 +111,9 @@ def fit_roof(xyz, footprint, *, max_rmse=.35, min_coverage=.55, cell=.5):
         from .reconstruction_composite import fit_composite
         composite=fit_composite(xy,z,train,validation,test,max_rmse=max_rmse)
         if composite and composite["selection_rmse_m"]+.10<selection_rmse:
+            if not composite["holdout_accepted"]:
+                return {"status":"complex-or-unsupported","coverage":float(coverage),
+                        "holdout_rmse_m":composite["holdout_rmse_m"],"inlier_fraction":composite["inlier_fraction"]}
             return {"status":"inferred","origin":origin.tolist(),"z_origin":z0,
                     "coverage":float(coverage),"cells":len(samples),"holdout_cells":int(test.sum()),
                     "authority":"inferred-not-surveyed",**composite}
@@ -137,22 +141,26 @@ def height_at(model,x,y):
 def roof_facets(model, footprint):
     """Constrained triangulation, split at the fitted ridge; preserves holes."""
     if model["status"]!="inferred": return []
+    # Perform topology operations in local metric coordinates, not large UTM values.
+    from shapely.affinity import translate
+    origin=np.asarray(model['origin'])
+    footprint=translate(footprint,xoff=-origin[0],yoff=-origin[1])
     parts=[footprint]
     if model["kind"]=="gable":
         normal=np.array(model["normal"]); tangent=np.array([-normal[1],normal[0]])
-        center=np.array(model["origin"])+normal*model["ridge_offset"]
+        center=normal*model["ridge_offset"]
         extent=4*np.hypot(footprint.bounds[2]-footprint.bounds[0],footprint.bounds[3]-footprint.bounds[1])
         parts=list(split(footprint,LineString([center-tangent*extent,center+tangent*extent])).geoms)
     if model["kind"] in ("hip","pyramid","cross-gable","cross-valley"):
         # Split by every pairwise plane intersection so no triangle crosses
         # a ridge or hip. Extra subdivisions are geometrically harmless.
-        planes=np.asarray(model["planes"]); origin=np.asarray(model["origin"])
+        planes=np.asarray(model["planes"])
         extent=8*np.hypot(footprint.bounds[2]-footprint.bounds[0],footprint.bounds[3]-footprint.bounds[1])
         for i in range(len(planes)):
             for j in range(i+1,len(planes)):
                 diff=planes[i]-planes[j]; normal=diff[1:]; norm=np.linalg.norm(normal)
                 if norm<1e-9: continue
-                center=origin-normal*diff[0]/norm**2
+                center=-normal*diff[0]/norm**2
                 tangent=np.array([-normal[1],normal[0]])/norm
                 line=LineString([center-tangent*extent,center+tangent*extent])
                 parts=[p for part in parts for p in split(part,line).geoms if p.area>1e-9]
@@ -165,7 +173,7 @@ def roof_facets(model, footprint):
             a,b=np.subtract(ring[1],ring[0]),np.subtract(ring[2],ring[0])
             if a[0]*b[1]-a[1]*b[0]<0:
                 ring.reverse()
-            triangles.append([[float(x),float(y),height_at(model,x,y)] for x,y in ring])
+            triangles.append([[float(x+origin[0]),float(y+origin[1]),height_at(model,x+origin[0],y+origin[1])] for x,y in ring])
     return triangles
 
 
