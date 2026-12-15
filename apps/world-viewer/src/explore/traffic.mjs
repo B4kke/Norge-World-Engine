@@ -7,8 +7,8 @@ import {segmentSpeed} from './nvdbSpeed.mjs';
 import {routeVolume} from './nvdbVolume.mjs';
 import {routeBumps} from './nvdbBumps.mjs';
 import {segmentSurface} from './nvdbSurface.mjs';
-import {conditions,pedestrianTarget,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
-import {busPlan,advanceBounded,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget} from './npcDriving.mjs';
+import {conditions,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
+import {busPlan,advanceBounded,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget,pedestrianCorridorTarget} from './npcDriving.mjs';
 
 // Arc length is in metres. Smooth the bearing across sample joins without
 // rounding the centreline or moving a path across a junction.
@@ -191,10 +191,17 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
             target=Math.min(target,vehicleObstacleTarget(lead-d,leadSpeed,policy,a.speed));
           }
         };
-        for(const other of bodies)if(other!==b)brakeFor(other,b.halfLength+other.halfLength);
+        for(let j=0;j<bodies.length;j++){
+          if(j===i)continue;
+          const other=bodies[j],leader=actors[j];
+          if(leader.path===path&&leader.m>a.m){
+            const gap=leader.m-a.m-b.halfLength-other.halfLength;
+            target=Math.min(target,vehicleObstacleTarget(gap,leader.speed,policy,a.speed));
+          }else brakeFor(other,b.halfLength+other.halfLength);
+        }
         if(playerBox)brakeFor({...playerBox,vx:Math.sin(player.yaw)*player.speed,vz:-Math.cos(player.yaw)*player.speed},b.halfLength+playerBox.halfLength);
-        for(const p of pedestrians)target=Math.min(target,pedestrianTarget(b,p,policy));
-        if(player.mode==='walk')target=Math.min(target,pedestrianTarget(b,player,policy));
+        for(const p of pedestrians)target=Math.min(target,pedestrianCorridorTarget(b,p,policy,stoppingTarget,a.speed));
+        if(player.mode==='walk')target=Math.min(target,pedestrianCorridorTarget(b,{...player,vx:player.walkVX,vz:player.walkVZ},policy,stoppingTarget,a.speed));
         let {m,speed}=advanceBounded(a.m,a.speed,target,dt,cap,{accel:coach?1.15:1.8,brake:5});
         if(playerBox&&Math.hypot(x-player.x,z-player.z)<15){
           const current=overlap(b,playerBox);
