@@ -1,3 +1,4 @@
+import {EMPTY_GEO,treeKind,groundTint} from './openGeodata.mjs';
 import {retailPaved,plazaSurface,rema,terminal} from './westPlaza.mjs';
 import {crownCache} from './crownCache.mjs';
 import { surfaceChunks,sector } from './visibility.mjs';
@@ -157,7 +158,7 @@ function sampler(tex,extent=1000){
   };
 }
 
-export async function surfaces(scene,terrain,materials,district,cover,profile,checked,ring){
+export async function surfaces(scene,terrain,materials,district,cover,profile,checked,ring,openGeo=EMPTY_GEO){
   const mesh=terrain.mesh, center=sampler(cover), outer=sampler(ring.cover,3000), macro=sampler(materials.terrain.map);
   const mask=(x,z,ch=0)=>Math.max(Math.abs(x),Math.abs(z))<500?center(x,z,ch):outer(x,z,ch);
   const [grass,normal]=await Promise.all([texture(dir+(profile.compact?'Diffuse-mobile.webp':'Diffuse.jpg')),
@@ -174,6 +175,8 @@ export async function surfaces(scene,terrain,materials,district,cover,profile,ch
     colors[i]=light*(.64+macro(x,z)-macro(x,z,1)-pitch*.16);
     colors[i+1]=light*(1.06+pitch*.18);
     colors[i+2]=light*(.86+macro(x,z,2)*.55);
+    const tint=groundTint(openGeo,mesh.metadata.origin[0]+x,mesh.metadata.origin[1]-z);
+    for(let c=0;c<3;c++)colors[i+c]*=tint[c];
   }
   const surfaces=await groundCover(district,profile,materials.roadAsphalt,grass,normal,checked);
   const {road,lot,shoulder}=surfaces;
@@ -221,6 +224,8 @@ export async function surfaces(scene,terrain,materials,district,cover,profile,ch
     const light=outer(x,z)*(.89+.09*Math.sin(x*.07+z*.02));
     const field=outer(x,z,2);
     tones.set([light*(.64+field*.94),light*(1.06-field*.14),light*(.99-field*.27)],i);
+    const tint=groundTint(openGeo,mesh.metadata.origin[0]+x,mesh.metadata.origin[1]-z);
+    for(let c=0;c<3;c++)tones[i+c]*=tint[c];
   }
   const outerLawn=new T.Mesh(geometry({...frame,colors:tones}),surfaces.lawn);
   outerLawn.receiveShadow=true;
@@ -265,7 +270,7 @@ export function loadPlantTextures(checked){
   return Promise.all([...names,'meadow'].map(name=>foliageMap(checked,name)));
 }
 
-export function plants(scene,terrain,district,ground,mask,profile,maps,realTrees,wind){
+export function plants(scene,terrain,district,ground,mask,profile,maps,realTrees,wind,openGeo=EMPTY_GEO){
   const [e,n]=terrain.mesh.metadata.origin;
   let seed=121;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
@@ -273,7 +278,7 @@ export function plants(scene,terrain,district,ground,mask,profile,maps,realTrees
     const x=east-e,z=n-north;
     const pick=rand(), needle=h>9&&pick<(x>0&&z<170?.29:.65);
     const yaw=rand()*Math.PI*2, width=.87+rand()*.26, tone=.85+rand()*.23;
-    const kind=needle?(id%5===0?2:3):id%3===0?1:0;
+    const kind=treeKind(openGeo.sample('species',east,north),needle?(id%5===0?2:3):id%3===0?1:0,id);
     return {id,x,z,y:ground(x,z)-.023,height:h,yaw,width:width*(kind===0?1.15:.97),tone,kind,species:species[kind]+'-tree'};
   });
   const counts=species.map((_,kind)=>trees.filter(t=>t.kind===kind).length);
