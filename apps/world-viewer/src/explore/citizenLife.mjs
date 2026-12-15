@@ -1,6 +1,8 @@
 // Renderer-neutral citizen simulation: metres, seconds, local X east/Z south.
 // A destination is always a reachable point on an admitted walking route;
 // no claim of a real resident, timetable, shop opening or door access.
+import {stepLength} from './gait.mjs';
+import {walkingPose} from './crowdMotion.mjs';
 import {initRoutine,routineIntent,updateNeeds,recordVisit,rememberEncounter} from './citizenRoutine.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const hash=n=>(Math.imul((n|0)+73,2654435761)>>>0)/4294967296;
@@ -98,15 +100,13 @@ export function createCitizenNetwork(routes,places=[]){
 export function initCitizen(p){
   p.role=roles[p.style%roles.length];p.serial=0;p.activity='walk';p.timer=p.style===0?0:hash(p.style)*2;
   p.stall=0;p.socialPartner=null;p.busObserved=null;
-  p.actualSpeed=0;p.travelled=0;p.gait=0;p.goal=null;p.itinerary=[];p.face=null;
+  p.actualSpeed=0;p.travelled=0;p.gait=0;p.runBlend=0;p.gaitStrength=0;p.vx=0;p.vz=0;p.lookYaw=null;p.goal=null;p.itinerary=[];p.face=null;
   p.lateral=p.offset*(p.dir>0?1:-1);
   initRoutine(p);
 }
 export function citizenPose(p,useFace=true){
   // Fade lateral placement near joins to avoid snapping sides across paths.
-  const fade=clamp(Math.min(p.m,p.path.length-p.m)/2,0,1);
-  const pose=p.path.pose(p.m,p.lateral*fade,.42);
-  pose.yaw+=p.dir<0?Math.PI:0;
+  const pose=walkingPose(p,p.m);
   if(useFace&&Number.isFinite(p.face))pose.yaw=p.face;
   return pose;
 }
@@ -120,6 +120,7 @@ function arrive(p){
 export function stepCitizen(p,network,dt,context={}){
   dt=clamp(dt,0,.15);
   const before=citizenPose(p);
+  p.vx=0;p.vz=0;
   updateNeeds(p,dt);
   p.routineAge+=dt;
   if(p.routineAge>=2||p.serial===0){
@@ -133,7 +134,8 @@ export function stepCitizen(p,network,dt,context={}){
     }
   }
   if(p.timer>0){
-    p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;
+    p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;p.gaitStrength=Math.max(0,p.gaitStrength-dt*3);p.runBlend=Math.max(0,p.runBlend-dt*2);
+    if(Number.isFinite(p.lookYaw)){const old=p.face??before.yaw;p.face=old+clamp(angle(p.lookYaw,old),-dt*2.4,dt*2.4);}
     if(p.timer===0){p.activity='walk';p.socialPartner=null;p.busObserved=null;}
     return;
   }
@@ -147,7 +149,7 @@ export function stepCitizen(p,network,dt,context={}){
   p.dir=leg.dir;
   if(p.itinerary.length===1&&Math.abs(p.m-leg.end)<.006){arrive(p);return;}
   const desiredOffset=p.offset*(p.dir>0?1:-1);
-  p.lateral+=clamp(desiredOffset-p.lateral,-dt*.35,dt*.35);
+  const previousLateral=p.lateral;
   // Do not walk backward on a path to avoid a car; wait for the gap.
   const jog=p.role==='jogger'&&context.rain<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
   const desired=p.speed*(jog?1.85:p.intent==='transit'?1.16:1)*(.78+.22*p.needs.energy)*(context.rain>.65?1.08:1);
@@ -156,19 +158,31 @@ export function stepCitizen(p,network,dt,context={}){
   const ahead=p.path.pose(aheadM,p.lateral*fade,.42);
   const blocked=context.blocked?.(ahead.x,ahead.z,.27);
   const obstacle=context.yieldAt?.(before,ahead,p);
-  const target=blocked||obstacle?0:desired;
-  p.actualSpeed+=clamp(target-p.actualSpeed,-3.4*dt,1.8*dt);
-  if(blocked||obstacle){
-    p.activity='yield';p.actualSpeed=0;p.stall+=dt;
-    // A persistent obstacle may invalidate an itinerary; replan rather than
-    // walking through geometry. Cars and other people remain dynamic hazards.
-    if(p.stall>8*p.profile.patience){p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.stall=0;}
-    return;
-  }
-  p.stall=0;
-  p.activity=jog?'jog':'walk';
+  const terminal=p.itinerary.length===1;
+  const approachSpeed=terminal?Math.sqrt(2*1.5*Math.abs(leg.end-p.m)):Infinity;
+  const targetSpeed=Math.min(desired,approachSpeed);
+  const decision=context.motion?.(p,{end:leg.end,desired:targetSpeed,preferred:desiredOffset,dt})??
+    {speed:blocked||obstacle?0:targetSpeed,offset:desiredOffset,emergency:blocked||obstacle};
+  p.lateral+=clamp(decision.offset-p.lateral,-dt*.65,dt*.65);
+  p.actualSpeed=decision.emergency?0:p.actualSpeed+clamp(decision.speed-p.actualSpeed,-2.8*dt,1.5*dt);
+  if(p.actualSpeed<.035&&decision.speed<.035)p.actualSpeed=0;
+  const yielding=decision.emergency||decision.speed<.08;
+  p.activity=yielding?'yield':jog&&p.actualSpeed>1.8?'jog':'walk';
+  if(yielding){
+    p.stall+=dt;
+    if(p.stall>8*p.profile.patience){p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.stall=0;return;}
+  }else p.stall=0;
   const m=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),p.actualSpeed*dt);
-  p.travelled+=Math.abs(m-p.m);p.gait+=Math.abs(m-p.m)*4.8;p.m=m;
+  const next=walkingPose(p,m);
+  if(context.blocked?.(next.x,next.z,.28)){p.lateral=previousLateral;p.actualSpeed=0;p.activity='yield';return;}
+  const metres=dist(before,next);
+  p.runBlend+=clamp((jog?clamp((p.actualSpeed-1.5)/1.2,0,.85):0)-p.runBlend,-2*dt,2*dt);
+  const strength=clamp(p.actualSpeed/1.35,0,1);
+  p.gaitStrength+=clamp(strength-p.gaitStrength,-3*dt,3*dt);
+  p.travelled+=metres;
+  p.gait+=metres*Math.PI/Math.max(.25,stepLength(p.runBlend)*Math.max(.4,p.gaitStrength));
+  p.m=m;
+  if(dt>0){p.vx=(next.x-before.x)/dt;p.vz=(next.z-before.z)/dt;}
   if(Math.abs(p.m-leg.end)<.006){
     p.itinerary.shift();
     if(!p.itinerary.length){if(!p.goal)p.dir*=-1;arrive(p);}
@@ -180,7 +194,7 @@ export function stepCitizen(p,network,dt,context={}){
   }
   const pose=citizenPose(p,false);
   if(p.activity==='walk'||p.activity==='jog'){
-    const old=p.face??before.yaw;p.face=old+angle(pose.yaw,old)*(1-Math.exp(-7*dt));
+    p.lookYaw=null;const old=p.face??before.yaw;p.face=old+clamp(angle(pose.yaw,old),-dt*4,dt*4);
   }
 }
 export function citizenSnapshot(p,network){
@@ -211,7 +225,7 @@ export function socialEncounters(people,clock){
     a.activity=b.activity='social-pause';a.timer=b.timer=duration;
     a.socialPartner='citizen:'+b.style;b.socialPartner='citizen:'+a.style;
     rememberEncounter(a,b);rememberEncounter(b,a);
-    a.face=Math.atan2(bp.x-ap.x,ap.z-bp.z);b.face=Math.atan2(ap.x-bp.x,bp.z-ap.z);
+    a.lookYaw=Math.atan2(bp.x-ap.x,ap.z-bp.z);b.lookYaw=Math.atan2(ap.x-bp.x,bp.z-ap.z);
     paired.add(a);paired.add(b);
   }
   return paired.size/2;
