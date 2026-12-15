@@ -48,11 +48,11 @@ class FacadeIndex:
             for y in range(lo[1],hi[1]+1): ids.update(self.index.get((x,y),()))
         return sorted(ids)
 
-    def measure(self, footprint, ground_at, roof_at, *, tolerance=.65):
+    def measure(self, footprint, ground_at, roof_at, *, tolerance=.65, retain_patches=False, max_patch_triangles=50_000):
         from shapely.geometry.polygon import orient
         if not isinstance(footprint,Polygon) or not footprint.is_valid: raise ValueError("invalid footprint")
         footprint=orient(footprint,sign=1.)
-        result=[]
+        result=[]; retained=0
         for ring_id,ring in enumerate([footprint.exterior,*footprint.interiors]):
             coords=np.asarray(ring.coords)
             for edge_id,(a,b) in enumerate(zip(coords[:-1],coords[1:])):
@@ -70,7 +70,7 @@ class FacadeIndex:
                 if any(v is None or not np.isfinite(v) for v in (*base,*top)) or min(np.array(top)-base)<1:
                     result.append({**item,"status":"unresolved-height"});continue
                 bounds=Polygon(list(zip(u,base))+list(zip(u[::-1],top[::-1])))
-                polys=[]; offsets=[]; ids=[]; weights=[]; colours=[]
+                polys=[]; offsets=[]; ids=[]; weights=[]; colours=[]; patch_ids=[]
                 for i in self.nearby(a,b,tolerance):
                     if abs(self.normals[i,:2]@normal)<.92: continue
                     p=self.v[self.t[i]]
@@ -82,6 +82,9 @@ class FacadeIndex:
                     if clipped.area<1e-7: continue
                     polys.append(clipped);offsets.append(float(np.mean(off)));ids.append(i);weights.append(float(clipped.area))
                     if self.rgb is not None: colours.append(np.median(self.rgb[self.t[i]],axis=0))
+                    # Only whole, fully supported source triangles, no flattening
+                    # to the footprint plane and no invented clipping vertices.
+                    if retain_patches and bounds.covers(face): patch_ids.append(i)
                 observed=unary_union(polys) if polys else None
                 area=float(observed.area) if observed is not None else 0.
                 coverage=min(1.,area/bounds.area)
@@ -100,5 +103,14 @@ class FacadeIndex:
                         median.append(int(round(a[order[np.searchsorted(np.cumsum(w[order]),w.sum()/2)],j])))
                     record["observed_vertex_colour_srgb"]=median
                     record["colour_authority"]="area-weighted-mesh-vertex-colour-not-albedo"
+                if retain_patches and patch_ids:
+                    retained+=len(patch_ids)
+                    if retained>max_patch_triangles: raise ValueError("facade patch budget exceeded")
+                    source_faces=self.t[patch_ids]
+                    unique,indices=np.unique(source_faces,return_inverse=True)
+                    patch={"vertices":self.v[unique].tolist(),"triangles":indices.reshape(-1,3).tolist(),
+                           "source_triangle_ids":patch_ids,"authority":"unmodified-supported-source-triangles-not-completed-facade"}
+                    if self.rgb is not None: patch["vertex_rgb"]=self.rgb[unique].tolist()
+                    record["observed_patch"]=patch
                 result.append(record)
         return result
