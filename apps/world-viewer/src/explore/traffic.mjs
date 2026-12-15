@@ -7,7 +7,8 @@ import {segmentSpeed} from './nvdbSpeed.mjs';
 import {routeVolume} from './nvdbVolume.mjs';
 import {routeBumps} from './nvdbBumps.mjs';
 import {segmentSurface} from './nvdbSurface.mjs';
-import {conditions,followingTarget,pedestrianTarget,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
+import {conditions,pedestrianTarget,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
+import {busPlan,advanceBounded,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget} from './npcDriving.mjs';
 
 // Arc length is in metres. Smooth the bearing across sample joins without
 // rounding the centreline or moving a path across a junction.
@@ -38,7 +39,7 @@ export function route(points){
     return {x:x+(offset+lane)*Math.cos(yaw),z:z+(offset+lane)*Math.sin(yaw),yaw};
   }
   const ringIndices=line.map((p,i)=>p[5]==='ring'?i:-1).filter(i=>i>=0);
-  const ring=ringIndices.length>1?{entry:lengths[Math.max(0,ringIndices[0]-1)],exit:lengths[Math.min(line.length-1,ringIndices.at(-1)+1)]}:null;
+  const ring=ringIndices.length>1?{entry:lengths[Math.max(0,ringIndices[0]-1)],exit:lengths[Math.min(line.length-1,ringIndices.at(-1)+1)],arc: ringIndices.map(i=>line[i].slice(0,2))}:null;
   return {length,pose,ring,points:line,surface(m){const i=segmentAt(m);return segmentSurface(line[i-1],line[i]);},speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
 }
 
@@ -111,11 +112,22 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
       if(personModels)addDriver(model,personModels[cast[actors.length%cast.length]],actors.length);
       scene.add(model);
       actors.push({id:'traffic:'+actors.length,path,coach,model,animate,m:(i+(lane%2?.73:.28))*path.length/count,speed:0,
-        sound:{id:actors.length,coach}});
+        busState:{phase:'approach'},signal:null,odometer:0,sound:{id:actors.length,coach}});
     }
   });
   const nearbySound=[], bodies=[];
-  let pedestrians=[],wet=0,visibility=1;
+  let pedestrians=[],wet=0,visibility=1,viewer=null;
+  const junction=roundaboutController();
+  let waiting=0,occupied=0,recycled=0;
+  function playerOnRing(playerBox){
+    if(!playerBox)return false;
+    return driving.some(p=>p.ring?.arc.some(([x,z],i,arc)=>{
+      if(i===0)return false;
+      const [a,b]=arc[i-1],dx=x-a,dz=z-b,len=dx*dx+dz*dz;
+      const t=len?Math.max(0,Math.min(1,((playerBox.x-a)*dx+(playerBox.z-b)*dz)/len)):0;
+      return Math.hypot(playerBox.x-a-t*dx,playerBox.z-b-t*dz)<playerBox.halfLength+2;
+    }));
+  }
 
   function poseOf(a,m=a.m){
     return a.path.pose(m,0,a.coach?3:1.6);
@@ -131,23 +143,25 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   return {
     contacts:()=>bodies,
     setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;},
-    stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0)}),
+    stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player,playerBox){
-      const occupied=actors.filter(a=>a.path.ring&&a.m>=a.path.ring.entry&&a.m<=a.path.ring.exit);
-      const approaches=actors.filter(a=>a.path.ring&&a.m<a.path.ring.entry&&a.path.ring.entry-a.m<45)
-        .sort((a,b)=>(a.path.ring.entry-a.m)-(b.path.ring.entry-b.m)||a.id.localeCompare(b.id));
-      const allowed=occupied.length?null:approaches[0];
+      const reservation=junction.decide(actors.filter(a=>a.path.ring).map(a=>({id:a.id,m:a.m,ring:a.path.ring,halfLength:a.coach?6.05:2.35})),playerOnRing(playerBox));
+      const allowed=reservation.allowed;waiting=reservation.waiting;occupied=reservation.occupied;
       const proposedBodies=[];
       // Snapshot neighbours; accepted proposals also prevent simultaneous overlaps.
       for(let i=0;i<actors.length;i++){
         const a=actors[i],b=bodies[i],{path,coach}=a;
         const {x,z,fx:sn,fz}=b,cs=-fz;
         const policy=conditions({wet,visibility,surface:path.surface(a.m)});
-        const ring=path.ring,inside=ring&&a.m>=ring.entry&&a.m<=ring.exit;
+        const ring=path.ring,inside=ring&&a.m+b.halfLength>=ring.entry&&a.m-b.halfLength<=ring.exit;
+        let cap=path.length;
         let target=inside?5:coach?9:10.7;
         if(path.surface(a.m)==='gravel')target=Math.min(target,7.5);
-        if(ring&&a.m<ring.entry&&a!==allowed&&ring.entry-a.m<45)
-          target=Math.min(target,stoppingTarget(Math.max(0,ring.entry-a.m-b.halfLength-1),0,policy.decel));
+        if(ring&&!inside&&a.m<ring.entry&&a.id!==allowed&&ring.entry-a.m<45){
+          const stop=Math.max(a.m,ring.entry-b.halfLength-1);
+          cap=Math.min(cap,stop);target=Math.min(target,stoppingTarget(stop-a.m,0,policy.decel));
+        }
+        target=Math.min(target,stoppingTarget(path.length-a.m,0,policy.decel));
         // Recompute expensive route preview at 5 Hz per actor; the immediate
         // speed rule and dynamic obstacles are checked on every physics step.
         a.previewAge=(a.previewAge??1)+dt;
@@ -165,28 +179,23 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         const upcoming=path.speedLimit(lookahead);
         if(upcoming!=null)target=Math.min(target,Math.sqrt((upcoming/3.6)**2+2*3*(lookahead-a.m)));
         if(coach&&path.stop!=null){
-          const remaining=path.stop-a.m;
-          if(remaining>0&&remaining<26)target=Math.min(target,Math.max(.65,Math.sqrt(remaining*3.1)));
-          if(remaining<=0&&remaining>-.4&&a.wait==null)a.wait=5;
-          if(a.wait>0){a.wait-=dt;target=0;}
+          const plan=busPlan(a.busState,a.m,a.speed,path.stop,dt,policy,stoppingTarget);
+          target=Math.min(target,plan.target);cap=Math.min(cap,plan.cap);
         }
         const brakeFor=(other,d)=>{
           const dx=other.x-x,dz=other.z-z;
           const lead=dx*sn-dz*cs;
           if(lead>0&&lead<policy.sight&&Math.abs(dx*cs+dz*sn)<1.74){
             const leadSpeed=(other.vx??0)*sn-(other.vz??0)*cs;
-            target=Math.min(target,followingTarget(lead-d,leadSpeed,policy));
+            target=Math.min(target,vehicleObstacleTarget(lead-d,leadSpeed,policy,a.speed));
           }
         };
         for(const other of bodies)if(other!==b)brakeFor(other,b.halfLength+other.halfLength);
         if(playerBox)brakeFor({...playerBox,vx:Math.sin(player.yaw)*player.speed,vz:-Math.cos(player.yaw)*player.speed},b.halfLength+playerBox.halfLength);
         for(const p of pedestrians)target=Math.min(target,pedestrianTarget(b,p,policy));
         if(player.mode==='walk')target=Math.min(target,pedestrianTarget(b,player,policy));
-        let speed=a.speed+T.MathUtils.clamp(target-a.speed,-5*dt,2.55*dt);
-        let m=a.m+dt*speed;
-        const wrap=m>path.length;
-        if(wrap)m-=path.length;
-        if(playerBox&&(wrap||Math.hypot(x-player.x,z-player.z)<15)){
+        let {m,speed}=advanceBounded(a.m,a.speed,target,dt,cap,{accel:coach?1.15:1.8,brake:5});
+        if(playerBox&&Math.hypot(x-player.x,z-player.z)<15){
           const current=overlap(b,playerBox);
           const proposed=overlap(bodyOf(a,poseOf(a,m)),playerBox);
           if(proposed&&(!current||proposed.depth>=current.depth-1e-6)){m=a.m;speed=0;}
@@ -197,18 +206,26 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
           const next=overlap(proposal,other),current=overlap(b,other);
           if(next&&(!current||next.depth>=current.depth-1e-6)){m=a.m;speed=0;break;}
         }
-        // Prevent entry into the reserved single-lane roundabout even when
-        // a car cannot decelerate before the entry in the current tick.
-        if(ring&&a.m<ring.entry&&a!==allowed&&m>=ring.entry){m=a.m;speed=0;}
-        proposedBodies.push(bodyOf(a,poseOf(a,m)));
-        a.braking=speed<a.speed-.05||target<speed-.1||a.wait>0;
-        if(wrap&&m<a.m)a.wait=null;
+        a.braking=speed<a.speed-.05||target<speed-.1||a.busState.phase==='dwell';
+        a.odometer+=Math.max(0,m-a.m);
+        // Fixed demo routes have no verified successor. Do not visibly teleport
+        // or spawn into an occupied lane. Hold at the terminal if observed.
+        if(m>=path.length-.001&&a.m>=path.length-.001){
+          const start=poseOf(a,0),end=poseOf(a,path.length),spawn=bodyOf(a,start);
+          const clear=![...bodies,...proposedBodies,...(playerBox?[playerBox]:[])].some(other=>other.id!==b.id&&overlap(spawn,other))
+            &&!pedestrians.some(p=>Math.hypot(p.x-start.x,p.z-start.z)<8);
+          if(canRecycle(start,end,viewer,clear)&&Math.hypot(start.x-player.x,start.z-player.z)>15){
+            m=0;speed=0;a.busState={phase:'approach'};a.previewAge=1;recycled++;
+          }
+        }
         a.speed=speed;a.m=m;
+        a.signal=roundaboutExitSignal(path,m,speed);
+        proposedBodies.push(bodyOf(a,poseOf(a,m)));
       }
       updateBodies();
     },
     render(camera,player){
-      nearbySound.length=0;
+      nearbySound.length=0;viewer={x:camera.x,z:camera.z};
       for(let i=0;i<actors.length;i++){
         const a=actors[i],{path,model,coach}=a;
         const {x,z,fx:sn,fz}=bodies[i],cs=-fz;
@@ -220,7 +237,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         model.visible=distance<490;
         if(model.visible){
           const delta=path.pose(a.m+span*2).yaw-yaw;
-          a.animate(distance,a.m,Math.atan2(Math.sin(delta),Math.cos(delta)),a.braking);
+          a.animate(distance,a.odometer,Math.atan2(Math.sin(delta),Math.cos(delta)),a.braking,undefined,a.signal);
         }
         if(Math.hypot(x-player.x,z-player.z)<114){
           Object.assign(a.sound,{x,y:model.position.y,z,yaw,speed:a.speed});
