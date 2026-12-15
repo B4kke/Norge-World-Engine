@@ -137,6 +137,22 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(doc["meshes"][0]["extras"]["original_status"],"source-conflict")
         self.assertTrue(doc["meshes"][0]["extras"]["completion_hypothesis"])
         self.assertEqual(candidate["buildings"][0]["status"],"source-conflict")
+        ready=glb_bytes(candidate,completed_preview=True,material_ready=True)
+        size=struct.unpack_from("<I",ready,12)[0];d=json.loads(ready[20:20+size]);binary=ready[28+size:]
+        self.assertEqual(d["extras"]["triangle_count"],doc["extras"]["triangle_count"])
+        self.assertEqual(d["extras"]["material_contract"],"nwe.semantic-metric-uv/1")
+        self.assertFalse(d["extras"]["textures_embedded"])
+        roles=[]
+        for primitive in d["meshes"][0]["primitives"]:
+            role=d["materials"][primitive["material"]]["extras"]["material_role"];roles.append(role)
+            uv=d["accessors"][primitive["attributes"]["TEXCOORD_0"]]
+            self.assertEqual(uv["type"],"VEC2")
+            self.assertEqual(uv["count"],d["accessors"][primitive["attributes"]["POSITION"]]["count"])
+            view=d["bufferViews"][uv["bufferView"]]
+            a=np.frombuffer(binary,dtype="<f4",count=uv["count"]*2,offset=view["byteOffset"]).reshape(-1,2)
+            self.assertTrue(np.isfinite(a).all())
+            self.assertGreater(np.ptp(a[:,0]),1.)
+        self.assertEqual(roles,["building.roof","building.floor","building.facade"])
         print("completed complex roof",a["source_samples"],"samples",a["roof_triangles"],"roof triangles")
 
     def test_ground_material_masks(self):
