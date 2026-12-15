@@ -1358,3 +1358,19 @@ must still be checked. No geometry algorithm or renderer changed.
 
 ## Phase 26 research (proposed)
 See [evidence-led reconstruction research](forge-reconstruction-research.md) for Roofer, temporal arbitration, density coverage audit and an isolated benchmark plan. No production architecture change.
+
+
+## Phase 26: native structural roof preview
+
+Opt-in structural_roof_previews reuses a separately spatially held-out photo
+fit when the existing shell and completion paths fail. A structural surface
+can span normal source spacing but must have >=95% fine domain cells within a
+bounded support distance, no gap beyond 1.5m (scale-dependent smaller cap),
+perimeter support, <=10% observed nonroof cells, <=0.45m in-sample P90 residual,
+valid primary ground, exact projected footprint and closed shell. These are
+experimental gates, not calibrated survey uncertainty. Original source conflict
+remains intact, and historical-withheld objects cannot re-enter. No invented
+observations or changes to primary ground. D enables temporal arbitration; E
+adds the structural path. Ordinary real-source CI includes D/E, exact old
+A/B/C replay mode remains unchanged. Report per-object additions and losses,
+separate evidence, and material-ready E geometry only as an experiment.

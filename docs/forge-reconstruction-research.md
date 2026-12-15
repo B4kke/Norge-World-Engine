@@ -96,3 +96,6 @@ roof overhang vs wall footprints; do not mutate accepted footprint silently.
 
 No new dependencies, code copies, dataset acquisitions or architecture choices
 approved. No third-party software installed or run during this research.
+
+
+User-directed follow-up: external comparator deferred; prioritize native structural completion and temporal D/E ablation using existing algorithms. See phase 26 in multisource-reconstruction.md.

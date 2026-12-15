@@ -485,4 +485,33 @@ class HybridTests(unittest.TestCase):
         self.assertEqual(building_fidelity(b)["status"],"geometry-candidate")
         self.assertIn("diagnostic-only",building_fidelity(b)["render_policy"])
 
+
+
+class StructuralRoofTests(unittest.TestCase):
+    def test_sparse_plane_and_adversarial_gaps(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_structural_roof import structural_roof_preview
+        p=box(0,0,12,10)
+        x,y=np.meshgrid(np.arange(.1,12,.2),np.arange(.1,10,.2))
+        inside=np.ones(x.shape,dtype=bool)
+        ground=np.full(x.shape,100.)
+        # Nominal 4 points/m² on a fine lattice, no fake filled raster.
+        sparse=(np.indices(x.shape)[0]%2==0)&(np.indices(x.shape)[1]%3==0)
+        z=np.where(sparse,110.+.1*x,np.nan)
+        model={"status":"inferred","kind":"plane","origin":[0.,0.],"z_origin":110.,
+               "coefficients":[0.,.1,0.],"holdout_rmse_m":.01,"holdout_cells":12,
+               "inlier_fraction":1.}
+        def run(a,m=model):
+            return structural_roof_preview(x,y,inside,a,ground,p,m,support_cell=.6,ground_at=lambda a,b:100.)
+        result=run(z)
+        self.assertEqual(result["status"],"preview-candidate",result)
+        self.assertLess(result["fine_occupancy"],.2)
+        self.assertEqual(result["shell"]["status"],"candidate")
+        hole=np.where((x>3)&(x<8)&(y>2)&(y<8),np.nan,z)
+        self.assertEqual(run(hole)["reason"],"structural-interior-gap")
+        low=np.where(np.isfinite(z)&(x<3),100.,z)
+        self.assertEqual(run(low)["reason"],"insufficient-or-incompatible-roof-observations")
+        self.assertEqual(run(z,{**model,"holdout_rmse_m":.5})["reason"],"no-validated-structural-model")
+        self.assertEqual(run(z,{**model,"z_origin":111.})["reason"],"structural-observation-disagreement")
+
 if __name__=="__main__": unittest.main()

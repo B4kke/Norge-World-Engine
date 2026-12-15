@@ -128,7 +128,9 @@ def summarize(candidate,meshes):
             "shell_reason":b.get("shell",{}).get("reason"),
             "multisource_failure":b.get("multisource_roof_attempt",{}).get("reason"),
             "segmented_failure":p.get("segmented_roof_attempt",{}).get("reason"),
-            "native_tin_evidence":p.get("native_support",p.get("native_roof_tin_attempt",{}))})
+            "native_tin_evidence":p.get("native_support",p.get("native_roof_tin_attempt",{})),
+            "temporal_selection":b.get("temporal_selection"),
+            "structural_evidence":{k:v for k,v in (p if p.get("method")=="supported-structural-roof" else b.get("structural_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")}})
     return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
             "status_counts":dict(Counter(b["status"] for b in records)),"buildings":records}
 
@@ -145,7 +147,7 @@ def replay_osm_snapshot(replay,archive_sha,request_url):
     if sha256_bytes(raw)!=prior["osm"]["raw_sha256"]:raise ValueError("replay OSM digest mismatch")
     return raw
 
-def probe(archive,output,*,osm_replay=None):
+def probe(archive,output,*,osm_replay=None,extended=False):
     with TemporaryDirectory() as temp,zipfile.ZipFile(archive) as z:
         root=Path(temp)
         m,files=extract_release_layers(z,root)
@@ -201,13 +203,15 @@ def probe(archive,output,*,osm_replay=None):
             checkpoint(output/"area-report.json",report)
             target=output/photo;target.mkdir()
             (target/"footprints.json").write_bytes(fp.read_bytes())
-            for variant in ("A","B","C"):
+            for variant in (("A","B","C","D","E") if extended else ("A","B","C")):
                 if variant=="B":
                     manifest["multisource_roof_previews"]=True
                     for name,key in (("roof_lidar_secondary","lidar-417"),("roof_dom_secondary","dom-5pkt"),("roof_dtm_secondary","dtm-5pkt")):
                         if key in files:source_map[name]=source_record(key,m["layers"][key],files[key])
                     densities["roof_lidar_secondary"]=5
                 if variant=="C":manifest["native_roof_tin_previews"]=True
+                if variant=="D":manifest["temporal_fusion"]=True
+                if variant=="E":manifest["structural_roof_previews"]=True
                 grid_dir=root/"candidate-grids"
                 print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
                 start=time.perf_counter()
@@ -229,8 +233,8 @@ def probe(archive,output,*,osm_replay=None):
                 if blob is not None:
                     path=target/(variant+".glb");path.write_bytes(blob)
                     summary["glb_sha256"]=digest(path);summary["glb_bytes"]=len(blob)
-                    if variant=="C":
-                        ready=target/"C-material-ready.glb"
+                    if variant in ("C","E"):
+                        ready=target/(variant+"-material-ready.glb")
                         ready.write_bytes(glb_bytes(candidate,completed_preview=True,material_ready=True))
                         summary["material_ready_glb_sha256"]=digest(ready)
                         summary["material_ready_glb_bytes"]=ready.stat().st_size
@@ -248,6 +252,18 @@ def probe(archive,output,*,osm_replay=None):
             if b["ground_grid_sha256"]!=c["ground_grid_sha256"]:raise ValueError("native TIN changed ground policy")
             sample["native_tin_new_closed_ids"]=sorted(cset-bset)
             sample["native_tin_lost_closed_ids"]=sorted(bset-cset)
+            if extended:
+                previous=c
+                for name in ("D","E"):
+                    current=sample["variants"][name]
+                    if current["ground_grid_sha256"]!=c["ground_grid_sha256"]:
+                        raise ValueError("extended roof policy changed primary ground")
+                    before={x["source_id"] for x in previous["buildings"] if x["exported"]}
+                    after={x["source_id"] for x in current["buildings"] if x["exported"]}
+                    sample[name+"_new_closed_ids"]=sorted(after-before)
+                    sample[name+"_lost_closed_ids"]=sorted(before-after)
+                    previous=current
+                print("EXTENDED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),**{name:sample["variants"][name]["exported_count"] for name in ("C","D","E")},**{name:sample[name] for name in ("D_new_closed_ids","D_lost_closed_ids","E_new_closed_ids","E_lost_closed_ids")}}),flush=True)
             sample["ground_grid_byte_identical"]=True
             checkpoint(output/"area-report.json",report)
             print("BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),
@@ -262,7 +278,8 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("archives",nargs="+",type=Path);p.add_argument("--output",required=True,type=Path)
     p.add_argument("--osm-replay",type=Path,help="Prior evidence directory with exact OSM snapshot and archive binding; no map API request")
+    p.add_argument("--extended",action="store_true",help="D: temporal policy; E: structural roof fallback")
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
-    reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay) for archive in a.archives]
+    reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay,extended=a.extended) for archive in a.archives]
     (a.output/"report.json").write_text(json.dumps({"status":"EXPERIMENT_ONLY","areas":reports},indent=2,allow_nan=False)+"\n")
 if __name__=="__main__":main()

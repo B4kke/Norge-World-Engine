@@ -772,3 +772,12 @@ Phase 24 review: all 56 reconstruction regressions passed at 9eca514 (4965983320
 - **Result / evidence:** research dossier records sources and limitations. Nominal 4 pts/m² at 0.2 m grid gives illustrative Poisson occupancy 14.79% vs measured 14.47%; hypothesis, not proof of completeness. Current A/B/C does not enable opt-in temporal_fusion. Roofer comparator and temporal D arm proposed; no code or software execution, no new decision/promotion.
 - **Changed:** docs/forge-reconstruction-research.md, docs/05-worklog.md, docs/06-task-queue.md, docs/multisource-reconstruction.md.
 - **Next:** isolated native-point Roofer comparison against pinned real A/B/C inputs, with native density QA and no ground changes.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-26 native structural preview
+
+- **What:** implemented opt-in single-photo structural fallback using existing spatially held-out roof fit, bounded interior/perimeter distances, low-surface and residual checks, exact footprint coverage and closed-shell checks. Added separate real D (temporal) and E (structural) arms, original A/B/C retained, ground hashes checked.
+- **Why:** user prioritizes native progress over external repository benchmarking; sparse source samples need a structural alternative to dense TIN.
+- **Result / evidence:** experimental implementation and adversarial fixture; actual CI pending. No coverage gain or new source authority claimed. Structural predictions and walls/floor remain inferred. Nominal support scale is not measured accuracy.
+- **Changed:** reconstruction_structural_roof.py, reconstruction_cli.py, reconstruction_release_building_probe.py, hybrid tests, real-source workflow and docs.
+- **Next:** inspect D/E real results and address dominant measured rejection; retain accepted assets and primary ground.

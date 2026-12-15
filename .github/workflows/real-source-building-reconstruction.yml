@@ -21,7 +21,7 @@ concurrency:
 jobs:
   building-ab:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
@@ -65,7 +65,7 @@ jobs:
           gh run download "$REPLAY_RUN_ID" --repo "$GITHUB_REPOSITORY" --name real-building-reconstruction-evidence --dir "$RUNNER_TEMP/nwe-baseline-evidence"
       - name: Compile source-backed closed building previews A/B/C
         run: |
-          replay=()
+          replay=(--extended)
           if [[ -d "$RUNNER_TEMP/nwe-baseline-evidence" ]]; then replay=(--osm-replay "$RUNNER_TEMP/nwe-baseline-evidence"); fi
           python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/nannestad-sentrum-kartverket-1km.zip" "$RUNNER_TEMP/nwe-releases/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence" "${replay[@]}"
       - name: Verify unchanged geometry and report measured timing
