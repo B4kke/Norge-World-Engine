@@ -6,6 +6,7 @@ from nwe_compiler.reconstruction_asset_library import fit_library
 from nwe_compiler.reconstruction_runtime_plan import tree_runtime_plan
 from nwe_compiler.reconstruction_tree3d import tree_profiles
 from nwe_compiler.reconstruction_roof_detail import roof_detail
+from nwe_compiler.reconstruction_point_facade import PointFacadeIndex
 from nwe_compiler.reconstruction_object_fit import object_candidates, deform_object, building_fidelity, clearance_checker
 
 def profile(ident=1, height=12., radius=2.):
@@ -85,6 +86,21 @@ class HybridTests(unittest.TestCase):
         self.assertFalse(np.any((v[:,0]>4)&(v[:,0]<5)&(v[:,1]>4)&(v[:,1]<5)))
         self.assertEqual(roof_detail(g,footprint,surface,np.full(g.shape,100.),max_triangles=1)["status"],"triangle-budget-exceeded")
         self.assertGreater(roof_detail(g,footprint,surface,np.full(g.shape,100.))["triangles"],0)
+
+    def test_point_facade_evidence(self):
+        from shapely.geometry import box
+        p=box(0,0,8,6)
+        u,z=np.meshgrid(np.arange(.15,8,.25),np.arange(100.3,105.8,.25))
+        wall=np.column_stack((u.ravel(),np.full(u.size,-.12),z.ravel()))
+        roof=np.column_stack((u.ravel(),np.full(u.size,6.01),np.full(u.size,106.)))
+        result=PointFacadeIndex(np.vstack((wall,roof))).measure(p,lambda x,y:100.,lambda x,y:106.)
+        observed=[r for r in result if r["status"]=="point-wall-support-candidate"]
+        self.assertEqual(len(observed),1)
+        self.assertGreater(observed[0]["coverage"],.55)
+        self.assertAlmostEqual(observed[0]["median_offset_m"],.12)
+        self.assertTrue(np.allclose(np.asarray(observed[0]["observed_points"])[:,1],-.12))
+        self.assertFalse(any(r["status"]=="observed-wall-support" for r in result))
+        self.assertFalse(any(r["status"]=="point-wall-support-candidate" for r in PointFacadeIndex(roof).measure(p,lambda x,y:100.,lambda x,y:106.)))
 
     def test_runtime_plan(self):
         p=profile();fit=fit_tree_assets([p],[{"crown_id":1,"area_m2":12}],lambda x,y:99.)[0]
