@@ -5,7 +5,7 @@ Select test windows by footprint/photo support before seeing model outcomes.
 Each photo campaign is an independent anchor, never an epoch-blind mosaic.
 """
 from __future__ import annotations
-import argparse, json, math, struct, zipfile, shutil
+import argparse, json, math, struct, zipfile, shutil, time, os
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -129,7 +129,12 @@ def summarize(candidate,meshes):
     return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
             "status_counts":dict(Counter(b["status"] for b in records)),"buildings":records}
 
-def probe(archive,output):
+def checkpoint(path,report):
+    tmp=path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(report,indent=2,allow_nan=False)+'\n')
+    os.replace(tmp,path)
+
+def probe(archive,output,*,osm_replay=None):
     with TemporaryDirectory() as temp,zipfile.ZipFile(archive) as z:
         root=Path(temp)
         m,files=extract_release_layers(z,root)
@@ -139,19 +144,33 @@ def probe(archive,output):
             if not np.allclose(tuple(ds.bounds),bounds,rtol=0,atol=1e-6):raise ValueError("archive bounds mismatch")
         # Reuse the project's established OSM adapter; no map imagery or
         # invented outlines. Fetch once per clip, keep immutable raw bytes.
-        acquired=acquire_source(osm_contract(bounds),root/"osm-cache",timeout=60)
+        contract=osm_contract(bounds)
+        replay=None if osm_replay is None else osm_replay/archive.stem
+        if replay is not None:
+            prior=json.loads((replay/"area-report.json").read_text())
+            if prior["archive_sha256"]!=digest(archive) or prior["osm"]["request_url"]!=contract.request_url:
+                raise ValueError("replay archive or OSM request mismatch")
+            raw=(replay/"osm-source.json").read_bytes()
+            import hashlib
+            if hashlib.sha256(raw).hexdigest()!=prior["osm"]["raw_sha256"]:raise ValueError("replay OSM digest mismatch")
+            acquired=acquire_source(contract,root/"osm-cache",fetcher=lambda url,timeout:raw)
+        else:
+            acquired=acquire_source(contract,root/"osm-cache",timeout=60)
         features,skipped=footprint_snapshot(acquired.raw_bytes,bounds)
         output.mkdir(parents=True,exist_ok=False)
         report={"archive":archive.name,"archive_sha256":digest(archive),"status":"EXPERIMENT_ONLY",
             "osm":{"request_url":acquired.contract.request_url,"raw_sha256":acquired.raw_sha256,
                    "license":"ODbL-1.0","attribution":"© OpenStreetMap contributors","normalized_count":len(features),"skipped":skipped},
             "sampling":"one preselected 200m core per available photo campaign; 12m halo; not a census",
-            "samples":[]}
+            "samples":[],"execution_status":"in-progress","osm_replayed":replay is not None}
         (output/"osm-source.json").write_bytes(acquired.raw_bytes)
+        checkpoint(output/"area-report.json",report)
+        print("BUILDING_INPUT",json.dumps({"archive":archive.name,"osm_sha256":acquired.raw_sha256,"outlines":len(features)}),flush=True)
         for photo in sorted(k for k in files if k.startswith("photo-")):
             selected=choose_window(bounds,features,occupied_photo_cells(files[photo],bounds))
             if selected is None:
                 report["samples"].append({"photo":photo,"status":"no-footprint-photo-support"})
+                checkpoint(output/"area-report.json",report)
                 continue
             (w,s,e,n),owned,score=selected
             grid=Grid(w,n,CELL,round((e-w)/CELL),round((n-s)/CELL))
@@ -172,6 +191,8 @@ def probe(archive,output):
                 "complete_building_previews":True,"adaptive_building_foundations":True,
                 "adaptive_roof_edges":True,"segmented_roof_previews":True}
             sample={"photo":photo,"grid":grid.__dict__,"photo_supported_centroids":score,"owned_count":len(owned),"variants":{}}
+            report["samples"].append(sample)
+            checkpoint(output/"area-report.json",report)
             target=output/photo;target.mkdir()
             (target/"footprints.json").write_bytes(fp.read_bytes())
             for variant in ("A","B"):
@@ -181,7 +202,10 @@ def probe(archive,output):
                         if key in files:source_map[name]=source_record(key,m["layers"][key],files[key])
                     densities["roof_lidar_secondary"]=5
                 grid_dir=root/"candidate-grids"
+                print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
+                start=time.perf_counter()
                 candidate=compile_candidate(manifest,root,grid_output=grid_dir)
+                compile_seconds=time.perf_counter()-start
                 ground_hashes={k:candidate["grid_artifacts"][k]["sha256"] for k in ("ground_observed","ground_candidate","ground_source")}
                 shutil.rmtree(grid_dir)
                 # Diagnostic grid files were used for the bitwise comparison;
@@ -192,12 +216,15 @@ def probe(archive,output):
                 blob,meshes=exported_buildings(candidate)
                 summary=summarize(candidate,meshes)
                 summary["ground_grid_sha256"]=ground_hashes
+                summary["compile_seconds"]=round(compile_seconds,3)
                 (target/(variant+"-manifest.json")).write_bytes(canonical_bytes(manifest))
                 (target/(variant+"-candidate.json")).write_bytes(canonical_bytes(candidate))
                 if blob is not None:
                     path=target/(variant+".glb");path.write_bytes(blob)
                     summary["glb_sha256"]=digest(path);summary["glb_bytes"]=len(blob)
                 sample["variants"][variant]=summary
+                checkpoint(output/"area-report.json",report)
+                print("BUILDING_VARIANT_DONE",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"exported":len(meshes),"seconds":summary["compile_seconds"]}),flush=True)
             a,b=sample["variants"]["A"],sample["variants"]["B"]
             aset={x["source_id"] for x in a["buildings"] if x["exported"]}
             bset={x["source_id"] for x in b["buildings"] if x["exported"]}
@@ -205,16 +232,19 @@ def probe(archive,output):
             if a["ground_grid_sha256"]!=b["ground_grid_sha256"] or a["metrics"]["ground_cells"]!=b["metrics"]["ground_cells"] or a["metrics"]["ground_conflicts"]!=b["metrics"]["ground_conflicts"]:
                 raise ValueError("ground policy unexpectedly changed")
             sample["ground_grid_byte_identical"]=True
-            report["samples"].append(sample)
+            checkpoint(output/"area-report.json",report)
             print("BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),
                 "A":len(aset),"B":len(bset),"new":sample["new_closed_ids"],"lost":sample["lost_closed_ids"],
                 "reasons":dict(Counter(x["preview_reason"] or x["status"] for x in b["buildings"] if not x["exported"]))},allow_nan=False),flush=True)
+        report["execution_status"]="complete"
+        checkpoint(output/"area-report.json",report)
         return report
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("archives",nargs="+",type=Path);p.add_argument("--output",required=True,type=Path)
+    p.add_argument("--osm-replay",type=Path,help="Prior evidence directory with exact OSM snapshot and archive binding; no map API request")
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
-    reports=[probe(archive,a.output/archive.stem) for archive in a.archives]
+    reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay) for archive in a.archives]
     (a.output/"report.json").write_text(json.dumps({"status":"EXPERIMENT_ONLY","areas":reports},indent=2,allow_nan=False)+"\n")
 if __name__=="__main__":main()
