@@ -3,12 +3,8 @@ on:
   pull_request:
     paths:
       - '.github/workflows/real-source-building-reconstruction.yml'
-      - 'engine/compiler/src/nwe_compiler/reconstruction_release_building_probe.py'
-      - 'engine/compiler/src/nwe_compiler/reconstruction_release_layers.py'
-      - 'engine/compiler/src/nwe_compiler/reconstruction_cli.py'
-      - 'engine/compiler/src/nwe_compiler/reconstruction_roof*.py'
-      - 'engine/compiler/src/nwe_compiler/reconstruction_completion.py'
-      - 'engine/compiler/src/nwe_compiler/reconstruction_segmented_roof.py'
+      - 'engine/compiler/src/nwe_compiler/reconstruction_*.py'
+      - 'engine/compiler/pyproject.toml'
   workflow_dispatch:
     inputs:
       replay_run_id:

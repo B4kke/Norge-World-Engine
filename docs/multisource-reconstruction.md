@@ -1321,3 +1321,36 @@ SURFACE draft PR #93 reports inventory verification of 229 PBR sets,
 test on the stacked branch. No edits to SURFACE, asset binaries, or
 renderer; no integration or promotion. Next: verify replay and hand
 off C-material-ready GLB for the visual slice.
+
+
+## Phase 25: exact replay result and experimental material handoff
+
+Run [49659869326](https://github.com/B4kke/Norge-World-Engine/actions/runs/49659869326)
+completed successfully at c75cc6d. The comparison confirmed six candidate
+records and GLB geometry/metadata unchanged apart from fit_work and candidate
+hash. Timings A/B/C (seconds): centre 15.896/264.389/263.240 ->
+17.840/175.729/175.700; Ramstad 8.459/19.975/20.744 ->
+9.223/17.648/18.241. Centre B was 33.5% faster in this single replay;
+A was slower. No improvement in coverage: 5/40 centre and 7/13 Ramstad.
+
+Artifact [16937382846](https://github.com/B4kke/Norge-World-Engine/actions/runs/49659869326/artifacts/16937382846)
+contains the two material-ready GLBs and paired candidate/area reports.
+Artifact SHA-256: 0abc2b5d978cbb3a4a6dc7696fba729191089dcfe7192c314719c65427a1eafc;
+expires 2026-12-22. Consumer must independently verify the extracted GLB
+size/SHA-256 in the C summary, the candidate digest in GLB extras, and the
+EPSG:25832 / NN2000 origin; use X=east, Y=up, Z=-north. Material roles
+building.roof, building.facade and building.floor are unassigned semantic
+roles, not observed materials. Do not replace curated/accepted buildings.
+
+The user requires a 3 x 3 km (9 km²) standard acceptance extent. This is
+an area requirement, not a single raster or a change to the tile size.
+The two 1 km release clips and selected 200 m cores are diagnostic samples,
+not evidence of coverage of that extent. Before full acceptance require an
+explicit shared 3 km extent, source coverage per layer, gap/overlap reports,
+consistent CRS/datum, deterministic tile ownership and boundary checks.
+Do not extrapolate missing source data or automatically promote the preview.
+
+Real-source workflow path filters now cover all reconstruction modules,
+including grid, scene, native TIN and upstream dependencies. This closes
+Frank's grid-trigger review finding; actual post-change trigger/execution
+must still be checked. No geometry algorithm or renderer changed.

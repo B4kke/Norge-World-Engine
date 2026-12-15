@@ -754,3 +754,12 @@ Phase 23 review: combined UV regression at d2d792d failed at the final diagnosti
 - **Next:** compare real replay with pinned artifact and supply existing material-ready GLB to SURFACE/LUMEN visual slice.
 
 Phase 24 review: all 56 reconstruction regressions passed at 9eca514 (49659833202), including cache reuse/incompatible donor rejection. Baseline at c75cc6d (49659869346) passed. Exact-input replay 49659869326 entered compilation; geometry equivalence and measured speedup remain open at review. Ordinary CI replay input change at 0787973 is not separately execution-validated yet.
+
+
+## 2026-12-15 23:28 CET — FORGE — NWE-RECON-01 phase 25
+
+- **What:** inspected completed exact-input replay, documented material-ready handoff and 3 × 3 km acceptance boundary, broadened both real-source workflow filters to cover reconstruction modules.
+- **Why:** close the measured performance gate and Frank's grid-trigger review before attempting full-area integration.
+- **Result / evidence:** replay 49659869326 success, six equivalent candidates; centre B 264.389 -> 175.729 s; 12/53 closed buildings unchanged. Artifact 16937382846 is experimental. No full 9 km² coverage, renderer integration or new geometry claim. New workflow execution pending.
+- **Changed:** real-source-release-inventory.yml, real-source-building-reconstruction.yml, multisource-reconstruction.md, worklog and task queue.
+- **Next:** SURFACE/LUMEN consume the hash-verified experimental GLBs for matched visual acceptance, retaining accepted geometry.
