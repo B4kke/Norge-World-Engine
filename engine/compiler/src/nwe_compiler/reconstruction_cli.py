@@ -221,11 +221,13 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     record['facade_support']=facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y),retain_patches=manifest.get('retain_facade_patches') is True)
         if manifest.get("retain_roof_detail") is True and "photogeometry" in roof_sources:
             record["observed_roof_detail"]=roof_detail(grid,geom,roof_sources["photogeometry"],ground["height"],record.get("model"))
+            record["observed_roof_detail"]["source_normalization"]=provenance["photogeometry"].get("normalization",{})
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)
         buildings.append(record)
     canopy=[];crowns=[];tree_records=[];tree_grids={};crown_resolution={}
+    sparse_enabled=manifest.get("allow_sparse_tree_fits",manifest.get("hybrid_asset_fitting") is True) is True
     if "vegetation" in layers:
         support=grid;veg=layers["vegetation"];base=ground["height"];factor=1
         if high_detail:
@@ -283,13 +285,15 @@ def compile_candidate(manifest, root, *, grid_output=None):
             c=int(np.floor((x-grid.west)/grid.cell));r=int(np.floor((grid.north-y)/grid.cell))
             return bool(inferred_mask[r,c]) if 0<=r<grid.height and 0<=c<grid.width else False
         blocked=clearance_checker(json.loads(paths["object_clearance"].read_text(encoding="utf-8"))) if "object_clearance" in paths else None
-        hybrid={"tree_fits":fit_tree_assets(tree_records,crowns,ground_at,ground_is_inferred=root_inferred,allow_sparse=manifest.get("allow_sparse_tree_fits") is True),
+        hybrid={"tree_fits":fit_tree_assets(tree_records,crowns,ground_at,ground_is_inferred=root_inferred,allow_sparse=sparse_enabled),
                 "building_fidelity":[building_fidelity(b,landmark=b["source_id"] in landmarks) for b in sorted(buildings,key=lambda b:b["source_id"])],
                 "object_candidates":object_candidates(json.loads(paths["objects"].read_text(encoding="utf-8")),grid,ground_at,blocked=blocked) if "objects" in paths else [],
                 "authority":"experimental-fit-plan-not-runtime-admission"}
     from collections import Counter
     tree_diagnostics={"lidar_present":xyz is not None,"class_counts":{str(int(k)):int(v) for k,v in zip(*np.unique(cls,return_counts=True))} if cls is not None else {},
                       "vegetation_returns":int(np.isin(cls,[3,4,5]).sum()) if cls is not None else 0,
+                      "vegetation_cells_with_ground":int((np.isfinite(layers["vegetation"])&np.isfinite(ground["height"])).sum()) if "vegetation" in layers else 0,
+                      "attributed_returns":sum(p["raw_vegetation_returns"] for p in tree_records),
                       "canopy_components":len(canopy),"crown_candidates":len(crowns),
                       "profile_status":dict(Counter(p["status"] for p in tree_records)),
                       "profile_reasons":dict(Counter(p.get("reason","unspecified") for p in tree_records if p["status"]!="profiled")),
@@ -297,7 +301,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                       "fit_modes":dict(Counter(p["fit_mode"] for p in hybrid.get("tree_fits",[]) if p["status"]=="fit-candidate")),
                       "fit_rejections":dict(Counter(p.get("reason","unspecified") for p in hybrid.get("tree_fits",[]) if p["status"]!="fit-candidate")),
                       "hybrid_enabled":manifest.get("hybrid_asset_fitting") is True,
-                      "sparse_enabled":manifest.get("allow_sparse_tree_fits") is True}
+                      "sparse_enabled":sparse_enabled}
     grids={**mesh_grids,**cover_grids,**tree_grids,**raw_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
