@@ -311,6 +311,11 @@ class ReconstructionTests(unittest.TestCase):
         self.assertIsNotNone(prof["stem_candidate"])
         self.assertIsNone(prof["stem_candidate"]["dbh_m"])
         self.assertIsNone(prof["species"])
+        self.assertEqual(prof["returns_over_inferred_ground"],0)
+        inferred=tree_profiles(g,points,classes,ground,labels,crowns,ground_inferred_mask=np.ones(g.shape,bool))[0]
+        self.assertEqual(inferred["returns_over_inferred_ground"],160)
+        self.assertTrue(inferred["anchor_ground_inferred"])
+        self.assertEqual(prof["sections"][4]["absolute_z_median_m"],109.)
         self.assertEqual(prof,tree_profiles(g,points[::-1],classes[::-1],ground,labels,crowns)[0])
         self.assertEqual(tree_profiles(g,points,classes,ground,np.zeros_like(labels),crowns)[0]["status"],"insufficient-3d-support")
         self.assertEqual(tree_profiles(g,points,np.full(len(points),6),ground,labels,crowns)[0]["raw_vegetation_returns"],0)
@@ -345,12 +350,18 @@ class ReconstructionTests(unittest.TestCase):
         self.assertEqual(doc["extras"]["triangle_count"],len(shell["triangles"])+len(low["triangles"]))
         self.assertEqual(doc["extras"]["candidate_canonical_sha256"],__import__("hashlib").sha256(canonical_bytes(candidate)).hexdigest())
         size,kind=struct.unpack_from("<I4s",data,20+n)
-        self.assertEqual(kind,b"BIN\\x00")
+        self.assertEqual(kind,b"BIN"+bytes([0]))
         self.assertEqual(size,doc["buffers"][0]["byteLength"])
         for a in doc["accessors"]:
             view=doc["bufferViews"][a["bufferView"]]
             self.assertEqual(view["byteLength"],a["count"]*12)
             self.assertLessEqual(view["byteOffset"]+view["byteLength"],size)
+        for mesh in doc["meshes"]:
+            for primitive in mesh["primitives"]:
+                a=doc["accessors"][primitive["attributes"]["NORMAL"]]
+                view=doc["bufferViews"][a["bufferView"]]
+                normals=np.frombuffer(data,dtype="<f4",count=a["count"]*3,offset=28+n+view["byteOffset"]).reshape(-1,3)
+                np.testing.assert_allclose(np.linalg.norm(normals,axis=1),1.,atol=1e-6)
         self.assertRaises(ValueError,glb_bytes,candidate,max_triangles=1)
 
     def test_crown_label_raster(self):
