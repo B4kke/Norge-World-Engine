@@ -108,17 +108,17 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
     for(let i=0;i<count;i++){
       const coach=lane<2&&i===Math.min(count-1,lane?3:1);
       const id=coach?(lane?'electric-bus':'city-bus'):cars[actors.length%cars.length];
-      const {car:model,pose:animate}=fleet.create(id,actors.length+1);
+      const {car:model,pose:animate,signalSides}=fleet.create(id,actors.length+1);
       if(personModels)addDriver(model,personModels[cast[actors.length%cast.length]],actors.length);
       scene.add(model);
       actors.push({id:'traffic:'+actors.length,path,coach,model,animate,m:(i+(lane%2?.73:.28))*path.length/count,speed:0,
-        busState:{phase:'approach'},signal:null,odometer:0,sound:{id:actors.length,coach}});
+        busState:{phase:'approach'},signal:null,signalSides,odometer:0,sound:{id:actors.length,coach}});
     }
   });
   const nearbySound=[], bodies=[];
   let pedestrians=[],wet=0,visibility=1,viewer=null;
   const junction=roundaboutController();
-  let waiting=0,occupied=0,recycled=0;
+  let waiting=0,occupied=0,recycled=0,clock=0;
   function playerOnRing(playerBox){
     if(!playerBox)return false;
     return driving.some(p=>p.ring?.arc.some(([x,z],i,arc)=>{
@@ -143,8 +143,9 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   return {
     contacts:()=>bodies,
     setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;},
-    stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
+    stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player,playerBox){
+      clock+=dt;
       const reservation=junction.decide(actors.filter(a=>a.path.ring).map(a=>({id:a.id,m:a.m,ring:a.path.ring,halfLength:a.coach?6.05:2.35})),playerOnRing(playerBox));
       const allowed=reservation.allowed;waiting=reservation.waiting;occupied=reservation.occupied;
       const proposedBodies=[];
@@ -237,7 +238,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         model.visible=distance<490;
         if(model.visible){
           const delta=path.pose(a.m+span*2).yaw-yaw;
-          a.animate(distance,a.odometer,Math.atan2(Math.sin(delta),Math.cos(delta)),a.braking,undefined,a.signal);
+          a.animate(distance,a.odometer,Math.atan2(Math.sin(delta),Math.cos(delta)),a.braking,undefined,a.signal,clock);
         }
         if(Math.hypot(x-player.x,z-player.z)<114){
           Object.assign(a.sound,{x,y:model.position.y,z,yaw,speed:a.speed});
