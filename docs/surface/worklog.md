@@ -77,3 +77,17 @@ Record date, exact code/input revision, decisions, measurements and failed check
 - Bindings: `grey_roof_01` rooflines 2.4→8.0 m (3.333x), catalog roof 4.0→8.0 m, Smedstuvegen roof 2.2→8.0 m; `weathered_plank_siding` catalog wall 4.0→1.57 m (0.393x), Smedstuvegen wall/accent 1.1→1.57 m; `brick_wall_001` generic masonry 1.333→3.0 m (2.25x), school pale brick 1.681→3.0 m. `frontage.mjs:160` is recorded as already compliant at 3.0 m.
 - Validator rejects a recommended tile that differs from the provider patch, a geometry change, a LUMEN owner on a model-only binding, or renderer-specific instructions. 5/5 new tests pass; contract validates with 0 errors.
 - Limits: tile sizes are provider records plus image measurements, not survey; the contract states the correction but does not prove LUMEN applied it, and SURFACE does not edit the embedded models.
+
+
+## 2026-12-16 — FORGE consumer review / resolver safety
+
+Frank P2: broad category matches no longer qualify as documented. A named rule
+requires an explicit provider family name; NVDB grus cannot select pavingstones.
+Missing family is returned as null with an explicit reason. Explicit building
+roles constrain candidate families; shell underside and unknown materials are
+unassigned. Geometry metadata is not material evidence. Normalized aliases and
+explicit material-field precedence avoid stale generic hints. Unknown physical
+scale stays null. Prior coverage counts refer to the old resolver and must be
+regenerated against the local library. Added targeted fixtures and CI; no asset
+download, geometry edit or production binding. LUMEN scale correction remains
+separate. CI pending.

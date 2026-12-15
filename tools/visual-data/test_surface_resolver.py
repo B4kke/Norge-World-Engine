@@ -67,6 +67,8 @@ class ResolverTest(unittest.TestCase):
         row = sr.resolve(LIBRARY, request("road", "residential", evidence=evidence))
         self.assertEqual(row["evidence_used"][0]["value"], "gravel")
         self.assertEqual([e["value"] for e in row["evidence_superseded"]], ["asphalt"])
+        self.assertEqual(row["level"], "missing")
+        self.assertIsNone(row["material_id"])
 
     def test_selection_is_deterministic_and_alternatives_sorted(self):
         req = request("building", "wood_vertical")
@@ -93,6 +95,45 @@ class ResolverTest(unittest.TestCase):
         self.assertIn("missing", report["levels"])
         gaps = {row["gap"] for row in report["missing"]}
         self.assertIn("water surface", gaps)
+
+    def test_nvdb_gravel_requires_actual_family(self):
+        lib=contract([material("surface:ambientcg:pavingstones070","paving","PavingStones070")])
+        req=request("road","residential",evidence=[{"field":"surface","value":"grus","source":"NVDB","observed_at":"2026-12-16"}])
+        row=sr.resolve(lib,req)
+        self.assertEqual(row["level"],"missing")
+        self.assertIsNone(row["material_id"])
+        self.assertEqual(row["reason_codes"],["no-family-match"])
+        lib["materials"]["surface:test:gravel001"]=material("surface:test:gravel001","paving","Gravel001")
+        row=sr.resolve(lib,req)
+        self.assertEqual(row["level"],"documented")
+        self.assertEqual(row["material_id"],"surface:test:gravel001")
+
+    def test_forge_roles_and_unknown_scale(self):
+        lib=contract([*LIBRARY["materials"].values(),
+                      material("surface:test:roofingtiles001","roof","RoofingTiles001"),
+                      material("surface:test:corrugated001","roof","Corrugated001")])
+        for role in ("building.roof","building.facade","building.floor"):
+            req=request("building","gable",{"roof_kind":"wood","geometry_source":"metal","facade_coverage":.9})
+            req["object"]["role"]=role
+            self.assertIsNone(sr.resolve(lib,req)["material_id"])
+        for value in ("roof_metal","metal roof"):
+            req=request("building",None,{"material":value})
+            req["object"]["role"]="building.roof"
+            row=sr.resolve(lib,req)
+            self.assertEqual(row["material_id"],"surface:test:corrugated001")
+            self.assertIsNone(row["physical_extent_m"])
+            self.assertEqual(row["physical_scale_basis"],"unknown")
+        req=request("building",None,{"material":"metal_facade"})
+        req["object"]["role"]="building.facade"
+        self.assertEqual(sr.resolve(lib,req)["material_id"],"surface:ambientcg:metal048a")
+        req["object"]["role"]="building.roof"
+        self.assertIsNone(sr.resolve(lib,req)["material_id"])
+
+    def test_newer_material_overrides_old_hint(self):
+        req=request("road","asphalt",{"surface":"asphalt"},[
+            {"field":"surface","value":"grus","source":"NVDB","observed_at":"2026-12-16"}])
+        self.assertEqual(sr.resolve(LIBRARY,req)["rule"],"road.gravel")
+        self.assertIsNone(sr.resolve(LIBRARY,req)["material_id"])
 
 
 if __name__ == "__main__":

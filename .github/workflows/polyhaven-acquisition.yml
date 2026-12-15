@@ -3,10 +3,12 @@ on:
   pull_request:
     paths:
       - 'tools/visual-data/*polyhaven_library.py'
+      - 'tools/visual-data/*surface_resolver.py'
       - '.github/workflows/polyhaven-acquisition.yml'
   push:
     paths:
       - 'tools/visual-data/*polyhaven_library.py'
+      - 'tools/visual-data/*surface_resolver.py'
       - '.github/workflows/polyhaven-acquisition.yml'
 permissions:
   contents: read
@@ -19,3 +21,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tools/visual-data -p test_polyhaven_library.py -v
+      - run: python -m unittest discover -s tools/visual-data -p test_surface_resolver.py -v

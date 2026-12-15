@@ -210,3 +210,17 @@ harness.
   provide matched measurements.
 - Handoff: FORGE/LUMEN/STRØM acceptance is still pending; the contract is an
   offer with tests, not an agreed integration.
+
+
+## 2026-12-16 — FORGE consumer review / resolver safety
+
+Frank P2: broad category matches no longer qualify as documented. A named rule
+requires an explicit provider family name; NVDB grus cannot select pavingstones.
+Missing family is returned as null with an explicit reason. Explicit building
+roles constrain candidate families; shell underside and unknown materials are
+unassigned. Geometry metadata is not material evidence. Normalized aliases and
+explicit material-field precedence avoid stale generic hints. Unknown physical
+scale stays null. Prior coverage counts refer to the old resolver and must be
+regenerated against the local library. Added targeted fixtures and CI; no asset
+download, geometry edit or production binding. LUMEN scale correction remains
+separate. CI pending.

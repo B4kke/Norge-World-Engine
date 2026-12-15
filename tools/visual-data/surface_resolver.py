@@ -25,6 +25,7 @@ Example::
 import argparse
 import json
 import pathlib
+import re
 
 REQUEST_SCHEMA = "nwe.surface.material-request/1"
 SELECTION_SCHEMA = "nwe.surface.material-selection/1"
@@ -44,6 +45,15 @@ DOMAINS = {
     "water": (),
 }
 
+BUILDING_ROLES = {"building.roof": ("roof",),
+                  "building.facade": ("facade", "wood", "metal"),
+                  "building.floor": ()}
+ROLE_RULES = {"building.roof": {"building.roof_tile", "building.roof_metal", "building.roof_felt"},
+              "building.facade": {"building.wood", "building.brick", "building.plaster",
+                                  "building.concrete", "building.foundation", "building.metal_facade",
+                                  "building.glass", "building.window_frame"},
+              "building.floor": set()}
+
 # A rule states a material family for a source semantic. ``gap`` marks a
 # semantic with no verified material; it must not be filled by a lookalike.
 RULES = (
@@ -51,18 +61,20 @@ RULES = (
      "terms": ("asphalt", "asfalt", "bitumen"), "category": "road",
      "hints": ("asphalt",)},
     {"id": "road.gravel", "domain": "road", "terms": ("gravel", "grus"),
-     "category": "paving", "hints": ("pavingstones",)},
+     "category": "paving", "hints": ("gravel", "grus", "crushedstone",)},
     {"id": "road.marking", "domain": "marking", "terms": ("marking", "merking", "paint"),
      "gap": "road marking paint"},
     {"id": "parking.asphalt", "domain": "parking", "terms": ("asphalt", "asfalt"),
      "category": "road", "hints": ("asphalt",)},
     {"id": "sidewalk.paving", "domain": "sidewalk",
-     "terms": ("paving", "stein", "flagstone", "concrete", "betong"),
-     "category": "paving", "hints": ("pavingstones",)},
-    {"id": "curb.concrete", "domain": "curb", "terms": ("curb", "kantstein", "concrete"),
-     "category": "paving", "hints": ("pavingstones", "concrete")},
-    {"id": "shoulder.gravel", "domain": "shoulder", "terms": ("gravel", "grus", "shoulder"),
-     "category": "paving", "hints": ("pavingstones",)},
+     "terms": ("paving", "stein", "flagstone"),
+     "category": "paving", "hints": ("pavingstones", "flagstone", "pavement",)},
+    {"id": "sidewalk.concrete", "domain": "sidewalk", "terms": ("concrete", "betong"),
+     "category": "paving", "hints": ("concrete",)},
+    {"id": "curb.concrete", "domain": "curb", "terms": ("concrete"),
+     "category": "paving", "hints": ("concrete")},
+    {"id": "shoulder.gravel", "domain": "shoulder", "terms": ("gravel", "grus"),
+     "category": "paving", "hints": ("gravel", "grus", "crushedstone",)},
     {"id": "manhole.metal", "domain": "manhole", "terms": ("manhole", "kumlokk", "metal"),
      "category": "metal", "hints": ("metal",)},
     {"id": "building.wood", "domain": "building",
@@ -84,7 +96,7 @@ RULES = (
      "terms": ("roof tile", "takstein", "tile", "teglstein"), "category": "roof",
      "hints": ("roofingtiles",)},
     {"id": "building.roof_metal", "domain": "building",
-     "terms": ("metal roof", "stål", "steel", "aluminium", "corrugated"),
+     "terms": ("metal roof", "roof metal", "stål", "steel", "aluminium", "corrugated"),
      "category": "roof", "hints": ("corrugated", "metal")},
     {"id": "building.roof_felt", "domain": "building",
      "terms": ("roof felt", "takpapp", "bitumen"), "gap": "roof felt / bitumen"},
@@ -123,12 +135,26 @@ def load_json(path):
     return json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
 
 
+def normalize(text):
+    return " ".join(re.findall(r"[^\W\d_]+|\d+", str(text).casefold()))
+
+
+MATERIAL_FIELDS = {"surface", "material", "material_type", "roof_material",
+                   "facade_material", "surface_material", "finish"}
+
+
 def request_text(request, evidence_used):
     obj = request.get("object", {})
-    parts = [str(obj.get("subclass") or "")]
-    parts += [str(value) for value in (obj.get("attributes") or {}).values()]
-    parts += [str(entry.get("value") or "") for entry in evidence_used]
-    return " ".join(parts).lower()
+    role = obj.get("role")
+    fields = MATERIAL_FIELDS - ({"facade_material"} if role == "building.roof" else
+                               {"roof_material"} if role == "building.facade" else set())
+    explicit = [str(e["value"]) for e in evidence_used
+                if e.get("field") in fields and e.get("value")]
+    if explicit:
+        return normalize(" ".join(explicit))
+    parts = [] if role else [str(obj.get("subclass") or "")]
+    parts += [str(v) for k,v in (obj.get("attributes") or {}).items() if k in fields]
+    return normalize(" ".join(parts))
 
 
 def merge_evidence(evidence):
@@ -146,21 +172,32 @@ def merge_evidence(evidence):
     return used, superseded
 
 
-def rule_for(domain, text):
+def rule_for(domain, text, role=None):
+    matches = []
     for rule in RULES:
-        if rule["domain"] != domain:
+        if rule["domain"] != domain or (role and rule["id"] not in ROLE_RULES[role]):
             continue
-        if any(term in text for term in rule["terms"]):
-            return rule
-    return None
+        for term in rule["terms"]:
+            phrase = normalize(term)
+            if phrase and (" " + phrase + " ") in (" " + text + " "):
+                matches.append((len(phrase.split()),len(phrase),rule["id"],rule))
+    return sorted(matches,key=lambda item:(-item[0],-item[1],item[2]))[0][3] if matches else None
 
 
-def candidates(contract, domain):
-    allowed = DOMAINS.get(domain)
-    if not allowed:
-        return []
+def candidates(contract, domain, role=None):
+    allowed = BUILDING_ROLES[role] if role else DOMAINS.get(domain)
     return [entry for entry in contract["materials"].values()
-            if entry["semantics"]["class"] in allowed]
+            if entry["semantics"]["class"] in (allowed or ())]
+
+
+def family_matches(entry, rule):
+    if entry["semantics"]["class"] != rule.get("category"):
+        return False
+    # Match complete provider-name tokens or explicitly named compounds,
+    # never merely a shared broad category. Numeric variant IDs are allowed.
+    name = normalize(entry["source_id"])
+    return any((" " + normalize(hint) + " ") in (" " + name + " ")
+               for hint in rule.get("hints", ()))
 
 
 def score_material(entry, text, rule):
@@ -187,16 +224,19 @@ def resolve(contract, request):
         raise ValueError(f"request schema must be {REQUEST_SCHEMA}")
     obj = request.get("object") or {}
     domain = obj.get("class")
+    role = obj.get("role")
+    if role is not None and (domain != "building" or role not in BUILDING_ROLES):
+        raise ValueError(f"invalid material role: {role!r}")
     if domain not in DOMAINS:
         raise ValueError(f"unknown object class: {domain!r}")
     used, superseded = merge_evidence(request.get("evidence", []))
     text = request_text(request, used)
-    rule = rule_for(domain, text)
+    rule = rule_for(domain, text, role)
     if rule is None and not DOMAINS.get(domain):
         rule = next((entry for entry in RULES
                      if entry["domain"] == domain and entry.get("gap")), None)
     selection = {"schema": SELECTION_SCHEMA, "request_id": request.get("request_id"),
-                 "object_id": obj.get("id"), "domain": domain,
+                 "object_id": obj.get("id"), "domain": domain, "role": role,
                  "evidence_used": used, "evidence_superseded": superseded}
     if rule and rule.get("gap"):
         selection.update({"material_id": None, "level": "missing",
@@ -204,8 +244,21 @@ def resolve(contract, request):
                           "gap": rule["gap"], "alternatives": [],
                           "reason_codes": ["no-verified-material"]})
         return selection
+    if role == "building.floor" or (role and rule is None):
+        selection.update(material_id=None, level="missing", confidence=0.0, rule=None,
+                         gap="unassigned shell underside" if role == "building.floor" else "no explicit role-compatible material evidence",
+                         alternatives=[], reason_codes=["material-unknown"])
+        return selection
+    pool = candidates(contract, domain, role)
+    if rule:
+        pool = [entry for entry in pool if family_matches(entry, rule)]
+        if not pool:
+            selection.update(material_id=None, level="missing", confidence=0.0, rule=rule["id"],
+                             gap="unavailable material family: " + rule["id"], alternatives=[],
+                             reason_codes=["no-family-match"])
+            return selection
     ranked = []
-    for entry in candidates(contract, domain):
+    for entry in pool:
         score, reasons = score_material(entry, text, rule)
         ranked.append({"material_id": entry["id"], "score": score, "reasons": reasons})
     ranked.sort(key=lambda row: (-row["score"], row["material_id"]))
@@ -216,13 +269,16 @@ def resolve(contract, request):
                           "alternatives": [], "reason_codes": ["empty-domain"]})
         return selection
     best = ranked[0]
-    if rule and any(reason.startswith("rule-category") for reason in best["reasons"]):
+    if rule and family_matches(contract["materials"][best["material_id"]], rule):
         level = "documented"
     elif best["score"] >= 4:
         level = "probable"
     else:
         level = "fallback"
-    selection.update({"material_id": best["material_id"], "level": level,
+    physical = contract["materials"][best["material_id"]].get("physical") or {}
+    selection.update({"physical_extent_m": physical.get("extent_m"),
+                      "physical_scale_basis": physical.get("basis", "unknown"),
+                      "material_id": best["material_id"], "level": level,
                       "confidence": LEVEL_CONFIDENCE[level],
                       "rule": rule["id"] if rule else None,
                       "reason_codes": best["reasons"],

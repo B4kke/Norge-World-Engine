@@ -17,3 +17,6 @@ needs actual FORGE/LUMEN/STRØM acceptance; SURFACE-03 needs a KTX2 encoder and
 matched-backend capture, GPU timing and VRAM evidence from LUMEN/STRØM;
 SURFACE-04 and SURFACE-07 need independent review. SURFACE-05 evidence is
 complete; SURFACE-06 is ready but no download happens without a preflight.
+
+
+FORGE/Frank review: family/role-safe resolver implemented; targeted CI and refreshed 229-material coverage pending. Previous coverage counts are historical. Consumer artifact acceptance and LUMEN scale changes remain separate.
