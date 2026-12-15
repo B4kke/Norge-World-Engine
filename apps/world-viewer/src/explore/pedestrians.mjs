@@ -423,7 +423,8 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     model.ragdollPose(P);
   }
   function stepCrowd(camera,dt,player){
-    const best=[],carContacts=getCars?.()??[];
+    const best=[],carContacts=getCars?.()??[],goalLoad=new Map();
+    for(const p of people)if(p.goal)goalLoad.set(p.goal.id,(goalLoad.get(p.goal.id)??0)+1);
     socialClock+=dt;
     if(socialClock>=1){socialClock%=1;encounters+=socialEncounters(people,clock);}
     const crowdGrid=new Map(),gridKey=(x,z)=>Math.floor(x/4)+':'+Math.floor(z/4);
@@ -457,11 +458,12 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         if(distance<reach*1.35)best.push({p,pose:null,distance,bias:-1000});
         continue;
       }
-      if(p.activity==='wait-bus'&&p.timer>4){
+      if(p.activity==='wait-bus'&&p.timer>0){
         const pos=citizenPose(p);
-        if(carContacts.some(b=>b.halfLength>4&&Math.hypot(b.x-pos.x,b.z-pos.z)<14&&Math.hypot(b.vx??0,b.vz??0)<2))p.timer=4;
+        const bus=carContacts.find(b=>b.busDwell&&Math.hypot(b.x-pos.x,b.z-pos.z)<14);
+        if(bus){p.busObserved=bus.id;p.face=Math.atan2(bus.x-pos.x,pos.z-bus.z);}
       }
-      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,yieldAt});
+      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,yieldAt,goalLoad});
       const pose=citizenPose(p);
       const distance=Math.hypot(pose.x-camera.position.x,pose.z-camera.position.z);
       if(distance>reach||blocked(pose.x,pose.z,.29))continue;
@@ -520,6 +522,6 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     }).filter(p=>!blocked(p.x,p.z,.29));
   }
   return {trafficContacts,activePlayer,cycleAvatar,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,
-    ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
+    ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,busObservers:people.filter(p=>p.busObserved).length,intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
     avatar:lastMode==='walk'?avatarId:'',eye:avatar?.eyeHeight??0}),bodyInView:camera=>Boolean(avatar?.bodyInView(camera)),dispose(){portraitFill.removeFromParent();avatar?.dispose();}};
 }
