@@ -94,17 +94,19 @@ def crown_support_grid(grid, xyz, classification, ground, nominal_density):
                      math.ceil(grid.width/factor),math.ceil(grid.height/factor))
     a=np.asarray(ground,dtype=float)
     if a.shape!=grid.shape: raise ValueError("unaligned ground")
-    # Equal-weight observed/candidate terrain samples, not a new measurement.
-    g,_,_=aggregate_support(grid,a,np.isfinite(a).astype(np.int64),factor)
     xyz=np.asarray(xyz,dtype=float);cls=np.asarray(classification)
     if xyz.ndim!=2 or xyz.shape[1]!=3 or cls.shape!=(len(xyz),):
         raise ValueError("invalid vegetation samples")
     p=xyz[np.isfinite(xyz).all(axis=1)&np.isin(cls,[3,4,5])]
     c=np.floor((p[:,0]-grid.west)/grid.cell).astype(int)
     r=np.floor((grid.north-p[:,1])/grid.cell).astype(int)
-    p=p[(c>=0)&(c<grid.width)&(r>=0)&(r<grid.height)]
+    inside=(c>=0)&(c<grid.width)&(r>=0)&(r<grid.height)
+    p,c,r=p[inside],c[inside],r[inside]
+    # Normalize each actual point against fine ground before aggregating.
+    # Do not bias height on slopes by subtracting a coarse mean terrain.
+    p=p.copy();p[:,2]-=a[r,c]
     v,n=grid_points(support,p,quantile=.9,min_count=1)
-    return support,v,g,n,factor
+    return support,v,np.zeros(support.shape),n,factor
 
 def expand_crown_labels(grid, support_labels, factor):
     import numpy as np
