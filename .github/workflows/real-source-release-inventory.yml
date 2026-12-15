@@ -7,6 +7,8 @@ on:
       - 'engine/compiler/src/nwe_compiler/reconstruction_release_ground_probe.py'
       - 'engine/compiler/src/nwe_compiler/reconstruction_ingest.py'
       - 'engine/compiler/src/nwe_compiler/reconstruction_ground_fusion.py'
+      - 'engine/compiler/src/nwe_compiler/reconstruction_ground_conflict.py'
+      - 'engine/compiler/src/nwe_compiler/reconstruction_ground_audit.py'
   workflow_dispatch:
 permissions:
   contents: read
