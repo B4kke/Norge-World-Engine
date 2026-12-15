@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import {createSignClearance,solveSignPlacement} from './signPlacement.mjs';
 import { sampleHeightGrid } from '../../../engine/streaming/terrain_mesh_buffers.mjs';
 import { sampleRenderedTerrainY } from './renderedTerrainHeight.mjs';
 
@@ -246,10 +247,9 @@ const SHOULDER_OFFSET_M = 1.0;
 function buildRoadWidthSegments(roadsArtifact) {
   const segments = [];
   for (const path of roadsArtifact?.paths ?? []) {
-    if (!['source-width-overlay','Enkel bilveg','Kanalisert veg','Rundkjøring'].includes(path?.road_type)) continue;
+    if (!['source-width-overlay','Enkel bilveg','Kanalisert veg','Rundkjøring','Parkeringsveg','Parkeringsområde'].includes(path?.road_type)) continue;
     const widthM = Number(path.width_m);
-    if (!Number.isFinite(widthM) || widthM <= 0) continue;
-    const halfWidthM = Math.max(1.8, Math.min(7, widthM / 2));
+    const halfWidthM = Number.isFinite(widthM)&&widthM>0?Math.max(1.4,Math.min(12,widthM/2)):3.5;
     const sequenceIds = new Set((path.source_sequence_ids ?? []).map(Number));
     const points = path.points ?? [];
     for (let index = 0; index < points.length - 1; index += 1) {
@@ -614,6 +614,24 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
   const pointById = new Map(signPoints.map((feature) => [Number(feature.source_object_id), feature]));
   const orientationSegments = buildOrientationSegments(artifact, roadsArtifact);
   const widthSegments = buildRoadWidthSegments(roadsArtifact);
+  const walks=[];
+  for(const p of roadsArtifact?.paths??[])if(['Fortau','Gangveg','Gang- og sykkelveg'].includes(p.road_type)){
+    for(let i=1;i<p.points.length;i++)walks.push({a:p.points[i-1],b:p.points[i],halfWidthM:Math.max(.6,Math.min(2.5,(Number(p.width_m)||1.8)/2))});
+  }
+  const clearance=createSignClearance(widthSegments,walks,roadsArtifact?.buildingFootprints??[]);
+  const valid=p=>{
+    const bounds=roadsArtifact?.worldBounds??terrainPayload.mesh.metadata.bounds;
+    return !bounds||(p[0]>=bounds[0]+.1&&p[0]<=bounds[2]-.1&&p[1]>=bounds[1]+.1&&p[1]<=bounds[3]-.1);
+  };
+  function place(feature,axis,widthInfo,facing,radius=.65){
+    if(!widthSegments.length)return roadsidePlacement(feature.point,axis,widthInfo,facing,widthSegments);
+    const side=feature.source_location?.stedfestinger?.find(l=>['H','V'].includes(l.sideposisjon))?.sideposisjon;
+    return solveSignPlacement({point:feature.point,axis,halfWidth:widthInfo.halfWidthM,side,facing,clearance,radius,valid});
+  }
+  const groundAt=p=>{
+    if(roadsArtifact?.ground){const [e,n]=terrainPayload.mesh.metadata.origin;return new THREE.Vector3(p[0]-e,roadsArtifact.ground(p[0]-e,n-p[1]),n-p[1]);}
+    return localPoint(p,terrainPayload,sampleHeight,0);
+  };
   const placementByParentId = new Map();
   let roadsideOffsetParentCount = 0;
   let roadsideKeptLateralParentCount = 0;
@@ -658,8 +676,9 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
     if (axis) inferredRoadAxisCount += entries.length;
     if (axis?.sourceSequenceMatched) sourceLocationSequenceMatchedPlateCount += entries.length;
     const widthInfo = nearestRoadHalfWidth(parent.point, widthSegments, preferredSequenceIds);
-    const placement = roadsidePlacement(parent.point, axis, widthInfo,
-      entries.map((entry) => entry.plate?.properties?.['Ansiktsside, rettet mot']), widthSegments);
+    const radius=Math.max(.65,...layout.placed.map(item=>Math.abs(item.horizontalOffsetM??0)+item.profile.width/2+.2));
+    const placement = place(parent, axis, widthInfo,
+      entries.map((entry) => entry.plate?.properties?.['Ansiktsside, rettet mot']??''),radius);
     if (placement.movedM > 0.01) roadsideOffsetParentCount += 1;
     else if (placement.keptSourceLateral) roadsideKeptLateralParentCount += 1;
     if (widthInfo.source === 'fallback-3.5m') halfWidthFallbackParentCount += 1;
@@ -671,6 +690,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
       halfWidthSource: widthInfo.source,
       clearanceUnresolved:placement.clearanceUnresolved??false,
     });
+    if(placement.clearanceUnresolved)continue;
     for (const item of layout.placed) {
       if (item.placement == null) fallbackPlacementCount += 1; else sourcePlacementCodeCount += 1;
       if (item.isSupplement) supplementaryPlateCount += 1;
@@ -680,9 +700,11 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
       if (orientation.sourceSemantic) sourceOrientationSemanticCount += 1;
       let ground;
       try {
-        ground = localPoint(placement.pointEN, terrainPayload, sampleHeight, 0);
+        ground = groundAt(placement.pointEN);
+        if(!Number.isFinite(ground.y))throw Error('invalid terrain');
       } catch {
-        ground = localPoint(parent.point, terrainPayload, sampleHeight, 0);
+        placementByParentId.get(Number(parent.source_object_id)).clearanceUnresolved=true;
+        continue;
       }
       instances.push({
         ...item,
@@ -702,7 +724,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
     const sequenceIds = sequenceIdsFromSourceLocation(feature.source_location);
     const axis0 = inferredRoadAxis(feature.point, orientationSegments, sequenceIds);
     const widthInfo0 = nearestRoadHalfWidth(feature.point, widthSegments, sequenceIds);
-    const placement0 = roadsidePlacement(feature.point, axis0, widthInfo0, [], widthSegments);
+    const placement0 = place(feature, axis0, widthInfo0, []);
     if (placement0.movedM > 0.01) roadsideOffsetParentCount += 1;
     else if (placement0.keptSourceLateral) roadsideKeptLateralParentCount += 1;
     if (widthInfo0.source === 'fallback-3.5m') halfWidthFallbackParentCount += 1;
@@ -797,6 +819,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
       source_location_sequence_matched_plate_count: sourceLocationSequenceMatchedPlateCount,
       roadside_placement_parent_count: placementByParentId.size,
       roadside_clearance_unresolved_count:[...placementByParentId.values()].filter(p=>p.clearanceUnresolved).length,
+      placement_policy:'bounded-candidate-search-with-road-walkway-building-clearance; unresolved withheld',
       roadside_offset_parent_count: roadsideOffsetParentCount,
       roadside_kept_source_lateral_parent_count: roadsideKeptLateralParentCount,
       roadside_halfwidth_fallback_parent_count: halfWidthFallbackParentCount,
