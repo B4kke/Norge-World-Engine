@@ -9,6 +9,7 @@ from shapely.geometry import Polygon, mapping
 from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from nwe_compiler.reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 from nwe_compiler.reconstruction_vegetation import canopy_candidates, individual_crowns
+from nwe_compiler.reconstruction_resolution import resolution_plan, split_grid, aggregate_support, crown_support_grid, expand_crown_labels
 from nwe_compiler.reconstruction_tree3d import tree_profiles
 from nwe_compiler.reconstruction_scene import crown_envelope, glb_bytes
 from nwe_compiler.reconstruction_appearance import sample_roof_colour, aligned_rgb
@@ -374,6 +375,101 @@ class ReconstructionTests(unittest.TestCase):
         self.assertEqual(set(np.unique(labels)),{0,1,2})
         self.assertTrue((labels[~np.isfinite(v)]==0).all())
         self.assertEqual(crowns,individual_crowns(g,v,np.full(g.shape,100.)))
+
+    def test_density_and_tiles(self):
+        d=resolution_plan({"lidar2":2,"lidar5":5,"photogeometry":25})
+        self.assertAlmostEqual(d["sources"]["lidar2"]["nominal_spacing_m"],2**-.5)
+        self.assertEqual(d["suggested_grid_cell_m"],.2)
+        self.assertEqual(d["max_square_tile_side_m"],400.)
+        g=Grid(611000,6678000,.2,17,23)
+        ownership=np.zeros(g.shape,int)
+        for t in split_grid(g,max_cells=100,halo_cells=2):
+            r,c,b,e=t["global_core_rc"]; ownership[r:b,c:e]+=1
+            rr,cc,bb,ee=t["global_read_rc"]
+            self.assertLessEqual((bb-rr)*(ee-cc),100)
+            self.assertEqual(t["local_core_rc"],[r-rr,c-cc,b-rr,e-cc])
+            self.assertAlmostEqual(t["grid"]["west"],g.west+cc*g.cell)
+            self.assertAlmostEqual(t["grid"]["north"],g.north-rr*g.cell)
+        self.assertTrue((ownership==1).all())
+        a=np.full(g.shape,np.nan);n=np.zeros(g.shape,int)
+        a[0,0]=100;a[0,1]=102;n[0,0]=1;n[0,1]=2;n[1,1]=1
+        h,count,occ=aggregate_support(g,a,n,2)
+        self.assertEqual(h[0,0],101)
+        self.assertEqual(count[0,0],4)
+        self.assertEqual(occ[0,0],2)
+        self.assertTrue(np.isnan(h[1,1]))
+        self.assertRaises(ValueError,lambda:list(split_grid(g,max_cells=16,halo_cells=2)))
+
+    def test_sparse_crown_support(self):
+        g=Grid(611000,6678000,.2,100,100)
+        x,y=g.xy()
+        ground=100+.1*(x-g.west)
+        # Only every fourth cell has vegetation, yet support cells have
+        # enough observations to detect the two crowns.
+        r,c=np.mgrid[0:100:4,0:100:4]
+        px,py=x[r,c],y[r,c]
+        h=np.maximum(15-2*np.hypot(px-611006,py-6677990),14-2*np.hypot(px-611014,py-6677990))
+        keep=h>=3
+        p=np.column_stack((px[keep],py[keep],ground[r,c][keep]+h[keep]))
+        cls=np.full(len(p),5,np.uint8)
+        support,v,base,count,factor=crown_support_grid(g,p,cls,ground,2)
+        self.assertGreater(factor,1)
+        self.assertEqual(count.sum(),len(p))
+        crowns,labels=individual_crowns(support,v,base,return_labels=True)
+        self.assertEqual(len(crowns),2)
+        expanded=expand_crown_labels(g,labels,factor)
+        self.assertEqual(expanded.shape,g.shape)
+        self.assertEqual(set(np.unique(expanded)),{0,1,2})
+
+    def test_fine_grid_raw_sources(self):
+        import laspy
+        from pyproj import CRS
+        from shapely.geometry import box
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);g=Grid(611000,6678000,.2,100,100)
+            with rasterio.open(root/"dtm.tif","w",driver="GTiff",width=20,height=20,count=1,
+                dtype="float32",crs="EPSG:25832",transform=from_origin(g.west,g.north,1,1)) as ds:
+                ds.write(np.full((20,20),100,np.float32),1)
+            p=box(611002,6677982,611018,6677998)
+            (root/"footprints.json").write_text(json.dumps({"type":"FeatureCollection","features":[
+                {"type":"Feature","id":"roof","geometry":mapping(p),"properties":{}}]}))
+            x,y=g.xy()
+            from shapely import contains_xy
+            inside=contains_xy(p,x,y)
+            # Dense photogeometry and sparse, offset native LiDAR points.
+            photo_z=np.where(inside,110.,100.)
+            hdr=laspy.LasHeader(point_format=6,version="1.4")
+            hdr.offsets=np.array([611000.,6678000.,100.]);hdr.scales=np.array([.001,.001,.001])
+            hdr.add_crs(CRS.from_epsg(25832))
+            las=laspy.LasData(hdr);las.x=x.ravel();las.y=y.ravel();las.z=photo_z.ravel()
+            las.classification=np.ones(x.size,np.uint8);las.write(root/"photo.laz")
+            rr,cc=np.mgrid[0:100:2,0:100:2]
+            xx=x[rr,cc]+.02;yy=y[rr,cc]-.02
+            roof=contains_xy(p,xx,yy)
+            xyz=np.column_stack((xx.ravel(),yy.ravel(),np.where(roof,110.,100.).ravel()))
+            cls=np.where(roof,6,2).astype(np.uint8).ravel()
+            np.savez(root/"lidar.npz",xyz=xyz,classification=cls)
+            files={"dtm":"dtm.tif","photogeometry":"photo.laz","lidar":"lidar.npz","footprints":"footprints.json"}
+            manifest={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":g.__dict__,
+                "nominal_point_densities_m2":{"lidar":5,"photogeometry":25},"sources":{}}
+            for name,path in files.items():
+                manifest["sources"][name]={"path":path,"sha256":digest(root/path),"horizontal_crs":"EPSG:25832",
+                    "vertical_datum":"NN2000","dataset":name,"snapshot":"synthetic","license":"test","attribution":"fixture"}
+            manifest["sources"]["dtm"]["alignment"]="nearest"
+            a=compile_candidate(manifest,root,grid_output=root/"grids")
+            self.assertEqual(a["resolution"]["suggested_grid_cell_m"],.2)
+            self.assertEqual(a["lidar_min_returns_per_cell"],1)
+            self.assertEqual(a["sources"]["dtm"]["normalization"]["native_pixel_size_m"],[1.,1.])
+            self.assertTrue(a["sources"]["dtm"]["normalization"]["upsampled"])
+            self.assertEqual(a["sources"]["photogeometry"]["normalization"]["tile_points"],10000)
+            self.assertEqual(a["buildings"][0]["status"],"inferred")
+            fit=a["buildings"][0]["fits"]["lidar"]
+            self.assertEqual(fit["sample_basis"],"raw-classified-xyz")
+            self.assertEqual(fit["status"],"inferred")
+            self.assertGreater(fit["support_cell_m"],g.cell)
+            self.assertEqual(np.load(root/"grids"/"lidar_surface_return_count.npy").sum(),len(xyz))
+            self.assertEqual(np.load(root/"grids"/"photogeometry_return_count.npy").sum(),10000)
+            self.assertEqual(np.load(root/"grids"/"ground_candidate.npy").shape,(100,100))
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
