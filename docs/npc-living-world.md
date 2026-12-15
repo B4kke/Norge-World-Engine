@@ -99,3 +99,29 @@ Tests cover midnight wrap, morning/work/night intents, low-energy home
 selection, actual return to an anchor, rush-hour demand differences,
 conversation memory and previous path/sign regressions. Full rendering
 and real-map congestion still require browser proof.
+
+
+## Predictive pedestrian motion
+
+`crowdMotion.mjs` evaluates local walking trajectories over 1.5 seconds.
+The planner tests candidate speeds and lateral positions, considers nearby
+pedestrian velocity and vehicle oriented footprints (including stopped
+vehicles and the player), and rejects static obstacles. Lateral offsets
+are limited by the mapped walking width, with 1.6 m sidewalk and 2.5 m
+shared-path fallback widths where no source width is available. A final
+short-horizon guard can stop an actor immediately for imminent contact.
+The planner is heuristic and is not a general collision-free crowd solver.
+
+Citizens accelerate at up to 1.5 m/s², decelerate at up to 2.8 m/s²
+(except emergency stops), brake toward their final destination, and limit
+sideways speed to 0.65 m/s. Gait phase advances from actual distance
+travelled, walking/running blends and animation strength are smoothed,
+and facing changes are rate-limited. Camera-distance hysteresis and
+stable actor-to-render-slot assignment reduce visible identity swapping.
+
+The regression suite covers head-on encounters, corridor boundaries,
+vehicle prediction, clear passage, static obstruction, controlled braking,
+and earlier schedule/sign tests. The two-person test is a synthetic 2.6 m
+wide straight corridor at 60 Hz, not a guarantee of separation across
+all real paths or dense crowds. Rendering and full-world performance
+remain subject to CI/browser verification.
