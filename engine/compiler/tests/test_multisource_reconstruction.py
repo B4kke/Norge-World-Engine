@@ -8,6 +8,7 @@ from rasterio.transform import from_origin
 from shapely.geometry import Polygon, mapping
 from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height
 from nwe_compiler.reconstruction_roof import fit_roof, roof_facets, closed_building_shell
+from nwe_compiler.reconstruction_vegetation import canopy_candidates
 from nwe_compiler.reconstruction_cli import compile_candidate, digest
 from nwe_compiler.canonical import canonical_bytes
 
@@ -52,6 +53,18 @@ class ReconstructionTests(unittest.TestCase):
         noise=xyz.copy(); noise[:,2]+=np.random.default_rng(42).normal(0,2,len(noise))
         self.assertEqual(fit_roof(noise,p)["status"],"complex-or-unsupported")
         np.testing.assert_allclose(sum(Polygon([(a,b) for a,b,_ in t]).area for t in triangles),p.area)
+
+    def test_canopy(self):
+        g=Grid(0,10,1,10,10)
+        terrain=np.full(g.shape,100.)
+        veg=np.full(g.shape,np.nan)
+        veg[1:4,1:4]=110
+        veg[6:9,6:9]=115
+        veg[0,0]=101
+        c=canopy_candidates(g,veg,terrain)
+        self.assertEqual(len(c),2)
+        self.assertEqual(sorted(x["height_p95_m"] for x in c),[10,15])
+        self.assertEqual(sorted(x["area_m2"] for x in c),[9,9])
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
