@@ -359,7 +359,9 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
 
   const trafficSignLayer = (signPlateFeatures.length > 0 || (signFeatures.length > 0 && roadsArtifact?.paths?.length)) ? createThreeTrafficSignLayer({ artifact, terrainPayload, profile, roadsArtifact }) : null;
   if (trafficSignLayer?.stats.draw_calls > 0) root.add(trafficSignLayer.root);
-  const fallbackSignFeatures = trafficSignLayer ? trafficSignLayer.signPointsWithoutPlate : signFeatures;
+  const renderableSign=f=>!trafficSignLayer?.placementByParentId.get(Number(f.source_object_id))?.clearanceUnresolved;
+  const fallbackSignFeatures = (trafficSignLayer ? trafficSignLayer.signPointsWithoutPlate : signFeatures).filter(renderableSign);
+  const signGround=(p)=>{if(roadsArtifact?.ground){const [e,n]=terrainPayload.mesh.metadata.origin;return new THREE.Vector3(p[0]-e,roadsArtifact.ground(p[0]-e,n-p[1]),n-p[1]);}return localPoint(p,terrainPayload,sampleHeight,0);};
 
   const mastPositionKeys = new Set(mastFeatures.map((feature) => roundedPointKey(feature.point)));
   const uniqueLightFeatures = lightFeatures.filter((feature) => !mastPositionKeys.has(roundedPointKey(feature.point)));
@@ -370,7 +372,7 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
   const woodPoleMaterial = new THREE.MeshStandardMaterial({ color: 0x5b4534, roughness: 0.88, metalness: 0 });
   const reflectorMaterial = new THREE.MeshPhysicalMaterial({ color: 0xece9dc, roughness: 0.45, metalness: 0.03, clearcoat: 0.45, clearcoatRoughness: 0.25 });
 
-  const signSupportGroups = groupBy(signFeatures, (feature) => signSupportProfile(feature).id);
+  const signSupportGroups = groupBy(signFeatures.filter(renderableSign), (feature) => signSupportProfile(feature).id);
   const signMeshes = [];
   const signSupportCounts = {};
   let sourceSupportCount = 0;
@@ -389,9 +391,10 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
       const placed = trafficSignLayer?.placementByParentId?.get(Number(feature.source_object_id));
       let ground;
       try {
-        ground = localPoint(placed?.pointEN ?? feature.point, terrainPayload, sampleHeight, 0);
+        ground = signGround(placed?.pointEN ?? feature.point);
+        if(!Number.isFinite(ground.y))throw Error('invalid sign terrain');
       } catch {
-        ground = localPoint(feature.point, terrainPayload, sampleHeight, 0);
+        return;
       }
       const mount = signMountHeight(feature);
       if (mount.source) sourceMountHeightCount += 1;
@@ -411,9 +414,10 @@ export function createThreeStreetDetailLayer({ artifact, terrainPayload, profile
       const placed = trafficSignLayer?.placementByParentId?.get(Number(feature.source_object_id));
       let ground;
       try {
-        ground = localPoint(placed?.pointEN ?? feature.point, terrainPayload, sampleHeight, 0);
+        ground = signGround(placed?.pointEN ?? feature.point);
+        if(!Number.isFinite(ground.y))throw Error('invalid sign terrain');
       } catch {
-        ground = localPoint(feature.point, terrainPayload, sampleHeight, 0);
+        return;
       }
       const mount = signMountHeight(feature);
       signPlates?.setMatrixAt(index, objectMatrix(new THREE.Vector3(ground.x, ground.y + mount.bottomM + 0.31, ground.z), [1, 1, 1], placed?.yaw ?? 0));
