@@ -463,7 +463,6 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
       }
       stepCitizen(p,network,dt,{...simulationEnvironment,blocked,yieldAt});
       const pose=citizenPose(p);
-      pose.yaw+=turn;
       const distance=Math.hypot(pose.x-camera.position.x,pose.z-camera.position.z);
       if(distance>reach||blocked(pose.x,pose.z,.29))continue;
       const approach=(pose.x-camera.position.x)*forward.x+(pose.z-camera.position.z)*forward.z;
