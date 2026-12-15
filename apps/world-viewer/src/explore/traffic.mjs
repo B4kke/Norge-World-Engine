@@ -179,6 +179,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   updateBodies();
   return {
     contacts:()=>bodies,
+    snapshot:()=>actors.map((a,i)=>({id:a.id,role:a.coach?'bus':'driver',vehicle:a.model.name,activity:a.busState.phase==='dwell'?'bus-dwell':a.speed<.05?'stopped':a.braking?'braking':'drive',x:bodies[i].x,z:bodies[i].z,yaw:Math.atan2(bodies[i].fx,-bodies[i].fz),speed:a.speed,signal:a.signal,odometer:a.odometer})),
     setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;},
     stats:()=>({junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player,playerBox){
