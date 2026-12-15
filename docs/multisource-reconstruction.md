@@ -966,3 +966,69 @@ Initial 49-test pass at e08a858; multi-campaign pass at 4c16b9a
 registration accuracy, genuinely changed buildings, semantic roof
 classification, full multi-campaign terrain/vegetation fusion and
 runtime verification remain open.
+
+
+## Phase 18: multi-campaign ground candidates and photo-independent roofs
+
+Enable `multisource_ground_fusion: true` together with
+`multisource_roof_previews: true` to allow supplemental class-2 LiDAR
+and DTM measurements into the experimental ground candidate, not only
+the diagnostic height differences from phase 17. The existing primary
+terrain candidate remains the comparison baseline. The combined source
+list is ordered by classified raw ground versus raster estimates, then
+documented support scale, primary role and deterministic identity. These
+are experimental selection heuristics, not national terrain authority.
+No height averaging, datum correction, epoch preference or conflict
+erasure. If any pair differs by more than 0.35m, the cell stays unresolved
+and cannot be filled through the existing optional local interpolation.
+Compatible extra sources can extend coverage or supply a finer direct
+measurement. All downstream experimental ground consumers use the
+combined candidate only when this option is enabled.
+
+The report `multisource_ground_fusion` lists each source's available,
+selected, conflicting and newly covered cells, plus primary/combined
+coverage and conflict counts. The grids `ground_primary_candidate`,
+`ground_primary_conflict`, `ground_combined_conflict`,
+`ground_combined_added`, `ground_combined_lost` preserve the actual
+comparison. The normal ground source-code mapping now enumerates all
+selected candidate sources. These changes do not authorize a promotion
+or establish survey accuracy.
+
+With `historical_roof_previews: true` (also requires
+`multisource_roof_previews` and `complete_building_previews`), a building
+without any finite photo measurement in its footprint may try a separate
+LiDAR/DOM roof preview if earlier shell/preview methods failed. Every
+observed historical surface needs declared acquisition metadata. Reject
+rival cell discrepancies >0.8m, then independently fit each eligible
+source using the existing segmented roof, holdout, coverage, gap,
+foundation and topology gates. Compare its model against every finite
+rival surface observation, including low surfaces, with maximum absolute
+residual <=0.8m. Select the finest compatible successful source; do not
+blend non-overlapping historical surfaces or assume current existence.
+Unclassified LiDAR is admitted only through the existing local geometry
+hypothesis, retaining its actual XYZ values and separate authority.
+The historical fallback cannot override any finite photo observation or
+a historical-roof-withheld decision. Existing canonical shell decisions
+are not retroactively changed by this fallback. It is conservative:
+sparse outliers, unresolved ground, old footprint changes and missing
+epoch metadata may prevent a result.
+
+A photo source may explicitly set `allow_empty_tile: true`. Genuine
+no-coverage conditions (no overlap, no valid aligned raster/point/mesh
+measurements) skip that photo source and record `tile_coverage: none`.
+Malformed files, invalid CRS/datum, bad digests and other input errors
+are not treated as coverage gaps. This option does not imply that missing
+primary LiDAR or DTM can be ignored. All declared paths are checked for
+unmaterialized Git LFS pointer files before hashing. The actual binary
+object is required; a checksum of a pointer is not acceptable input.
+
+Synthetic integration proves increased terrain coverage, retained
+conflicts, immutable primary baseline, historical supplemental DOM
+and raw class-1 LiDAR-only closed volumes, rejection of incompatible
+rivals and newer groundlike photo observations, and rejection of
+unmaterialized LFS inputs. At 7b1e90c, all 50 reconstruction tests
+and baseline passed (49640735034 / 49640734427). Empty-photo coverage
+regression added at 9101cc8, run 49641078125. No actual dataset ingestion
+or rendered verification in this phase. Multiple campaign vegetation
+fusion, actual density estimation and independent validation against
+real data remain open.
