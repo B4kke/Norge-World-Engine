@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 SCHEMA = "nwe.road-realism-artifact/0.1-candidate"
-ALGORITHM = "nvdb-838-primary-583-nonoverlap-fallback-241-surface-v0.1"
+ALGORITHM = "nvdb-838-primary-583-nonoverlap-fallback-241-surface-v0.2-paginated"
 TILE_ID = "epsg25832_611000_6677000_1000m"
 
 
