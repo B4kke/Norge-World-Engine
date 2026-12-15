@@ -5,6 +5,7 @@ original anchor observations may authorize donor cells; no recursive filling.
 Native-scale spatial bins avoid treating interpolated rasters as independent
 observations. Same-campaign DOM and LiDAR are not independent corroboration.
 """
+from collections import OrderedDict
 import numpy as np
 from scipy.spatial import cKDTree
 from shapely import contains_xy
@@ -129,6 +130,11 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
         if name=="lidar":report["unclassified_lidar"]=qa
     if len(primary)<20:return local,out,g,codes,{**report,"reason":"insufficient-anchor-support"},sl
     ptree=cKDTree(primary[:,:2])
+    # Per-building bounded cache: same cell and search radius always use
+    # the same immutable anchor observations. Never cache donor fits.
+    anchor_cache=OrderedDict()
+    cache_budget=4096
+    fit_counts={"anchor_fits":0,"anchor_cache_hits":0,"donor_fits":0,"early_anchor_rejects":0}
     donor_conflict=np.zeros(local.shape,bool)
     donor_low=np.full(local.shape,np.inf);donor_high=np.full(local.shape,-np.inf)
     # Select the finest eligible donor first, but reject the entire cell
@@ -162,19 +168,42 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
         distance=min(1.5,max(.75,2*scales[anchor],2*scales[donor]))
         for r,c in zip(rr,cc):
             q=np.array([x[r,c],y[r,c]])
-            dd,ids=ptree.query(q,k=min(40,len(primary)),distance_upper_bound=radius)
-            if dd[0]>distance:continue
-            pa=primary[ids[np.isfinite(dd)]]
+            key=(int(r),int(c),radius)
+            if key in anchor_cache:
+                nearest,pa,ca=anchor_cache[key]
+                anchor_cache.move_to_end(key)
+                fit_counts["anchor_cache_hits"]+=1
+                if nearest>distance:continue
+                # A cached empty fit may mean it was genuinely rejected.
+            else:
+                dd,ids=ptree.query(q,k=min(40,len(primary)),distance_upper_bound=radius)
+                nearest=float(dd[0])
+                if nearest>distance:continue
+                pa=primary[ids[np.isfinite(dd)]]
+                ca=_local_plane(pa,q)
+                fit_counts["anchor_fits"]+=1
+                anchor_cache[key]=(nearest,pa,ca)
+                if len(anchor_cache)>cache_budget:anchor_cache.popitem(last=False)
+            # This condition was already mandatory for admission below.
+            # Reject before fitting a second plane, not after.
+            if ca is None or abs(z[r,c]-ca[0])>.35:
+                fit_counts["early_anchor_rejects"]+=1
+                continue
             dd,ids=dtree.query(q,k=min(40,len(support)),distance_upper_bound=radius)
             pb=support[ids[np.isfinite(dd)]]
-            ca,cb=_local_plane(pa,q),_local_plane(pb,q)
-            if ca is None or cb is None:continue
+            # Cross-prediction of the donor support depends only on ca,
+            # so this existing gate can also precede the donor regression.
+            if not len(pb) or np.quantile(np.abs(pb[:,2]-(ca[0]+(pb[:,:2]-q)@ca[1:])),.9)>.35:
+                fit_counts["early_anchor_rejects"]+=1
+                continue
+            cb=_local_plane(pb,q)
+            fit_counts["donor_fits"]+=1
+            if cb is None:continue
             # Same local plane: compare offset AND slope and cross-predict
             # both sensors at their actual support coordinates.
             if abs(ca[0]-cb[0])>.35 or np.linalg.norm(ca[1:]-cb[1:])>.20:continue
             if abs(z[r,c]-ca[0])>.35 or abs(z[r,c]-cb[0])>.25:continue
             if np.quantile(np.abs(pa[:,2]-(cb[0]+(pa[:,:2]-q)@cb[1:])),.9)>.35:continue
-            if np.quantile(np.abs(pb[:,2]-(ca[0]+(pb[:,:2]-q)@ca[1:])),.9)>.35:continue
             donor_low[r,c]=min(donor_low[r,c],z[r,c]);donor_high[r,c]=max(donor_high[r,c],z[r,c])
             if donor_conflict[r,c] or donor_high[r,c]-donor_low[r,c]>.35:
                 out[r,c]=np.nan;codes[r,c]=0;donor_conflict[r,c]=True;continue
@@ -188,6 +217,7 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
             qa["admitted_cells"]=int(((codes==code)|((codes==inferred_code) if inferred_code is not None else False)).sum())
             if inferred_code is not None:qa["admitted_inferred_cells"]=int((codes==inferred_code).sum())
             if qa["status"]=="compatible-local-support" and not qa["admitted_cells"]:qa["status"]="no-compatible-cells"
+    report["fit_work"]=fit_counts
     report["donor_conflict_cells"]=int(donor_conflict.sum())
     report["admitted_donor_cells"]=int((codes>1).sum())
     report["anchor_roof_cells"]=int(roof.sum())
