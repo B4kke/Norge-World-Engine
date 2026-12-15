@@ -593,3 +593,21 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - NWE-RECON-01: normalize and process a real Ramstad tile, measuring independent residuals and coverage before any promotion.
+
+
+## 2026-12-15 12:34 CET — FORGE — NWE-RECON-01
+
+**What**
+- Added deterministic consensus plane discovery, continuous crossing-gable/valley envelopes, independent holdout rejection, local-coordinate roof topology, georeferenced triangle mesh rasterization with overlap diagnostics, and robust orthophoto footprint colour sampling.
+
+**Why**
+- User requested continued high-fidelity reconstruction work while actual input files remain unavailable. Increase representable roof topology and admit normalized photogeometry directly without inventing facade appearance.
+
+**Result / evidence**
+- FACT: 13 synthetic reconstruction tests passed on 4043f3c (run 49530477429, 2.231 s reported unittest duration). Earlier composite/mesh baseline passed on d0805ae. Final baseline pending at this entry. Prior preview3 external source HTTP 504, not a geometry test failure. EXPERIMENT: no real Ramstad coverage, accuracy, rendering or performance claim.
+
+**Changed**
+- PR #91; reconstruction_composite.py, reconstruction_photogeometry.py, reconstruction_appearance.py, roof/CLI integration, tests and docs.
+
+**Next**
+- Normalize and process actual Ramstad source package and quantify independent geometry residuals, coverage and conflicts before runtime admission.
