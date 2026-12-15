@@ -501,12 +501,13 @@ function drawFacsimile(canvas, profile) {
   }
 }
 
-function artworkTexture(profile, disposables) {
+function artworkTexture(profile, disposables, renderProfile) {
   if (typeof globalThis.document?.createElement !== 'function') return null;
   const aspect = Math.max(0.5, Math.min(4, profile.width / profile.height));
   const canvas = globalThis.document.createElement('canvas');
-  canvas.width = aspect > 1.6 ? 512 : 256;
-  canvas.height = aspect > 1.6 ? 256 : 256;
+  const size=renderProfile?.tier==='high'||renderProfile?.tier==='ultra'?512:256;
+  canvas.width = aspect > 1.6 ? size*2 : size;
+  canvas.height = size;
   drawFacsimile(canvas, profile);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -719,7 +720,7 @@ export function createThreeTrafficSignLayer({ artifact, terrainPayload, profile,
     const backMesh = new THREE.InstancedMesh(back, backingMaterial, group.length);
     backMesh.name = `NWE_Sign_Back_${sample.profile.sign.code}`;
     backMesh.castShadow = true; backMesh.receiveShadow = true;
-    const texture = artworkTexture(sample.profile, disposables);
+    const texture = artworkTexture(sample.profile, disposables, profile);
     if (texture) artworkTextureCount += 1;
     const colors = presentationColors(sample.profile);
     const faceMaterial = new THREE.MeshPhysicalMaterial({
