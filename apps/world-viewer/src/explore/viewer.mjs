@@ -4,6 +4,7 @@ import {terrainTrial} from './terrainTrial.mjs';
 import {loadOpenGeodata,addOpenRoadDetails} from './openGeodataRuntime.mjs';
 import {widthSpeedLimits} from './nvdbSpeed.mjs';
 import {widthVolumes} from './nvdbVolume.mjs';
+import {widthSurfaces} from './nvdbSurface.mjs';
 import {retailPaved,plazaObstacles} from './westPlaza.mjs';
 import { pilotTiles } from './pilotTiles.mjs';
 import { streetRow,streetGarden,teieCurbs,gardens,alleyPaved } from './teiealleen.mjs';
@@ -240,7 +241,9 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     const speedLimits=widthSpeedLimits(openGeo.speedRules,extra.road_realism.width_features);
     app.dataset.nvdbSpeedMatched=String([...speedLimits.values()].filter(v=>v!==null).length);
     const volumes=widthVolumes(openGeo.volumeRules,extra.road_realism.width_features);
-    const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits,volumes,extra.road_realism.width_features,openGeo.features);
+    const surfaceRules=widthSurfaces(openGeo.surfaceRules,extra.road_realism.width_features);
+    app.dataset.nvdbSurfaceMatched=String([...surfaceRules.values()].filter(v=>v!==null).length);
+    const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits,volumes,extra.road_realism.width_features,openGeo.features,surfaceRules);
     app.dataset.nvdbVolumeRoutes=String(roadTraffic.stats().volumeRoutes);
     app.dataset.trafficPopulation=String(roadTraffic.stats().actors);
     app.dataset.nvdbBumpRouteMatches=String(roadTraffic.stats().bumpRouteMatches);
