@@ -8,6 +8,7 @@ from rasterio.windows import Window
 from .reconstruction_grid import Grid,lidar_layers,grid_points,relative_height
 from .reconstruction_ingest import read_las_tile,align_raster,NoTileCoverage
 from .reconstruction_ground_fusion import ground_fusion
+from .reconstruction_ground_audit import audit_ground_pairs,audit_points_against_raster
 
 def probe(path):
     with TemporaryDirectory() as tmp,zipfile.ZipFile(path) as z:
@@ -49,7 +50,14 @@ def probe(path):
             for key in ("dtm-2pkt","dom-2pkt","dtm-5pkt","dom-5pkt"):
                 try:rasters[key]=align_raster(files[key],grid,source)[0]
                 except NoTileCoverage:rasters[key]=np.full(grid.shape,np.nan)
-            lidar={};photos={};counts={}
+            lidar={};photos={};counts={};point_audit={}
+            # Read the delivered raster on its own grid for original-XY
+            # comparisons: no nearest-neighbour upsampling before sampling.
+            native_grid=Grid(west,north,.25,400,400)
+            native={}
+            for key in ('dtm-2pkt','dtm-5pkt'):
+                try:native[key]=align_raster(files[key],native_grid,source)[0]
+                except NoTileCoverage:native[key]=np.full(native_grid.shape,np.nan)
             for key,p in files.items():
                 if not key.startswith(("lidar-","photo-")):continue
                 try:xyz,cls,_=read_las_tile(p,grid,source)
@@ -59,8 +67,10 @@ def probe(path):
                 counts[key]=len(xyz)
                 if key.startswith("lidar-"):
                     lidar[key]=lidar_layers(grid,xyz,cls,min_count=1)["ground"]
+                    point_audit[key]={k:audit_points_against_raster(native_grid,a,xyz[cls==2]) for k,a in native.items()}
                 else:
                     photos[key]=grid_points(grid,xyz[~np.isin(cls,[7,18])],quantile=.9)[0]
+                    point_audit[key]={k:audit_points_against_raster(native_grid,a,xyz[~np.isin(cls,[7,18])]) for k,a in native.items()}
             primary={"dtm":rasters["dtm-2pkt"],"lidar":lidar.get("lidar-416",np.full(grid.shape,np.nan))}
             extra={"roof_dtm_secondary":rasters["dtm-5pkt"]}
             if "lidar-417" in lidar:extra["roof_lidar_secondary"]=lidar["lidar-417"]
@@ -72,6 +82,7 @@ def probe(path):
             scales["lidar"]=1.2/np.sqrt(2)
             if "roof_lidar_secondary" in extra:scales["roof_lidar_secondary"]=1.2/np.sqrt(5)
             result,old,stats=ground_fusion(grid,primary,extra,scales,roles)
+            pair_audit=audit_ground_pairs(grid,{**primary,**extra},conflict_mask=result["conflict"])
             heights={}
             for key,surface in {**{k:v for k,v in rasters.items() if k.startswith("dom-")},**photos}.items():
                 h,negative=relative_height(result["height"],surface)
@@ -79,7 +90,7 @@ def probe(path):
                 heights[key]={"valid_cells":int(finite.sum()),"above_2m_cells":int((h>2).sum()),
                               "negative_cells":int(negative.sum()),"max_height_m":float(np.nanmax(h)) if finite.any() else None}
             report["samples"].append({"label":label,"grid":grid.__dict__,"actual_point_counts":counts,
-                "ground_fusion":stats,"relative_surface_heights":heights})
+                "ground_fusion":stats,"relative_surface_heights":heights,"ground_pair_audit":pair_audit,"original_xy_audit":point_audit})
         return report
 
 def main():
@@ -87,5 +98,7 @@ def main():
     report={"schema":"nwe.real-source-ground-probe/1","status":"EXPERIMENT_ONLY","areas":[probe(z) for z in a.archives]}
     a.output.write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
     for area in report["areas"]:
-        for sample in area["samples"]:print("GROUND_PROBE",json.dumps({"archive":area["archive"],**sample},allow_nan=False))
+        for sample in area["samples"]:
+            summary={**sample,"ground_pair_audit":{k:{kk:vv for kk,vv in v.items() if kk!="blocks_10m"} for k,v in sample["ground_pair_audit"]["pairs"].items()}}
+            print("GROUND_PROBE",json.dumps({"archive":area["archive"],**summary},allow_nan=False))
 if __name__=="__main__":main()
