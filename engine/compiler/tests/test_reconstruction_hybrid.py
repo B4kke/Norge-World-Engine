@@ -6,6 +6,8 @@ from nwe_compiler.reconstruction_asset_library import fit_library
 from nwe_compiler.reconstruction_runtime_plan import tree_runtime_plan
 from nwe_compiler.reconstruction_tree3d import tree_profiles
 from nwe_compiler.reconstruction_roof_detail import roof_detail
+from nwe_compiler.reconstruction_completion import complete_from_surface
+from nwe_compiler.reconstruction_scene import glb_bytes
 from nwe_compiler.reconstruction_point_facade import PointFacadeIndex
 from nwe_compiler.reconstruction_object_fit import object_candidates, deform_object, building_fidelity, clearance_checker
 
@@ -101,6 +103,41 @@ class HybridTests(unittest.TestCase):
         self.assertTrue(np.allclose(np.asarray(observed[0]["observed_points"])[:,1],-.12))
         self.assertFalse(any(r["status"]=="observed-wall-support" for r in result))
         self.assertFalse(any(r["status"]=="point-wall-support-candidate" for r in PointFacadeIndex(roof).measure(p,lambda x,y:100.,lambda x,y:106.)))
+
+    def test_complete_complex_roof_preview(self):
+        import json,struct
+        from shapely.geometry import box
+        from collections import Counter
+        g=Grid(0,20,.2,100,100);x,y=g.xy()
+        footprint=box(3,3,17,17)
+        inside=(x>3)&(x<17)&(y>3)&(y<17)
+        ground=100+.03*x+.02*y
+        # Missing ground under the building is normal for airborne data.
+        ground[inside]=np.nan
+        roof=np.where(inside,110+.4*np.sin(x*.6)+.3*np.cos(y*.9),np.nan)
+        a=complete_from_surface(g,footprint,roof,ground)
+        self.assertEqual(a["status"],"preview-candidate",a)
+        self.assertAlmostEqual(a["footprint_coverage"],1.)
+        shell=a["shell"];v=np.asarray(shell["vertices"]);t=np.asarray(shell["triangles"])
+        edges=Counter(tuple(sorted((int(u),int(w)))) for f in t for u,w in zip(f,np.roll(f,-1)))
+        self.assertTrue(all(n==2 for n in edges.values()))
+        # Original interior samples are preserved, not replaced by a roof family.
+        self.assertTrue(np.any(np.all(np.isclose(v,[x[50,50],y[50,50],roof[50,50]],atol=1e-7),axis=1)))
+        bad=roof.copy();bad[(x>8)&(x<12)&(y>8)&(y<12)]=np.nan
+        self.assertEqual(complete_from_surface(g,footprint,bad,ground)["status"],"unresolved")
+        self.assertEqual(complete_from_surface(g,footprint,roof,np.full(g.shape,np.nan))["reason"],"insufficient-perimeter-ground")
+        candidate={"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
+                   "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":g.__dict__,
+                   "buildings":[{"source_id":"conflicted","status":"source-conflict","preview_completion":a}]}
+        with self.assertRaisesRegex(ValueError,"no exportable"):glb_bytes(candidate)
+        data=glb_bytes(candidate,completed_preview=True)
+        size=struct.unpack_from("<I",data,12)[0];doc=json.loads(data[20:20+size])
+        self.assertTrue(doc["extras"]["completed_preview"])
+        self.assertEqual(len(doc["meshes"]),1)
+        self.assertEqual(doc["meshes"][0]["extras"]["original_status"],"source-conflict")
+        self.assertTrue(doc["meshes"][0]["extras"]["completion_hypothesis"])
+        self.assertEqual(candidate["buildings"][0]["status"],"source-conflict")
+        print("completed complex roof",a["source_samples"],"samples",a["roof_triangles"],"roof triangles")
 
     def test_runtime_plan(self):
         p=profile();fit=fit_tree_assets([p],[{"crown_id":1,"area_m2":12}],lambda x,y:99.)[0]
