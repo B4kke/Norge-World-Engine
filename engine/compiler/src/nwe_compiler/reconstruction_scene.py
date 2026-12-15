@@ -30,7 +30,8 @@ def crown_envelope(profile,sides=12):
     run=max(runs,key=lambda r:(len(r),r[-1][0]))
     if len(run)<3: return None
     apex=np.asarray(profile["apex_xy"],dtype=float)
-    base=float(profile["anchor_ground_z_m"]); height=float(profile["height_p98_m"])
+    z_values=[sec["absolute_z_median_m"] for _,sec in run]
+    if not np.isfinite(z_values).all() or np.any(np.diff(z_values)<=.02): return None
     vertices=[]; faces=[]
     for i,sec in run:
         center=apex+sec["center_offset_m"]
@@ -43,7 +44,7 @@ def crown_envelope(profile,sides=12):
         for j in range(sides):
             theta=2*np.pi*j/sides
             p=center+radius*(np.cos(theta)*u+np.sin(theta)*ratio*v)
-            vertices.append([float(p[0]),float(p[1]),base+height*(i+.5)/10])
+            vertices.append([float(p[0]),float(p[1]),float(sec["absolute_z_median_m"])])
     for k in range(len(run)-1):
         for j in range(sides):
             a=k*sides+j;b=k*sides+(j+1)%sides
