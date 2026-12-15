@@ -52,7 +52,7 @@ def aggregate_support(grid, values, counts, factor):
     """Coarsen only statistical support, not the primary geometry.
 
     Values are per-cell estimates, not original raw returns. Return an
-    occupied-cell weighted mean of those estimates and exact return count.
+    equal-weight occupied-cell mean of those estimates and exact return count.
     Never represent a missing cell as zero elevation.
     """
     import numpy as np
@@ -72,3 +72,43 @@ def aggregate_support(grid, values, counts, factor):
     r,c=np.nonzero(n)
     np.add.at(counts_out,(r//factor)*cols+c//factor,n[r,c])
     return means.reshape(rows,cols),counts_out.reshape(rows,cols),occupied.reshape(rows,cols)
+
+
+def crown_support_grid(grid, xyz, classification, ground, nominal_density):
+    """Detect crowns at a support scale that can accommodate sparse returns.
+
+    Fine geometry and observed point coordinates are unchanged. The coarse
+    segmentation is a hypothesis; only raw returns in its labelled cells
+    contribute to downstream profiles.
+    """
+    import numpy as np
+    from .reconstruction_grid import grid_points
+    nominal_density=float(nominal_density)
+    if not math.isfinite(nominal_density) or nominal_density<=0:
+        raise ValueError("invalid vegetation point density")
+    factor=max(1,math.ceil(1.5/(math.sqrt(nominal_density)*grid.cell)))
+    if factor==1:
+        support=grid
+    else:
+        support=Grid(grid.west,grid.north,grid.cell*factor,
+                     math.ceil(grid.width/factor),math.ceil(grid.height/factor))
+    a=np.asarray(ground,dtype=float)
+    if a.shape!=grid.shape: raise ValueError("unaligned ground")
+    # Equal-weight observed/candidate terrain samples, not a new measurement.
+    g,_,_=aggregate_support(grid,a,np.isfinite(a).astype(np.int64),factor)
+    xyz=np.asarray(xyz,dtype=float);cls=np.asarray(classification)
+    if xyz.ndim!=2 or xyz.shape[1]!=3 or cls.shape!=(len(xyz),):
+        raise ValueError("invalid vegetation samples")
+    p=xyz[np.isfinite(xyz).all(axis=1)&np.isin(cls,[3,4,5])]
+    c=np.floor((p[:,0]-grid.west)/grid.cell).astype(int)
+    r=np.floor((grid.north-p[:,1])/grid.cell).astype(int)
+    p=p[(c>=0)&(c<grid.width)&(r>=0)&(r<grid.height)]
+    v,n=grid_points(support,p,quantile=.9,min_count=1)
+    return support,v,g,n,factor
+
+def expand_crown_labels(grid, support_labels, factor):
+    import numpy as np
+    a=np.asarray(support_labels)
+    if factor<1 or a.shape!=(math.ceil(grid.height/factor),math.ceil(grid.width/factor)):
+        raise ValueError("invalid support label lattice")
+    return a[np.arange(grid.height)[:,None]//factor,np.arange(grid.width)[None,:]//factor]
