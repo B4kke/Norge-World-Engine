@@ -12,6 +12,7 @@ import numpy as np
 import rasterio
 from shapely.geometry import shape, Polygon
 from .canonical import canonical_bytes
+from .reconstruction_ingest import read_las_tile, align_raster, check_crs
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height
 from .reconstruction_vegetation import canopy_candidates
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
@@ -41,7 +42,7 @@ def compile_candidate(manifest, root):
     if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
     paths={}; provenance={}
     for name,source in sorted(sources.items()):
-        if source.get("horizontal_crs")!="EPSG:25832" or (name!="footprints" and source.get("vertical_datum")!="NN2000"):
+        if source.get("horizontal_crs") not in (("EPSG:25832",) if name=="footprints" else ("EPSG:25832","EPSG:25833")) or (name!="footprints" and source.get("vertical_datum")!="NN2000"):
             raise ValueError("source datum/CRS missing or mismatched: "+name)
         if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
             raise ValueError("source provenance incomplete: "+name)
@@ -51,19 +52,29 @@ def compile_candidate(manifest, root):
         paths[name]=path
         provenance[name]={k:source[k] for k in ("dataset","snapshot","license","attribution","sha256","horizontal_crs")}
         if name!="footprints": provenance[name]["vertical_datum"]=source["vertical_datum"]
+    def raster(name):
+        if sources[name].get('alignment'):
+            a,report=align_raster(paths[name],grid,sources[name]);provenance[name]['normalization']=report;return a
+        with rasterio.open(paths[name]) as ds: check_crs(ds.crs,sources[name])
+        a=load_raster(paths[name],grid);provenance[name]['normalization']={'horizontal_transform':'identity','resampling':'none'};return a
     terrain={}; surface={}; roof_sources={}
-    if "dtm" in paths: terrain["dtm"]=load_raster(paths["dtm"],grid)
+    if "dtm" in paths: terrain["dtm"]=raster("dtm")
     if "dom" in paths:
-        surface["dom"]=load_raster(paths["dom"],grid)
+        surface["dom"]=raster("dom")
         roof_sources["dom"]=surface["dom"]
     if "lidar" in paths:
-        # Normalized NPZ only; LAZ conversion is a separate explicit transform.
-        with np.load(paths["lidar"],allow_pickle=False) as data:
-            layers=lidar_layers(grid,data["xyz"],data["classification"])
+        if paths["lidar"].suffix.lower() in (".las",".laz"):
+            xyz,cls,report=read_las_tile(paths["lidar"],grid,sources["lidar"])
+            provenance["lidar"]["normalization"]=report
+            layers=lidar_layers(grid,xyz,cls)
+        elif paths["lidar"].suffix.lower()==".npz" and sources["lidar"]["horizontal_crs"]=="EPSG:25832":
+            with np.load(paths["lidar"],allow_pickle=False) as data:
+                layers=lidar_layers(grid,data["xyz"],data["classification"])
+        else: raise ValueError("unsupported point source format/CRS")
         terrain["lidar"]=layers["ground"]; surface["lidar"]=layers["surface"]; roof_sources["lidar"]=layers["roof"]
     else: layers={}
     if "photogeometry" in paths:
-        surface["photogeometry"]=load_raster(paths["photogeometry"],grid)
+        surface["photogeometry"]=raster("photogeometry")
         roof_sources["photogeometry"]=surface["photogeometry"]
     if not terrain or not surface: raise ValueError("ground and surface evidence required")
     # These are conservative experiment settings, not a source-approval policy.
