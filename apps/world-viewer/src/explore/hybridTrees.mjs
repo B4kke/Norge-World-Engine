@@ -7,9 +7,9 @@ export function validateTreePlan(plan){
   for(const f of plan.trees){
     if(!Number.isSafeInteger(f.crown_id)||f.crown_id<=0||ids.has(f.crown_id)||!pair(f.root_xy)||!pair(f.anchor_xy)||
        ![f.root_ground_z_m,f.anchor_ground_z_m,f.height_m,f.crown_base_m,f.crown_top_m,f.crown_diameter_major_m,f.trunk_radius_m].every(finite)||
-       f.height_m<2.5||f.height_m>60||f.crown_base_m<=0||f.crown_top_m<=f.crown_base_m||f.crown_top_m>70||f.crown_diameter_major_m<.5||f.crown_diameter_major_m>45||f.trunk_radius_m<=0||f.trunk_radius_m>1||
+       f.height_m<2.5||f.height_m>60||f.crown_base_m<=0||f.crown_top_m<=f.crown_base_m||f.crown_top_m>70||f.crown_diameter_major_m<.5||f.crown_diameter_major_m>45||f.trunk_radius_m<=0||f.trunk_radius_m>1||f.anchor_ground_z_m+f.crown_base_m<=f.root_ground_z_m||
        !['narrow-tapered','raised-crown','broad-crown','unknown'].includes(f.shape_group)||!Array.isArray(f.sections)||f.sections.length<3||f.sections.length>10||
-       !f.sections.every((s,i,a)=>pair(s.center_xy)&&[s.height_m,s.radius_major_m,s.radius_minor_m,s.azimuth_deg].every(finite)&&s.radius_major_m>0&&s.radius_minor_m>0&&s.radius_minor_m<=s.radius_major_m&&s.radius_major_m<=22.5&&s.height_m>0&&(!i||s.height_m>a[i-1].height_m)))throw Error('NWE_TREE_PLAN_RECORD');
+       !f.sections.every((s,i,a)=>pair(s.center_xy)&&[s.height_m,s.radius_major_m,s.radius_minor_m,s.azimuth_deg].every(finite)&&s.radius_major_m>0&&s.radius_minor_m>0&&s.radius_minor_m<=s.radius_major_m&&s.radius_major_m<=22.5&&s.height_m>0&&s.height_m<=f.crown_top_m&&Math.hypot(s.center_xy[0]-f.anchor_xy[0],s.center_xy[1]-f.anchor_xy[1])<=30&&(!i||s.height_m>a[i-1].height_m)))throw Error('NWE_TREE_PLAN_RECORD');
     ids.add(f.crown_id);
   }
   return plan;
@@ -79,8 +79,7 @@ export function treeWarp(fit,env){
       (rx*u*u+rz*v*v)/h,(rx-rz)*u*v/h,(rx*v*v+rz*u*u)/h];
   });
   return {height:h,point(x,y,z){
-    const k=Math.max(0,Math.min(128,y*128)),i=Math.floor(k),a=table[i],b=table[Math.min(i+1,128)];
-    const q=a.map((v,j)=>lerp(v,b[j],k-i));
-    return [q[0]+q[3]*x+q[4]*z,q[2],q[1]+q[4]*x+q[5]*z];
+    const k=Math.max(0,Math.min(128,y*128)),i=Math.floor(k),a=table[i],b=table[Math.min(i+1,128)],t=k-i;
+    return [lerp(a[0],b[0],t)+lerp(a[3],b[3],t)*x+lerp(a[4],b[4],t)*z,lerp(a[2],b[2],t),lerp(a[1],b[1],t)+lerp(a[4],b[4],t)*x+lerp(a[5],b[5],t)*z];
   }};
 }
