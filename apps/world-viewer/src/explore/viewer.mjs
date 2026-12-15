@@ -12,7 +12,7 @@ import { torgObstacles } from './torg.mjs';
 import { schoolPlanting,schoolPoint,schoolKerb } from './schoolyard.mjs';
 import { parking } from './parked.mjs';
 import { weatherMarkings } from './groundCover.mjs';
-import { roadEdges } from './streetAlignment.mjs';
+import { roadEdges,missingSidewalkDetails } from './streetAlignment.mjs';
 import { traffic, trafficPaths } from './traffic.mjs';
 import { createPedestrians, loadPedestrianCast, addDriver } from './pedestrians.mjs';
 import { neighbourhood, outerBuildings } from './neighbourhood.mjs';
@@ -210,6 +210,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     outerBuildings(scene,ring,materials);
     const align=roadEdges(paths);
     const centralLines=align(extra.street_detail.features,district.tile.bounds),outerLines=align(ring.details.features,ring.bounds);
+    centralLines.push(...missingSidewalkDetails(paths,[...centralLines,...outerLines],district.tile.bounds));
     const streetFeatures=[...centralLines,...outerLines];
     const lamps=lampLocations({features:streetFeatures},paths,origin);
     const [lx,lz]=schoolPoint(1.1,9.08);
@@ -246,6 +247,9 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits,volumes,extra.road_realism.width_features,openGeo.features,surfaceRules);
     app.dataset.nvdbVolumeRoutes=String(roadTraffic.stats().volumeRoutes);
     app.dataset.trafficPopulation=String(roadTraffic.stats().actors);
+    app.dataset.trafficNetworkNodes=String(roadTraffic.stats().networkNodes);
+    app.dataset.trafficNetworkEdges=String(roadTraffic.stats().networkEdges);
+    app.dataset.trafficNetworkActors=String(roadTraffic.stats().networkActors);
     app.dataset.nvdbBumpRouteMatches=String(roadTraffic.stats().bumpRouteMatches);
     let vegetationStats='';
     const places=ui.get('#places');
