@@ -102,4 +102,14 @@ class OpenGeoTests(unittest.TestCase):
         self.assertTrue(rule["unrestricted"])
         obj["egenskaper"][-1]={"id":12083,"enum_id":21002}
         self.assertFalse(list(m.volume_rules(obj))[0]["unrestricted"])
+    def test_surface_wearing_layer_only(self):
+        loc={"veglenkesekvensid":12,"startposisjon":0.1,"sluttposisjon":0.8}
+        obj={"id":7,"egenskaper":[{"id":8741,"enum_id":11569},{"id":1216,"enum_id":3615}],
+             "lokasjon":{"stedfestinger":[loc]}}
+        self.assertEqual(list(m.surface_rules(obj))[0]["surface"],"gravel")
+        obj["egenskaper"][0]={"id":8741,"enum_id":11570}
+        self.assertEqual(list(m.surface_rules(obj)),[])
+        obj["egenskaper"][0]={"id":8741,"enum_id":11569}
+        obj["egenskaper"][1]={"id":1216,"enum_id":999999}
+        self.assertIsNone(list(m.surface_rules(obj))[0]["surface"])
 if __name__=="__main__": unittest.main()
