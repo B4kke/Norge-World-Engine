@@ -634,6 +634,23 @@ class ReconstructionTests(unittest.TestCase):
             self.assertTrue(any(code_map[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
             self.assertTrue(any(code_map[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
 
+    def test_compound_raster_authority(self):
+        from nwe_compiler.reconstruction_ingest import check_crs,align_raster
+        from nwe_compiler.reconstruction_cli import load_raster
+        source={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","alignment":"nearest"}
+        g=Grid(500000,7000000,.25,20,20)
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"height.tif"
+            with rasterio.open(p,"w",driver="GTiff",width=g.width,height=g.height,count=1,dtype="float32",
+                crs="EPSG:5972",transform=from_origin(g.west,g.north,g.cell,g.cell)) as ds:
+                ds.write(np.full(g.shape,150.,np.float32),1)
+            with rasterio.open(p) as ds:
+                self.assertEqual(check_crs(ds.crs,source).to_epsg(),25832)
+                with self.assertRaises(ValueError):check_crs(ds.crs,{**source,"horizontal_crs":"EPSG:25833"})
+                with self.assertRaises(ValueError):check_crs(ds.crs,{**source,"vertical_datum":"ellipsoidal"})
+            self.assertTrue(np.all(load_raster(p,g)==150.))
+            self.assertTrue(np.all(align_raster(p,g,source)[0]==150.))
+
     def test_multicampaign_ground_and_no_photo_roof(self):
         from shapely.geometry import box, mapping
         from shapely import contains_xy
