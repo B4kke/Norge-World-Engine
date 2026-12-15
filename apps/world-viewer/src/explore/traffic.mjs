@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { addDriver,cast } from './pedestrians.mjs';
 import { cars } from './car.mjs';
 import {box, overlap} from './vehicleContact.mjs';
+import {segmentSpeed} from './nvdbSpeed.mjs';
 
 // Arc length is in metres. Smooth the bearing across sample joins without
 // rounding the centreline or moving a path across a junction.
@@ -14,29 +15,34 @@ export function route(points){
     line.push(p);lengths.push(lengths.at(-1)+d);
   }
   const length=lengths.at(-1);
+  function segmentAt(m){
+    if(m<=0)return 1;
+    if(m>=length)return line.length-1;
+    let i=1;while(lengths[i]<m)i++;return i;
+  }
   function at(m){
     if(m<=0)return line[0];
     if(m>=length)return line.at(-1);
     let i=1;
     while(lengths[i]<m)i++;
     const t=(m-lengths[i-1])/(lengths[i]-lengths[i-1]);
-    return line[i].map((v,k)=>line[i-1][k]*(1-t)+t*v);
+    return line[i].slice(0,3).map((v,k)=>line[i-1][k]*(1-t)+t*v);
   }
   function pose(m,offset=0,span=1.6){
     const [a,b]=at(m-span),[c,d]=at(m+span);
     const [x,z,lane=0]=at(m),yaw=Math.atan2(c-a,b-d);
     return {x:x+(offset+lane)*Math.cos(yaw),z:z+(offset+lane)*Math.sin(yaw),yaw};
   }
-  return {length,pose};
+  return {length,pose,speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
 }
 
-export function trafficPaths(paths,origin){
+export function trafficPaths(paths,origin,limits=new Map()){
   const local=([e,n])=>[e-origin[0],origin[1]-n];
   const observed=new Map(paths.filter(p=>p.width_source_object_id).map(p=>[String(p.width_source_object_id),p]));
   function chain(ids){
     return ids.flatMap(id=>{
       const path=observed.get(String(id));
-      return path.points.map(p=>[...local(p),path.width_m*.23]);
+      return path.points.map(p=>[...local(p),path.width_m*.23,limits.get(String(id))??null,String(id)]);
     });
   }
   const west=chain([1026858005,1026858004,1026858003]);
@@ -58,8 +64,8 @@ export function trafficPaths(paths,origin){
   return {driving,walking};
 }
 
-export async function traffic(scene,paths,origin,ground,fleet,personModels){
-  const {driving}=trafficPaths(paths,origin);
+export async function traffic(scene,paths,origin,ground,fleet,personModels,limits=new Map()){
+  const {driving}=trafficPaths(paths,origin,limits);
   const loader=new GLTFLoader();
   const shelter=(await loader.loadAsync('/assets/landmarks/BusShelter.glb')).scene;
   // OSM shelter=yes stops. A stop node identifies the boarding area on the
@@ -120,6 +126,13 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels){
         const {x,z,fx:sn,fz}=b,cs=-fz;
         const circle=Math.hypot(x-277,z+195);
         let target=circle<28?5:coach?9:10.7;
+        // Registered limits cap the simulated target; they do not command
+        // acceleration or replace curvature, bus stops and collision logic.
+        const kmh=path.speedLimit(a.m);
+        if(kmh!=null)target=Math.min(target,kmh/3.6);
+        const lookahead=Math.min(path.length,a.m+Math.max(6,a.speed*2));
+        const upcoming=path.speedLimit(lookahead);
+        if(upcoming!=null)target=Math.min(target,Math.sqrt((upcoming/3.6)**2+2*3*(lookahead-a.m)));
         if(coach&&path.stop!=null){
           const remaining=path.stop-a.m;
           if(remaining>0&&remaining<26)target=Math.min(target,Math.max(.65,Math.sqrt(remaining*3.1)));
