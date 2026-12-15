@@ -5,14 +5,14 @@ const terrainPayload = {
   artifact: {
     header: {
       tile_id: 'epsg25832_611000_6677000_1000m',
-      width: 2,
-      height: 2,
-      bounds: [0, 0, 2, 2],
+      width: 16,
+      height: 16,
+      bounds: [-7, -7, 9, 9],
       pixel_size_m: 1,
       nodata: null,
     },
   },
-  elevations: new Float32Array([100, 100, 100, 100]),
+  elevations: new Float32Array(16 * 16).fill(100),
   mesh: { metadata: { origin: [1, 1, 100] } },
 };
 
