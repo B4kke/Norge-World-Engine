@@ -244,6 +244,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     const volumes=widthVolumes(openGeo.volumeRules,extra.road_realism.width_features);
     const surfaceRules=widthSurfaces(openGeo.surfaceRules,extra.road_realism.width_features);
     app.dataset.nvdbSurfaceMatched=String([...surfaceRules.values()].filter(v=>v!==null).length);
+    for(const segment of segments)segment.surface=surfaceRules.get(segment.sourceWidthId)??null;
     const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits,volumes,extra.road_realism.width_features,openGeo.features,surfaceRules);
     app.dataset.nvdbVolumeRoutes=String(roadTraffic.stats().volumeRoutes);
     app.dataset.trafficPopulation=String(roadTraffic.stats().actors);
