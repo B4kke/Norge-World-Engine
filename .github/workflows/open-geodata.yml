@@ -51,8 +51,8 @@ jobs:
           manifest=json.loads((root/'manifest.json').read_bytes())
           assert hashlib.sha256(raw).hexdigest()==manifest['sha256']
           data=json.loads(raw)['nvdb']
-          assert len(data['snapshots'])==12
-          assert len({s['type_id'] for s in data['snapshots']})==12
+          assert {s['type_id'] for s in data['snapshots']} == {79,83,103,105,241,540,39,596,91,573,977,856,487}
+          assert len(data['snapshots'])==13
           assert data['speed_rules'], 'No speed rules could be decoded'
           print('## NVDB source coverage (not runtime acceptance)')
           print('| Type | Objects | Geometry | Unplaced | Outside clip | Runtime role |')
