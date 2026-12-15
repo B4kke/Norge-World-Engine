@@ -50,7 +50,14 @@ class NativeTINTests(unittest.TestCase):
         p=points();cls=np.full(len(p),2)
         report=spatial_holdout(p,cls,block_m=.8,max_edge_m=3)
         self.assertEqual(report["status"],"evaluated")
-        self.assertGreater(report["coverage"],.5)
+        # Conservative defaults intentionally leave many withheld blocks unsupported.
+        self.assertGreater(report["coverage"],.3)
+        self.assertLess(report["coverage"],.9)
+        relaxed=spatial_holdout(p,cls,block_m=.8,max_edge_m=3,spacing_factor=5)
+        self.assertGreater(relaxed["coverage"],report["coverage"])
+        self.assertGreater(relaxed["coverage"],.5)
+        self.assertLess(relaxed["rmse_m"],1e-8)
+        print("explicit relaxed holdout comparison",relaxed)
         self.assertLess(report["rmse_m"],1e-8)
         grid=Grid(611000,6678012,.2,60,60)
         tin=GroundTIN(p,cls)
@@ -69,7 +76,8 @@ class NativeTINTests(unittest.TestCase):
         print("native TIN spatial holdout",report)
 
     def test_cli_real_laz(self):
-        import laspy,json
+        import laspy,json,rasterio
+        from rasterio.transform import from_origin
         from pathlib import Path
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
@@ -88,12 +96,23 @@ class NativeTINTests(unittest.TestCase):
                     "license":"test","attribution":"fixture","horizontal_crs":"EPSG:25832","vertical_datum":"NN2000"}
             manifest={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
                       "grid":Grid(610999,6678013,.2,70,70).__dict__,"sources":{"lidar":source}}
+            grid=Grid(**manifest["grid"])
+            x,y=grid.xy()
+            with rasterio.open(root/"dtm.tif","w",driver="GTiff",width=grid.width,height=grid.height,
+                               count=1,dtype="float64",crs="EPSG:25832",transform=from_origin(grid.west,grid.north,grid.cell,grid.cell)) as ds:
+                ds.write(100+.13*(x-611000)-.07*(y-6678000)+.5,1)
+            manifest["sources"]["dtm"]={**source,"path":"dtm.tif","dataset":"synthetic biased DTM",
+                                        "sha256":digest(root/"dtm.tif"),"alignment":"nearest"}
             m=root/"manifest.json";m.write_text(json.dumps(manifest))
             with patch("sys.argv",["tin",str(m),str(root/"out"),"--holdout-block-m",".8"]): main()
             report=json.loads((root/"out"/"report.json").read_text())
             self.assertEqual(report["mesh_sha256"],digest(root/"out"/"tin.npz"))
             self.assertEqual(report["geometry"]["ground_returns"],len(p))
             self.assertEqual(report["coverage"]["supported_cells"],3600)
+            self.assertEqual(report["coverage"]["reference_conflict_cells"],3600)
+            self.assertAlmostEqual(report["coverage"]["reference_bias_m"],-.5,places=7)
+            with patch("sys.argv",["tin",str(m),str(root/"out")]):
+                with self.assertRaisesRegex(ValueError,"overwrite"): main()
             with np.load(root/"out"/"tin.npz",allow_pickle=False) as data:
                 self.assertEqual(len(data["triangles"]),report["geometry"]["accepted_triangles"])
             source["sha256"]="0"*64;m.write_text(json.dumps(manifest))
