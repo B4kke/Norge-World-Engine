@@ -1129,3 +1129,10 @@ campaign-level rejection counts (ccfceb2). Do not relax the thresholds
 merely to raise coverage. Next gate: use actual footprint geometry
 and separate photo campaign identities in building reconstruction
 against the unchanged primary terrain, recording per-object evidence.
+
+Review follow-up: at ccfceb2 all 53 reconstruction regressions (49649466442)
+and baseline (49649466670) passed; actual release QA (49649466404)
+failed during JSON serialization of a NumPy int64 rejection count.
+Conversion to native integer counters was fixed at dad00e5, with strict
+JSON regression at 2343703. This was a reporting defect; the previously
+verified 0/16,850 real conflict selection is unchanged by design.
