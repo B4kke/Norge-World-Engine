@@ -9,6 +9,7 @@ from shapely.geometry import Polygon, mapping
 from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from nwe_compiler.reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 from nwe_compiler.reconstruction_vegetation import canopy_candidates, individual_crowns
+from nwe_compiler.reconstruction_appearance import sample_roof_colour
 from nwe_compiler.reconstruction_photogeometry import rasterize_mesh, read_mesh
 from nwe_compiler.reconstruction_ingest import read_las_tile, align_raster
 from nwe_compiler.reconstruction_cli import compile_candidate, digest
@@ -184,6 +185,30 @@ class ReconstructionTests(unittest.TestCase):
             b,_,_,_=read_mesh(path,g,source)
             np.testing.assert_array_equal(a,b)
             with self.assertRaises(ValueError): read_mesh(path,g,{**source,"mesh_units":"cm"})
+
+    def test_orthophoto_colour(self):
+        from shapely.geometry import box
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"ortho.tif"
+            a=np.empty((3,80,80),dtype=np.uint8)
+            a[:]=np.array([155,70,48])[:,None,None]
+            a[:,25:28,25:28]=10
+            a[:,30:33,30:33]=245
+            with rasterio.open(path,"w",driver="GTiff",width=80,height=80,count=3,
+                               dtype="uint8",crs="EPSG:25832",
+                               transform=from_origin(611000,6678000,.25,.25)) as ds:
+                ds.write(a)
+            source={"horizontal_crs":"EPSG:25832","image_geometry":"true-ortho","color_encoding":"sRGB"}
+            with rasterio.open(path) as ds:
+                p=box(611004,6677984,611016,6677996)
+                colour=sample_roof_colour(ds,source,p)
+                self.assertEqual(colour["median_srgb"],[155,70,48])
+                self.assertEqual(colour["status"],"observed-image-colour")
+                self.assertGreater(colour["coverage"],.95)
+                conventional=sample_roof_colour(ds,{**source,"image_geometry":"conventional-ortho"},p)
+                self.assertEqual(conventional["roof_alignment"],"roof-displacement-possible")
+                self.assertEqual(sample_roof_colour(ds,source,box(611100,6677900,611110,6677910))["status"],"outside-image")
+                with self.assertRaises(ValueError): sample_roof_colour(ds,{**source,"color_encoding":"unknown"},p)
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
