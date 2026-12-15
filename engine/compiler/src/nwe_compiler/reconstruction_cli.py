@@ -28,6 +28,7 @@ from .reconstruction_roof_detail import roof_detail
 from .reconstruction_completion import complete_from_surface
 from .reconstruction_segmented_roof import segmented_roof_preview
 from .reconstruction_roof_fusion import fuse_roof_evidence, roof_source_codes, audit_fused_roof
+from .reconstruction_ground_fusion import ground_fusion
 from .reconstruction_asset_fit import fit_tree_assets
 from .reconstruction_object_fit import object_candidates, building_fidelity, clearance_checker
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
@@ -210,6 +211,17 @@ def compile_candidate(manifest, root, *, grid_output=None):
     if not terrain or not surface: raise ValueError("ground and surface evidence required")
     # These are conservative experiment settings, not a source-approval policy.
     ground=fuse_candidates(grid,terrain,tolerance_m=.35,priority=[k for k in ("lidar","dtm") if k in terrain])
+    ground_report={"enabled":False};primary_ground=None
+    if manifest.get("multisource_ground_fusion") is True:
+        ground_roles={name:("lidar" if name=="lidar" else "dtm") for name in terrain}
+        ground_roles.update({name:extra_roles[name] for name in supplemental_ground})
+        ground_scales={}
+        for name,role in ground_roles.items():
+            native=provenance[name].get("normalization",{}).get("native_pixel_size_m",[])
+            nominal=density.get(name)
+            ground_scales[name]=max([grid.cell,*native,1.2/np.sqrt(float(nominal)) if nominal and role=="lidar" else (.5 if role=="lidar" else grid.cell)])
+        ground,primary_ground,ground_report=ground_fusion(grid,terrain,supplemental_ground,ground_scales,ground_roles)
+        ground_report["enabled"]=True
     top=fuse_candidates(grid,surface,tolerance_m=.8,priority=[k for k in ("photogeometry","lidar","dom") if k in surface])
     # Keep observed ground immutable. Local interpolation is opt-in and
     # appears only in the experimental presentation ground.
@@ -518,6 +530,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
                       "hybrid_enabled":manifest.get("hybrid_asset_fitting") is True,
                       "sparse_enabled":sparse_enabled}
     grids={**mesh_grids,**cover_grids,**tree_grids,**raw_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
+    if primary_ground is not None:
+        grids.update(ground_primary_candidate=primary_ground["height"],ground_primary_conflict=primary_ground["conflict"],
+                     ground_combined_conflict=ground["conflict"],ground_combined_added=np.isfinite(observed_ground)&~np.isfinite(primary_ground["height"]),
+                     ground_combined_lost=~np.isfinite(observed_ground)&np.isfinite(primary_ground["height"]))
     if multisource_enabled:
         grids.update(roof_fusion_source=fused_roof_source,roof_fusion_height=fused_roof_height,roof_fusion_overlap=fused_roof_overlap)
         # Export native source-pair heights, never derived from a selected
@@ -549,7 +565,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"temporal_fusion":temporal_report,"multisource_roof_fusion":{"enabled":multisource_enabled,"source_codes":roof_source_codes(donor_roles),"supplemental_roles":extra_roles,"source_support_m":source_scales if multisource_enabled else {},"authority":"diagnostic-only"},"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"adaptive_building_foundations":manifest.get("adaptive_building_foundations") is True,"adaptive_roof_edges":manifest.get("adaptive_roof_edges") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"temporal_fusion":temporal_report,"multisource_ground_fusion":ground_report,"multisource_roof_fusion":{"enabled":multisource_enabled,"source_codes":roof_source_codes(donor_roles),"supplemental_roles":extra_roles,"source_support_m":source_scales if multisource_enabled else {},"authority":"diagnostic-only"},"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"adaptive_building_foundations":manifest.get("adaptive_building_foundations") is True,"adaptive_roof_edges":manifest.get("adaptive_roof_edges") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
