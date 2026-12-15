@@ -654,3 +654,11 @@ Native ground Delaunay TIN preserves actual XYZ, rejects conflicting duplicates,
 ## 2026-12-15 — FORGE — NWE-RECON-01 — phase 9
 
 Implemented opt-in hybrid fitting, independently sampled tree roots and crown-slice deformation, licensed normalized tree library mesh export preserving UV/material slots, source object dimensions and clearance, landmark routing and diagnostic proxy export gate. Native facade patch retention keeps fully supported source triangle coordinates and RGB unchanged. Initial integration CI found a 2D clearance datum contract error; fixed on 10ccb52, both CI gates passed there. Final 32 synthetic tests passed on 94101a7 (run 49567560194); baseline at handoff: in_progress. No actual production tree assets, curated building imports, native NVDB adapter or visual verification; runtime remains unchanged. Next: bind real assets and consume hybrid output in real-data preview without replacing curated assets.
+
+
+## 2026-12-15 17:21 Europe/Oslo — FORGE — NWE-RECON-01 phase 13
+- **What:** adaptive perimeter foundation and roof-edge fit fallbacks; opt-in PBR replacement masks and semantic material roles.
+- **Why:** local report showed five of six Ramstad buildings unresolved, missing vegetation classes, and baked roof/shadow imagery. User requested follow-up and Poly Haven.
+- **Result / evidence:** 39 reconstruction tests passed on 43f3b15, run 49588757848; broader baseline failed on GitHub HTTP 403 rate limit (49588757807). Ground mask tests added separately on 74fcdaa. No real-data or GPU validation.
+- **Changed:** reconstruction_completion, reconstruction_cli, reconstruction_cover, hybrid tests, docs. PR92 is a separate asset acquisition draft based on PR90.
+- **Next:** run fresh local Ramstad compile with adaptive flags and compare rejected-building reasons, inferred tree profiles and mask grids against the actual data.
