@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { sourceEnvelope, treeWarp } from './hybridTrees.mjs';
 const LIMITS={low:[0,0,0,0],balanced:[55,48,145,132],high:[98,88,230,275],ultra:[148,140,300,460]};
 export const natureBudget=tier=>LIMITS[tier]??LIMITS.balanced;
 const temp=new T.Object3D(), tint=new T.Color();
@@ -35,7 +36,29 @@ function dirty(mesh){mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)
 export function createNatureLod(scene,trees,profile,assets,onFar){
   const tier=profile.vegetationTier??profile.tier;
   const budget=natureBudget(tier),[nearR,nearMax,midR,midMax]=budget;
-  const all=[], groups=new Map();
+  const all=[], groups=new Map(), envelopes=new Map(), fitted=new Map();
+  const fitLimit=tier==='ultra'?32:tier==='high'?20:10;
+  function envelope(key){
+    if(!envelopes.has(key)){
+      const a=assets.get(key);
+      function* points(){for(const {geometry} of a.meshes){const p=geometry.attributes.position;for(let i=0;i<p.count;i++)yield [p.getX(i),p.getY(i),p.getZ(i)];}}
+      envelopes.set(key,sourceEnvelope(points()));
+    }
+    return envelopes.get(key);
+  }
+  function drop(id){const group=fitted.get(id);if(!group)return;group.removeFromParent();group.traverse(n=>{if(n.isMesh)n.geometry.dispose();});fitted.delete(id);}
+  function fitMesh(t){
+    if(fitted.has(t.id))return;
+    const warp=treeWarp(t.fit,envelope(t.species)), group=new T.Group();
+    group.name='hybrid-tree-'+t.fit.crown_id;group.position.set(t.x,t.y,t.z);group.scale.setScalar(warp.height);
+    for(const {geometry,material} of assets.get(t.species).meshes){
+      const g=geometry.clone(),p=g.attributes.position;
+      for(let i=0;i<p.count;i++)p.setXYZ(i,...warp.point(p.getX(i),p.getY(i),p.getZ(i)));
+      p.needsUpdate=true;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();
+      const mesh=new T.Mesh(g,material);mesh.castShadow=shadows;mesh.receiveShadow=true;group.add(mesh);
+    }
+    scene.add(group);fitted.set(t.id,group);
+  }
   const shadows=profile.shadowMapSize>0;
   for(const [key,asset] of assets??[]){
     if(key==='round-bush')continue;
@@ -56,18 +79,23 @@ export function createNatureLod(scene,trees,profile,assets,onFar){
     if(!turned&&built&&next.size===membership.size&&[...next].every(([id,level])=>membership.get(id)===level))return;
     const changeFar=!built||next.size!==membership.size||[...next.keys()].some(id=>!membership.has(id));
     built=true;membership=next;
+    const wanted=new Set([...next].filter(([id,lod])=>lod==='near'&&trees[id]?.fit&&assets?.has(trees[id].species)).slice(0,fitLimit).map(([id])=>id));
+    for(const id of fitted.keys())if(!wanted.has(id))drop(id);
+    for(const id of wanted)fitMesh(trees[id]);
     for(const mesh of all)mesh.count=0;
     let near=0,mid=0;
     for(const t of trees){
       const lod=membership.get(t.id);if(!lod)continue;
       if(lod==='mid'&&view&&!view.contains(t.x-s.x,t.z-s.z,t.height+14))continue;
       if(lod==='near')near++;else mid++;
+      if(fitted.has(t.id))continue;
       const key=t.species+'-'+lod;
-      for(const mesh of groups.get(key))put(mesh,t,{scale:t.height,tone:t.tone,xscale:t.width,zscale:t.width});
+      const scale=t.fit?t.fit.crown_diameter_major_m/(2*envelope(t.species).max*t.height):t.width;
+      for(const mesh of groups.get(key)??[])put(mesh,t,{scale:t.height,tone:t.tone,xscale:scale,zscale:scale});
     }
     for(const mesh of all)dirty(mesh);
     if(changeFar)onFar(membership);
-    stats={near,mid,far:trees.length-near-mid,authored:near+mid,models:new Set([...groups.keys()].map(key=>key.split('-')[0])).size};
+    stats={near,mid,far:trees.length-near-mid,authored:near+mid,hybridDeformed:fitted.size,models:new Set([...groups.keys()].map(key=>key.split('-')[0])).size};
   }
   return {
     update(s,current){
@@ -76,6 +104,7 @@ export function createNatureLod(scene,trees,profile,assets,onFar){
       return stats;
     },
     dispose(){
+      for(const id of fitted.keys())drop(id);
       const materials=new Set(),textures=new Set();
       for(const mesh of all){mesh.removeFromParent();mesh.geometry.dispose();mesh.dispose();materials.add(mesh.material);}
       for(const v of assets?.values()??[])for(const texture of v.resources)textures.add(texture);
