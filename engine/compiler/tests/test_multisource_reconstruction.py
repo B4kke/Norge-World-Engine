@@ -498,6 +498,28 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b["preview_completion"].get("reason"))
             self.assertEqual(b["preview_completion"]["original_status"],"source-conflict")
             self.assertEqual(b["preview_completion"]["source"],"photogeometry")
+            # Same source contract, but with a roof edge missing beyond
+            # the strict point-surface completion distance.
+            photo_gap=np.where(inside,110.,100.).astype(np.float32)
+            photo_gap[inside&(x<611003)]=np.nan
+            with rasterio.open(root/"photo-gap.tif","w",driver="GTiff",width=g.width,height=g.height,count=1,
+                dtype="float32",crs="EPSG:25832",transform=from_origin(g.west,g.north,g.cell,g.cell),nodata=np.nan) as ds:
+                ds.write(photo_gap,1)
+            original_photo=manifest["sources"]["photogeometry"].copy()
+            manifest["sources"]["photogeometry"].update(path="photo-gap.tif",sha256=digest(root/"photo-gap.tif"))
+            manifest["adaptive_roof_edges"]=True
+            manifest["segmented_roof_previews"]=True
+            candidate=compile_candidate(manifest,root)
+            b=candidate["buildings"][0]
+            self.assertEqual(b["status"],"source-conflict")
+            self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b["preview_completion"])
+            self.assertEqual(b["preview_completion"]["method"],"continuous-piecewise-planar")
+            self.assertEqual(b["preview_completion"]["prior_completion_failure"]["reason"],"roof-boundary-gap")
+            self.assertTrue(glb_bytes(candidate,completed_preview=True).startswith(b"glTF"))
+            manifest["sources"]["photogeometry"]=original_photo
+            manifest["segmented_roof_previews"]=False
+            manifest["adaptive_roof_edges"]=False
+
             # Date labels alone must not alter the original policy.
             for name,year in (("lidar",2015),("dtm",2015),("photogeometry",2023)):
                 manifest["sources"][name]["acquisition"]={"start":f"{year}-01-01","end":f"{year}-12-31","evidence":"synthetic survey interval"}
