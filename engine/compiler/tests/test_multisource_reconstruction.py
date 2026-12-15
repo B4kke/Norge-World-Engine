@@ -634,6 +634,29 @@ class ReconstructionTests(unittest.TestCase):
             self.assertTrue(any(code_map[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
             self.assertTrue(any(code_map[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
 
+    def test_release_building_probe_checkpoint_replay(self):
+        from nwe_compiler.reconstruction_release_building_probe import checkpoint,replay_osm_snapshot
+        from nwe_compiler.acquisition import sha256_bytes
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);raw=b'{"elements":[]}'
+            (root/"osm-source.json").write_bytes(raw)
+            report={"archive_sha256":"a"*64,"osm":{"request_url":"https://example.invalid/map","raw_sha256":sha256_bytes(raw)},
+                    "execution_status":"in-progress","samples":[{"variants":{"A":{"exported_count":2}}}]}
+            checkpoint(root/"area-report.json",report)
+            self.assertEqual(replay_osm_snapshot(root,"a"*64,report["osm"]["request_url"]),raw)
+            self.assertEqual(json.loads((root/"area-report.json").read_text()),report)
+            self.assertFalse((root/"area-report.tmp").exists())
+            with self.assertRaisesRegex(ValueError,"request mismatch"):
+                replay_osm_snapshot(root,"b"*64,report["osm"]["request_url"])
+            with self.assertRaisesRegex(ValueError,"request mismatch"):
+                replay_osm_snapshot(root,"a"*64,"https://example.invalid/other")
+            (root/"osm-source.json").write_bytes(raw+b" ")
+            with self.assertRaisesRegex(ValueError,"OSM digest mismatch"):
+                replay_osm_snapshot(root,"a"*64,report["osm"]["request_url"])
+            report["execution_status"]="complete"
+            checkpoint(root/"area-report.json",report)
+            self.assertEqual(json.loads((root/"area-report.json").read_text())["execution_status"],"complete")
+
     def test_release_building_probe_footprints_and_window(self):
         from nwe_compiler.reconstruction_release_building_probe import footprint_snapshot,choose_window
         from pyproj import Transformer
