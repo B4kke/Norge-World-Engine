@@ -644,3 +644,8 @@ Every completed work session appends exactly one entry using this structure:
 ## 2026-12-15 — FORGE — NWE-RECON-01 — phase 7
 
 Research-informed adaptive terrain subdivision with continuous vertical residual-range bound, shared-edge conformity, native edge locking, invalid-quad exclusion, break protection and hash-verified compressed NPZ export. 25 synthetic tests passed (ba8242e, run 49561325832). Planar 8192 -> 256 triangles, smooth surface 2040 -> 496 triangles, sampled continuous deviation 0.01164 m, protected ditch/step 5000 -> 2402 triangles. All compare against synthetic reference raster, not Ramstad or survey accuracy. Baseline at handoff: success. Real-data multi-tile orchestration and renderer integration remain open.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 — phase 8
+
+Native ground Delaunay TIN preserves actual XYZ, rejects conflicting duplicates, large edges and circumradii, and exports separate support and DTM disagreement rasters. 29 synthetic reconstruction tests passed (8589289, run 49563061600). Initial holdout coverage assertion failed: strict default supported 75/187 points; explicit relaxed spacing factor 5 supported 176/187 on a synthetic affine plane. Both had numerical-roundoff height residuals only on supported samples; no real terrain accuracy inference. Defaults unchanged. A synthetic 961-return LAZ generated 1800 triangles covering 144 m², with 3600 of 4900 fine raster cells supported and a deliberately introduced 0.5 m DTM bias detected. Baseline at handoff: in_progress. Native breakline constraints, multi-tile orchestration, independent survey and runtime admission remain open.
