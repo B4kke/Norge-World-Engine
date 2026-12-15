@@ -27,7 +27,8 @@ OPEN_LICENSES = {"NLOD-1.0", "NLOD-2.0", "CC-BY-4.0", "CC0-1.0"}
 # Stable identifiers verified against SVV Datakatalog; keep the existing
 # accepted street-detail artifacts unchanged.
 TYPES = {79:"Stikkrenne/Kulvert",83:"Kum",103:"Fartsdemper",105:"Fartsgrense",
-         241:"Vegdekke",540:"Trafikkmengde",39:"Rasteplass"}
+         241:"Vegdekke",540:"Trafikkmengde",39:"Rasteplass",
+         596:"Forkjørsveg",91:"Signalhode"}
 DOMAINS = {"species": {"spruce":1,"pine":2,"broadleaf":3},
            "moisture":{"dry":1,"wet":2,"very_wet":3},
            "landcover":{"forest":1,"field":2,"wetland":3,"water":4,"bare":5,"developed":6},
@@ -117,18 +118,42 @@ def speed_rules(obj):
                "kmh":kmh,"unrestricted":loc.get("retning") in (None,"BEGGE") and not loc.get("kjørefelt"),
                "direction":loc.get("retning"),"lanes":loc.get("kjørefelt")}
 
+def volume_rules(obj):
+    props=obj.get("egenskaper") or []
+    if not isinstance(props,list): return
+    def integer(pid,lo,hi):
+        matches=[p.get("verdi") for p in props if isinstance(p,dict) and p.get("id")==pid]
+        v=matches[0] if len(matches)==1 else None
+        if isinstance(v,str) and v.isascii() and v.isdecimal(): v=int(v)
+        return v if type(v) is int and lo<=v<=hi else None
+    aadt=integer(4623,0,1000000)
+    year=integer(4621,1900,2100)
+    both=[p for p in props if isinstance(p,dict) and p.get("id")==12083]
+    # Require explicitly two-way traffic, never halve a one-way count.
+    two_way=len(both)==1 and (both[0].get("enum_id")==21001 or both[0].get("verdi")=="Ja")
+    for loc in (obj.get("lokasjon") or {}).get("stedfestinger") or []:
+        if not isinstance(loc,dict): continue
+        seq,start,end=(loc.get(k) for k in ("veglenkesekvensid","startposisjon","sluttposisjon"))
+        if type(seq) is not int or seq<=0 or type(start) not in (int,float) or type(end) not in (int,float) or not 0<=start<end<=1: continue
+        yield {"source_object_id":obj["id"],"sequence_id":seq,"start":start,"end":end,
+               "aadt":aadt,"year":year,"long_vehicle_percent":integer(4624,0,100),
+               "unrestricted":two_way and loc.get("retning") in (None,"BEGGE") and not loc.get("kjørefelt")}
+
 def compile_nvdb(fetch=nv.fetch_bytes):
     t=Transformer.from_crs(nv.SOURCE_CRS,CRS,always_xy=True).transform
     clip=box(*BOUNDS)
-    features=[]; snapshots=[]; rules=[]
+    features=[]; snapshots=[]; rules=[]; volumes=[]; unresolved=[]
     for type_id,name in sorted(TYPES.items()):
         objects,pages=nv.fetch_collection_pages(request_url(type_id),fetch=fetch)
         unplaced=0; count=0
         for obj in objects:
             if type_id==105: rules.extend(speed_rules(obj))
+            if type_id==540: volumes.extend(volume_rules(obj))
             geom=obj.get("geometri") or {}
             if geom.get("srid")!=nv.SOURCE_SRID or not geom.get("wkt"):
-                unplaced+=1; continue
+                unplaced+=1
+                unresolved.append({"type_id":type_id,"id":obj["id"],"reason":"missing_or_unaccepted_geometry","location":nv.location_snapshot(obj)})
+                continue
             original=force_2d(wkt.loads(geom["wkt"]))
             if not original.is_valid: raise ValueError("Invalid NVDB geometry")
             clipped=transform(t,original).intersection(clip)
@@ -142,7 +167,7 @@ def compile_nvdb(fetch=nv.fetch_bytes):
         snapshots.append({"type_id":type_id,"objects":len(objects),"emitted":count,
                           "unplaced":unplaced,**pages})
     features.sort(key=lambda f:(f["type_id"],f["id"]))
-    return {"features":features,"snapshots":snapshots,"speed_rules":sorted(rules,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"license":"NLOD-1.0",
+    return {"features":features,"snapshots":snapshots,"unresolved":unresolved,"volume_rules":sorted(volumes,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"speed_rules":sorted(rules,key=lambda r:(r["sequence_id"],r["start"],r["end"],r["source_object_id"])),"license":"NLOD-1.0",
             "attribution":"Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av Statens vegvesen."}
 
 def main():
