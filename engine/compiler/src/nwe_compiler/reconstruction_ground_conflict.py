@@ -86,7 +86,7 @@ def conflict_ground_preview(grid,combined,rasters,raw_ground):
             model,status=_model(bins[n][ids],center)
             patch_qa[n][status]+=1
             if model is None:
-                cell_qa[n][status]+=count
+                cell_qa[n][status]+=int(count)
                 continue
             coef,z0,hull,_=model;rel=xy-center
             enclosed=(rel@hull[:,:2].T+hull[:,2]<=1e-8).all(axis=1)
@@ -114,8 +114,8 @@ def conflict_ground_preview(grid,combined,rasters,raw_ground):
         for i,n in enumerate(names):
             ok=unique_match&matches[i]
             candidate[r[ok],c[ok]]=values[i,ok];codes[r[ok],c[ok]]=i+1;reason[r[ok],c[ok]]=5
-    report["campaign_patch_diagnostics"]={n:dict(v) for n,v in patch_qa.items()}
-    report["campaign_cell_diagnostics"]={n:dict(v) for n,v in cell_qa.items()}
+    report["campaign_patch_diagnostics"]={n:{k:int(c) for k,c in v.items()} for n,v in patch_qa.items()}
+    report["campaign_cell_diagnostics"]={n:{k:int(c) for k,c in v.items()} for n,v in cell_qa.items()}
     report["selected_cells"]=int((codes>0).sum())
     report["selected_by_source"]={n:int((codes==i+1).sum()) for i,n in enumerate(names)}
     report["reasons"]={label:int((reason==i).sum()) for i,label in enumerate(
