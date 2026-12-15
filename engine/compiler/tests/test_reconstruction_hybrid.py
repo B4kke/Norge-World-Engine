@@ -4,6 +4,8 @@ from nwe_compiler.reconstruction_grid import Grid
 from nwe_compiler.reconstruction_asset_fit import tree_fit, fit_tree_assets, deform_tree
 from nwe_compiler.reconstruction_asset_library import fit_library
 from nwe_compiler.reconstruction_runtime_plan import tree_runtime_plan
+from nwe_compiler.reconstruction_tree3d import tree_profiles
+from nwe_compiler.reconstruction_roof_detail import roof_detail
 from nwe_compiler.reconstruction_object_fit import object_candidates, deform_object, building_fidelity, clearance_checker
 
 def profile(ident=1, height=12., radius=2.):
@@ -39,6 +41,50 @@ class HybridTests(unittest.TestCase):
         self.assertNotEqual(broad["trunk_radius_m"],fit["trunk_radius_m"])
         self.assertEqual(fit_tree_assets([p],[c],lambda x,y:None)[0]["status"],"unresolved")
         self.assertEqual(tree_fit({**p,"touches_tile_edge":True},c)["status"],"unresolved")
+
+    def test_sparse_upper_canopy(self):
+        g=Grid(0,20,.2,100,100)
+        angles=np.arange(24)*2*np.pi/24
+        xyz=np.column_stack((10+2*np.cos(angles),10+1.4*np.sin(angles),110+.3*np.cos(angles)))
+        cls=np.full(len(xyz),5)
+        crown={"crown_id":1,"area_m2":12,"apex_xy":[10,10],"touches_tile_edge":False}
+        p=tree_profiles(g,xyz,cls,np.full(g.shape,100.),np.ones(g.shape,np.int32),[crown])[0]
+        self.assertEqual(p["status"],"partial-profile")
+        self.assertEqual(p["horizontal_crown_support"]["returns"],24)
+        self.assertEqual(tree_fit(p,crown)["status"],"unresolved")
+        fit=fit_tree_assets([p],[crown],lambda x,y:100.,allow_sparse=True)[0]
+        self.assertEqual(fit["status"],"fit-candidate")
+        self.assertEqual(fit["fit_mode"],"sparse-envelope-proxy")
+        self.assertEqual(fit["shape_group"],"unknown")
+        self.assertIsNone(fit["species"])
+        self.assertTrue(all(s["returns"]==0 for s in fit["sections"]))
+        self.assertEqual(tree_fit({**p,"touches_tile_edge":True},crown,allow_sparse=True)["status"],"unresolved")
+        self.assertEqual(tree_profiles(g,xyz,np.ones(len(xyz)),np.full(g.shape,100.),np.ones(g.shape,np.int32),[crown])[0]["status"],"insufficient-3d-support")
+        candidate={"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
+                   "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","hybrid_assets":{"tree_fits":[fit]}}
+        plan=tree_runtime_plan(candidate,candidate_sha256="a"*64)
+        self.assertEqual(plan["fit_mode_counts"]["sparse-envelope-proxy"],1)
+        self.assertEqual(plan["trees"][0]["section_authority"],fit["section_authority"])
+
+    def test_observed_roof_detail(self):
+        from shapely.geometry import box, Polygon
+        g=Grid(0,20,.2,100,100);x,y=g.xy()
+        footprint=box(3,3,17,17)
+        surface=np.full(g.shape,110.)
+        surface[(x>7)&(x<9)&(y>7)&(y<9)]+=1.1
+        surface[(x>12)&(x<14)&(y>12)&(y<14)]-=.5
+        surface[(x>4)&(x<5)&(y>4)&(y<5)]=np.nan
+        model={"status":"inferred","kind":"flat","origin":[10,10],"z_origin":110.,"coefficients":[0.]}
+        a=roof_detail(g,footprint,surface,np.full(g.shape,100.),model)
+        self.assertGreater(a["triangles"],0)
+        self.assertEqual({c["kind"] for c in a["residual_components"]},{"above-model","below-model"})
+        self.assertAlmostEqual(max(c["max_absolute_delta_m"] for c in a["residual_components"]),1.1)
+        v=np.asarray(a["mesh"]["vertices"]);t=np.asarray(a["mesh"]["triangles"])
+        self.assertTrue(np.all(np.ptp(v[t,2],axis=1)<=.6))
+        self.assertTrue(np.any(v[:,2]>111))
+        self.assertFalse(np.any((v[:,0]>4)&(v[:,0]<5)&(v[:,1]>4)&(v[:,1]<5)))
+        self.assertEqual(roof_detail(g,footprint,surface,np.full(g.shape,100.),max_triangles=1)["status"],"triangle-budget-exceeded")
+        self.assertGreater(roof_detail(g,footprint,surface,np.full(g.shape,100.))["triangles"],0)
 
     def test_runtime_plan(self):
         p=profile();fit=fit_tree_assets([p],[{"crown_id":1,"area_m2":12}],lambda x,y:99.)[0]
