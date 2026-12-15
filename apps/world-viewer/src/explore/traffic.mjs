@@ -71,7 +71,7 @@ export function trafficPaths(paths,origin,limits=new Map(),surfaces=new Map()){
   }
   const driving=[through(west,east),through([...east].reverse(),[...west].reverse()),route(north),route([...north].reverse())];
   const walking=paths.filter(p=>['Fortau','Gangveg','Gang- og sykkelveg'].includes(p.road_type))
-    .filter(p=>p.points?.length>=2).map(p=>route(p.points.map(local))).filter(p=>p.length>=2);
+    .filter(p=>p.points?.length>=2).map(p=>{const walk=route(p.points.map(local));walk.walkWidth=Math.max(1,Math.min(4,Number(p.width_m)|| (p.road_type==='Gang- og sykkelveg'?2.5:1.6)));return walk;}).filter(p=>p.length>=2);
   return {driving,walking};
 }
 
