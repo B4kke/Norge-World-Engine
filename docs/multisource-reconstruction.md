@@ -274,3 +274,61 @@ is 384 m. The plan is not automatic tile execution, seam reconciliation,
 or runtime LOD. No source downsampling or aggressive mesh simplification
 is introduced here. Later LOD, encoding, compression and asset streaming
 must be evaluated against the retained high-resolution reference.
+
+
+## Phase 7: research-informed adaptive terrain mesh
+
+References and design choices:
+- Garland & Heckbert (1995), Fast Polygonal Approximation of Terrains and
+  Height Fields: https://publications.ri.cmu.edu/fast-polygonal-approximation-of-terrains-and-height-fields
+  motivates terrain-specific error bounds rather than arbitrary triangle targets.
+- Lindstrom & Pascucci (2002), Terrain Simplification Simplified: A General
+  Framework for View-Dependent Out-of-Core Visualization, motivates spatial
+  hierarchy and independent runtime refinement. This phase does not implement
+  their out-of-core renderer.
+- Cesium quantized mesh specification:
+  https://github.com/CesiumGS/quantized-mesh
+  motivates explicit edge contracts. NWE currently locks native boundary
+  samples, not Cesium-style skirts or quantized mesh encoding.
+
+The new adaptive_terrain algorithm recursively partitions rectangular
+raster patches, retaining full resolution around protected features and
+invalid data. It is not the cited greedy Delaunay insertion algorithm.
+On each fully valid patch, subtract an affine plane P from the reference
+samples. Let residual range R=max(z-P)-min(z-P). Both the NW-SE piecewise
+linear reference surface and any triangle interpolated from patch samples
+have residuals in that interval, including a convex-combination centre
+vertex. Therefore the continuous vertical deviation is bounded by R over
+that patch (up to floating point roundoff), not merely sampled at vertices.
+Reject patches with R greater than the chosen tolerance. At native unit
+quads use the identical reference triangulation. The reference is a
+derived raster, not ground truth or measured survey accuracy.
+
+All leaf corners along shared edge intervals are included as vertices;
+this avoids T-junctions across unequal subdivisions. Native outer boundary
+samples are locked by default. Cross-tile matching requires identical
+shared sample rows/columns and heights. Current core/halo tile planner
+does not yet orchestrate that sample overlap or reconcile source conflicts.
+Invalid quads (any corner missing) are omitted without bridging holes.
+
+Second-difference break protection is optional in the API and enabled in
+the CLI: at each finite 3-sample stencil, abs(z0-2*z1+z2)>=0.08 m by
+default protects all three sample positions. It detects geometric changes,
+not semantic roads/curbs. User-supplied protected raster masks can instead
+preserve actual feature boundaries. Default max vertical approximation
+error is 0.03 m, independent from 0.20 m raster spacing. Neither is a
+guarantee of absolute survey accuracy.
+
+```sh
+python -m nwe_compiler.reconstruction_terrain candidate.json grids terrain-output --tolerance-m 0.03 --break-step-m 0.08
+```
+
+Input candidate and ground raster hash are checked; the compressed indexed
+NPZ contains absolute float64 ENU coordinates and int32 triangles. Report
+records source and mesh digests, counts, error bound, protection and omitted
+quads. The original candidate/grid is immutable. The mesh is a separate
+experimental export, not runtime GLB, collision or material integration.
+Triangle budget defaults to 2M; no automatic tolerance relaxation.
+Further work: independent real-data validation, actual multi-tile seam
+orchestration, source-native ground TIN, mesh streaming, material boundaries
+and renderer integration.
