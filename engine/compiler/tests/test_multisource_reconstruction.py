@@ -634,6 +634,73 @@ class ReconstructionTests(unittest.TestCase):
             self.assertTrue(any(code_map[str(int(k))]=="roof_lidar_second:inferred-unclassified" for k in np.unique(codes)))
             self.assertTrue(any(code_map[str(int(k))]=="roof_dom_second" for k in np.unique(codes)))
 
+    def test_multicampaign_ground_and_no_photo_roof(self):
+        from shapely.geometry import box, mapping
+        from shapely import contains_xy
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);g=Grid(400000,6900030,.25,120,120);x,y=g.xy()
+            u=x-g.west;v=g.north-y
+            footprint=box(g.west+6,g.north-24,g.west+24,g.north-6)
+            inside=contains_xy(footprint,x,y)
+            base=100.+.02*u+.01*v
+            roof=base+8+.3*(9-np.abs(u-15))
+            dtm=base.copy();dtm[(u>25)&(v<12)]=np.nan
+            extra=base.copy();extra[(u<4)&(v<4)]+=.9
+            # Entire historic roof is unclassified. No modern photo source.
+            row,col=np.indices(g.shape)
+            sample=(row%2==0)&(col%2==0)
+            xyz=np.column_stack((x[sample],y[sample],np.where(inside,roof,base)[sample]))
+            cls=np.where(inside,1,2)[sample].astype(np.uint8)
+            np.savez(root/"lidar.npz",xyz=xyz,classification=cls)
+            # Supplemental high-density ground and a distinct historic DOM.
+            dense=(u>25)&(v<12)
+            np.savez(root/"extra.npz",xyz=np.column_stack((x[dense],y[dense],base[dense])),classification=np.full(dense.sum(),2,np.uint8))
+            def raster(name,a):
+                with rasterio.open(root/(name+".tif"),"w",driver="GTiff",width=g.width,height=g.height,count=1,dtype="float32",
+                    crs="EPSG:25832",transform=from_origin(g.west,g.north,g.cell,g.cell),nodata=np.nan) as ds:ds.write(a.astype("float32"),1)
+            raster("dtm",dtm);raster("extra-dtm",extra)
+            raster("extra-dom",np.where(inside,roof,base))
+            (root/"footprints.json").write_text(json.dumps({"type":"FeatureCollection","features":[{"id":"generic","geometry":mapping(footprint)}]}))
+            m={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":g.__dict__,"sources":{},
+               "nominal_point_densities_m2":{"lidar":4,"roof_lidar_dense":16},
+               "complete_building_previews":True,"multisource_roof_previews":True}
+            files={"dtm":"dtm.tif","lidar":"lidar.npz","footprints":"footprints.json","roof_lidar_dense":"extra.npz",
+                   "roof_dtm_dense":"extra-dtm.tif","roof_dom_dense":"extra-dom.tif"}
+            for name,file in files.items():
+                m["sources"][name]={"path":file,"sha256":digest(root/file),"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
+                    "dataset":name,"snapshot":"fixture","license":"test","attribution":"fixture",
+                    "acquisition":{"start":"2017-01-01","end":"2017-12-31","evidence":"fixture"}}
+            old=compile_candidate(m,root,grid_output=root/"old")
+            self.assertNotIn("preview_completion",old["buildings"][0])
+            m.update(multisource_ground_fusion=True,historical_roof_previews=True)
+            result=compile_candidate(m,root,grid_output=root/"new")
+            b=result["buildings"][0];q=result["multisource_ground_fusion"]
+            self.assertGreater(q["added_coverage_cells"],0)
+            self.assertGreater(q["new_conflicts"],0)
+            self.assertGreater(q["sources"]["roof_lidar_dense"]["selected_cells"],0)
+            self.assertGreater(q["sources"]["roof_dtm_dense"]["conflict_cells"],0)
+            np.testing.assert_array_equal(np.load(root/"old"/"ground_candidate.npy"),np.load(root/"new"/"ground_primary_candidate.npy"))
+            combined=np.load(root/"new"/"ground_candidate.npy")
+            self.assertTrue(np.isnan(combined[(u<4)&(v<4)]).all())
+            self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b)
+            self.assertEqual(b["preview_completion"]["method"],"independent-historical-roof-no-photo")
+            self.assertEqual(b["preview_completion"]["source"],"roof_dom_dense")
+            self.assertTrue(glb_bytes(result,completed_preview=True).startswith(b"glTF"))
+            # Photo coverage exists but records ground, not a roof: never
+            # re-create historic geometry through the new fallback.
+            raster("photo",base)
+            m["sources"]["photogeometry"]={**m["sources"]["dtm"],"path":"photo.tif","sha256":digest(root/"photo.tif"),
+                "acquisition":{"start":"2024-01-01","end":"2024-12-31","evidence":"fixture"}}
+            newer=compile_candidate(m,root)["buildings"][0]
+            self.assertNotEqual(newer.get("preview_completion",{}).get("status"),"preview-candidate")
+            self.assertEqual(newer["historical_roof_attempt"]["reason"],"photo-observations-present")
+            del m["sources"]["photogeometry"]
+            # Historical rivals with a conflicting height cannot be blended.
+            raster("extra-dom",np.where(inside,roof+2,base))
+            m["sources"]["roof_dom_dense"]["sha256"]=digest(root/"extra-dom.tif")
+            rejected=compile_candidate(m,root)["buildings"][0]
+            self.assertEqual(rejected["historical_roof_attempt"]["reason"],"rival-surface-conflict")
+
     def test_temporal_full_compiler(self):
         from shapely.geometry import box
         from shapely import contains_xy
