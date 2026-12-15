@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Compile optional, source-bound environmental grids and extended NVDB data.
+Run with PYTHONPATH=engine/compiler/src:tools/geo. No automatic publication.
+"""
+from __future__ import annotations
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+from urllib.parse import urlencode
+import numpy as np
+import rasterio
+from rasterio.warp import reproject, Resampling
+from rasterio.features import rasterize
+from rasterio.transform import from_bounds
+from pyproj import Transformer
+from shapely import wkt, force_2d
+from shapely.geometry import box, mapping, shape
+from shapely.ops import transform
+import compile_nvdb_street_detail as nv
+
+BOUNDS = (610000, 6676000, 613000, 6679000)
+CRS = "EPSG:25832"
+SIZE = 300
+OPEN_LICENSES = {"NLOD-1.0", "NLOD-2.0", "CC-BY-4.0", "CC0-1.0"}
+# Stable identifiers verified against SVV Datakatalog; keep the existing
+# accepted street-detail artifacts unchanged.
+TYPES = {79:"Stikkrenne/Kulvert",83:"Kum",103:"Fartsdemper",105:"Fartsgrense",
+         241:"Vegdekke",540:"Trafikkmengde",39:"Rasteplass"}
+DOMAINS = {"species": {"spruce":1,"pine":2,"broadleaf":3},
+           "moisture":{"dry":1,"wet":2,"very_wet":3},
+           "landcover":{"forest":1,"field":2,"wetland":3,"water":4,"bare":5,"developed":6},
+           "geology":{"rock":1,"gravel":2,"clay":3,"peat":4}}
+def sha(path):
+    h=hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""): h.update(chunk)
+    return h.hexdigest()
+
+def encode(value):
+    return (json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False)+"\n").encode()
+
+def compile_grid(spec, root):
+    kind=spec["kind"]
+    domain=DOMAINS[kind]
+    path=(root/spec["path"]).resolve()
+    if spec.get("license") not in OPEN_LICENSES or not all(
+        isinstance(spec.get(k),str) and spec[k].strip() for k in ("source","source_url","attribution","edition")):
+        raise ValueError("Open license and source evidence required")
+    if not spec["source_url"].startswith("https://") or sha(path)!=spec["sha256"]:
+        raise ValueError("Source URL or checksum mismatch")
+    grid=np.zeros((SIZE,SIZE),dtype=np.uint8)
+    affine=from_bounds(*BOUNDS,SIZE,SIZE)
+    codes=spec["codes"]
+    if not codes or any(v not in domain for v in codes.values()):
+        raise ValueError("Explicit source code mapping required")
+    if spec.get("format","raster")=="raster":
+        with rasterio.open(path) as ds:
+            if ds.crs is None or ds.count!=1 or ds.nodata is None:
+                raise ValueError("Require single-band georeferenced raster with explicit nodata")
+            src=np.full((SIZE,SIZE),np.nan,dtype=np.float64)
+            reproject(source=rasterio.band(ds,1),destination=src,src_transform=ds.transform,
+                      src_crs=ds.crs,src_nodata=ds.nodata,dst_transform=affine,dst_crs=CRS,
+                      dst_nodata=np.nan,resampling=Resampling.nearest)
+        for key,value in codes.items(): grid[src==float(key)]=domain[value]
+    elif spec["format"]=="geojson":
+        # GeoJSON source CRS must be declared by the operator from metadata.
+        data=json.loads(path.read_text())
+        if data.get("type")!="FeatureCollection": raise ValueError("Expected FeatureCollection")
+        project=Transformer.from_crs(spec["crs"],CRS,always_xy=True).transform
+        clip=box(*BOUNDS)
+        shapes=[]
+        for f in data["features"]:
+            value=codes.get(str(f["properties"].get(spec["field"])))
+            if value is None or not f.get("geometry"): continue
+            geom=transform(project,force_2d(shape(f["geometry"])))
+            if not geom.is_valid: raise ValueError("Invalid source polygon")
+            if geom.geom_type not in ("Polygon","MultiPolygon"): continue
+            geom=geom.intersection(clip)
+            if not geom.is_empty: shapes.append((mapping(geom),domain[value]))
+        if shapes:
+            # Overlapping conflicting classes are unknown, not order-dependent.
+            for code in sorted(set(domain.values())):
+                mask=rasterize([(g,1) for g,c in shapes if c==code],out_shape=grid.shape,
+                               transform=affine,fill=0,dtype="uint8") if any(c==code for _,c in shapes) else np.zeros_like(grid)
+                conflict=(mask>0)&(grid!=0)&(grid!=code)
+                grid[(mask>0)&(grid==0)]=code
+                grid[conflict]=255
+            grid[grid==255]=0
+    else: raise ValueError("Unsupported source format")
+    if not grid.any(): raise ValueError("No mapped coverage inside Nannestad: "+kind)
+    return {"kind":kind,"values":grid.ravel().tolist(),"known_cells":int(np.count_nonzero(grid)),
+            "source":{k:spec[k] for k in ("source","source_url","attribution","edition","license","sha256","codes")}}
+
+def request_url(type_id):
+    t=Transformer.from_crs(CRS,nv.SOURCE_CRS,always_xy=True)
+    west,south,east,north=t.transform_bounds(*BOUNDS,densify_pts=21)
+    return f"{nv.BASE}/{type_id}?"+urlencode({"kartutsnitt":",".join(str(x) for x in
+        (west-2,south-2,east+2,north+2)),"srid":str(nv.SOURCE_SRID),"antall":"1000",
+        "inkluderAntall":"false","inkluder":"metadata,egenskaper,lokasjon,geometri"},safe=",")
+
+def compile_nvdb(fetch=nv.fetch_bytes):
+    t=Transformer.from_crs(nv.SOURCE_CRS,CRS,always_xy=True).transform
+    clip=box(*BOUNDS)
+    features=[]; snapshots=[]
+    for type_id,name in sorted(TYPES.items()):
+        objects,pages=nv.fetch_collection_pages(request_url(type_id),fetch=fetch)
+        unplaced=0; count=0
+        for obj in objects:
+            geom=obj.get("geometri") or {}
+            if geom.get("srid")!=nv.SOURCE_SRID or not geom.get("wkt"):
+                unplaced+=1; continue
+            original=force_2d(wkt.loads(geom["wkt"]))
+            if not original.is_valid: raise ValueError("Invalid NVDB geometry")
+            clipped=transform(t,original).intersection(clip)
+            if clipped.is_empty: continue
+            if not all(math.isfinite(x) for x in clipped.bounds): raise ValueError("Nonfinite geometry")
+            features.append({"type_id":type_id,"type_name":name,"id":obj["id"],
+                "geometry":mapping(clipped),"own_geometry":geom.get("egengeometri") is True,
+                "properties":nv.property_map(obj),"location":nv.location_snapshot(obj),
+                "source_geometry_metadata":{k:v for k,v in geom.items() if k!="wkt"}})
+            count+=1
+        snapshots.append({"type_id":type_id,"objects":len(objects),"emitted":count,
+                          "unplaced":unplaced,**pages})
+    features.sort(key=lambda f:(f["type_id"],f["id"]))
+    return {"features":features,"snapshots":snapshots,"license":"NLOD-1.0",
+            "attribution":"Inneholder data under norsk lisens for offentlige data (NLOD) tilgjengeliggjort av Statens vegvesen."}
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--inputs",type=Path,help="JSON array of source specifications")
+    p.add_argument("--nvdb",action="store_true",help="Explicitly acquire extended NVDB")
+    p.add_argument("--output",type=Path,default=Path("engine/world/nannestad/open-geodata"))
+    args=p.parse_args()
+    if not (args.inputs or args.nvdb): p.error("Select --inputs and/or --nvdb")
+    layers=[compile_grid(s,args.inputs.parent) for s in json.loads(args.inputs.read_text())] if args.inputs else []
+    if len({l["kind"] for l in layers})!=len(layers): raise ValueError("Duplicate layer kind")
+    payload={"schema":"nwe.open-geodata/1","crs":CRS,"bounds":BOUNDS,"size":SIZE,
+             "layers":layers,"nvdb":compile_nvdb() if args.nvdb else None}
+    raw=encode(payload)
+    manifest=encode({"schema":"nwe.open-geodata-manifest/1","sha256":hashlib.sha256(raw).hexdigest(),
+                     "bytes":len(raw)})
+    args.output.mkdir(parents=True,exist_ok=True)
+    for name,data in [("payload.json",raw),("manifest.json",manifest)]:
+        temp=args.output/(name+".tmp"); temp.write_bytes(data); temp.replace(args.output/name)
+    print("Compiled",len(layers),"environment layers; NVDB",len(payload["nvdb"]["features"]) if payload["nvdb"] else "not requested")
+if __name__=="__main__": main()
