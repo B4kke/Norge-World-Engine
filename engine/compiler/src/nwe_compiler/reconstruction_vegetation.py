@@ -37,7 +37,7 @@ def canopy_candidates(grid, vegetation, ground, *, min_height=2.0, min_area=2.0)
 
 
 def individual_crowns(grid, vegetation, ground, *, min_height=2.5,
-                      min_peak_separation_m=2., prominence_m=1.2):
+                      min_peak_separation_m=2., prominence_m=1.2, return_labels=False):
     """Marker-controlled watershed on a measured canopy-height mask.
     No hole filling or inferred species; isolated crowns remain hypotheses.
     """
@@ -53,7 +53,7 @@ def individual_crowns(grid, vegetation, ground, *, min_height=2.5,
         raise ValueError("invalid crown parameters")
     h=v-g
     mask=np.isfinite(h)&(h>=min_height)&(h<=60)
-    if not mask.any(): return []
+    if not mask.any(): return ([],np.zeros(grid.shape,np.int32)) if return_labels else []
     filled=np.where(mask,h,0.)
     sigma=max(.5,.45/grid.cell)
     weight=ndi.gaussian_filter(mask.astype(float),sigma)
@@ -77,7 +77,7 @@ def individual_crowns(grid, vegetation, ground, *, min_height=2.5,
         bins.setdefault(key,[]).append((r,c));accepted.append((r,c))
     markers=np.zeros(grid.shape,np.int32)
     for i,(r,c) in enumerate(accepted,1): markers[r,c]=i
-    if not accepted: return []
+    if not accepted: return ([],np.zeros(grid.shape,np.int32)) if return_labels else []
     regions=watershed(-smooth,markers,mask=mask,connectivity=1)
     transform=from_origin(grid.west,grid.north,grid.cell,grid.cell)
     polygons={}
@@ -98,4 +98,8 @@ def individual_crowns(grid, vegetation, ground, *, min_height=2.5,
                         "area_m2":area,"equivalent_diameter_m":float(2*np.sqrt(area/np.pi)),
                         "geometry":mapping(poly),"authority":"inferred-crown-not-surveyed-stem-or-species",
                         "touches_tile_edge":bool(sl[0].start==0 or sl[1].start==0 or sl[0].stop==grid.height or sl[1].stop==grid.width)})
+    if return_labels:
+        kept=np.zeros(len(accepted)+1,dtype=bool)
+        kept[[r["crown_id"] for r in results]]=True
+        return results,np.where(kept[regions],regions,0).astype(np.int32)
     return results
