@@ -59,8 +59,24 @@ def rasterize_mesh(grid,vertices,triangles,*,source_crs="EPSG:25832",origin=(0,0
         "covered_cells":int(valid.sum()),"cell_tests":tests,"policy":"highest-covered-triangle-at-cell-center",
         "horizontal_transform":source_crs+"->EPSG:25832","origin":offset.tolist()}
 
-def read_mesh(path,grid,source):
+def mesh_arrays(path,source):
     if source.get("vertical_datum")!="NN2000" or source.get("mesh_axes")!="east,north,up" or source.get("mesh_units")!="m":
         raise ValueError("explicit metric ENU mesh and NN2000 declaration required")
     with np.load(path,allow_pickle=False) as data:
-        return rasterize_mesh(grid,data["vertices"],data["triangles"],source_crs=source["horizontal_crs"],origin=source.get("mesh_origin",[0,0,0]))
+        vertices=np.asarray(data["vertices"],dtype=np.float64)
+        triangles=data["triangles"]
+    origin=np.asarray(source.get("mesh_origin",[0,0,0]),dtype=float)
+    if vertices.ndim!=2 or vertices.shape[1]!=3 or origin.shape!=(3,) or not np.isfinite(vertices).all() or not np.isfinite(origin).all():
+        raise ValueError("invalid photogeometry vertices/origin")
+    vertices=vertices+origin
+    if source["horizontal_crs"] not in ("EPSG:25832","EPSG:25833"): raise ValueError("unsupported mesh CRS")
+    if source["horizontal_crs"]!="EPSG:25832":
+        transformer=Transformer.from_crs(source["horizontal_crs"],"EPSG:25832",always_xy=True)
+        vertices[:,0],vertices[:,1]=transformer.transform(vertices[:,0],vertices[:,1])
+    return vertices,triangles
+
+def read_mesh(path,grid,source):
+    vertices,triangles=mesh_arrays(path,source)
+    a,spread,count,report=rasterize_mesh(grid,vertices,triangles)
+    report.update(horizontal_transform=source["horizontal_crs"]+"->EPSG:25832",origin=source.get("mesh_origin",[0,0,0]))
+    return a,spread,count,report
