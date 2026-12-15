@@ -14,6 +14,7 @@ from shapely import wkt
 from shapely.geometry import LineString, MultiLineString, box as shapely_box
 
 from nwe_compiler.acquisition import TILE_BOUNDS, transformed_envelope
+from compile_nvdb_street_detail import fetch_collection_pages
 
 BASE = "https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter"
 X_CLIENT = "NorgeWorldEngine-Compiler"
@@ -26,7 +27,7 @@ TYPE_WIDTH_PRIMARY = 838
 TYPE_WIDTH_FALLBACK = 583
 TYPE_SURFACE = 241
 SCHEMA = "nwe.road-realism-artifact/0.1-candidate"
-ALGORITHM = "nvdb-838-primary-583-nonoverlap-fallback-241-surface-v0.1"
+ALGORITHM = "nvdb-838-primary-583-nonoverlap-fallback-241-surface-v0.2-paginated"
 
 
 def _fmt(value: float) -> str:
@@ -207,21 +208,23 @@ def surface_features(obj: dict[str, Any], *, transformer: Transformer) -> list[d
 
 def compile_artifact() -> tuple[dict[str, Any], dict[str, Any]]:
     transformer = Transformer.from_crs(SOURCE_CRS, TARGET_CRS, always_xy=True)
-    raw: dict[int, bytes] = {}
+    pages: dict[int, dict[str, Any]] = {}
     payloads: dict[int, dict[str, Any]] = {}
     for type_id in (TYPE_WIDTH_PRIMARY, TYPE_WIDTH_FALLBACK, TYPE_SURFACE):
-        raw[type_id] = fetch_bytes(request_url(type_id))
-        payloads[type_id] = parse_payload(raw[type_id])
+        objects, pages[type_id] = fetch_collection_pages(request_url(type_id), fetch=fetch_bytes)
+        payloads[type_id] = {"objekter": objects}
 
     primary_objects = [obj for obj in payloads[TYPE_WIDTH_PRIMARY]["objekter"] if isinstance(obj, dict)]
     fallback_objects = [obj for obj in payloads[TYPE_WIDTH_FALLBACK]["objekter"] if isinstance(obj, dict)]
     surface_objects = [obj for obj in payloads[TYPE_SURFACE]["objekter"] if isinstance(obj, dict)]
-    primary_locations = [location for obj in primary_objects for location in line_locations(obj)]
+
 
     width_features: list[dict[str, Any]] = []
     for obj in primary_objects:
         width_features.extend(object_width_feature(obj, type_id=TYPE_WIDTH_PRIMARY, priority="primary-838", transformer=transformer))
 
+    # Unusable primary records must not suppress a valid fallback width.
+    primary_locations = [location for feature in width_features for location in feature["locations"]]
     fallback_skipped_overlap = 0
     fallback_emitted_objects = 0
     for obj in fallback_objects:
@@ -244,8 +247,8 @@ def compile_artifact() -> tuple[dict[str, Any], dict[str, Any]]:
         {
             "type_id": type_id,
             "request_url": request_url(type_id),
-            "raw_sha256": hashlib.sha256(raw[type_id]).hexdigest(),
-            "raw_byte_size": len(raw[type_id]),
+            **pages[type_id],
+            "raw_hash_semantics": "SHA-256 of length-prefixed raw pages in cursor order",
             "object_count": len(payloads[type_id]["objekter"]),
             "license_profile": "NLOD-1.0",
         }
