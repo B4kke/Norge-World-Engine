@@ -117,3 +117,7 @@ The verified corpus has no exact base-color duplicates, no conflicting or
 missing provider scales, and no variant-header mismatches. Three seam leads and
 two lookalike leads remain for renderer-level or visual inspection. The corpus is
 not certified seamless or physically calibrated by this report.
+
+Physical scale and realism of the materials the Nannestad scene actually
+samples are audited in [nannestad-materials.md](nannestad-materials.md); the
+provider-scale checks here are library-wide.

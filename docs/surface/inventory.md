@@ -79,3 +79,7 @@ ambientCG detail pages (55/55 match, 0 conflicts), records 174 materials without
 a provider-declared size, and reports three seam leads plus two lookalike
 leads. It does not certify the corpus as seamless, calibrated or free of
 near-duplicates.
+
+Runtime consumption of the Nannestad scene is audited separately in
+[nannestad-materials.md](nannestad-materials.md); this inventory covers the
+shared library, not which textures the viewer samples.

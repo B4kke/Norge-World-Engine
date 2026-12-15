@@ -47,3 +47,7 @@ source receipt, near-duplicate similarity, GPU memory or runtime role validation
 is inferred from this scan. The source Asset Library and its receipts retain
 responsibility for provenance. No assets, generated images, or per-model
 metadata are shipped with this report.
+
+The Nannestad runtime subset, including study GLB digests, same-image
+base/normal pairs and measured texel density, is recorded in
+[nannestad-materials.md](nannestad-materials.md).
