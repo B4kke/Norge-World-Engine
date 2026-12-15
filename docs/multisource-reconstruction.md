@@ -1219,3 +1219,57 @@ CI is 49652610070. Regression covers strict JSON checkpoint replacement
 and replay hash/request mismatches. Baseline and measured real output
 must be read from the completed runs, not assumed from initiation.
 No new geometry, tolerance change or admission claim.
+
+
+## Phase 23: native-support roof TIN and material-ready export
+
+Real phase 21 artifact 16932287208 (run 49650910716, b6ab3d9)
+contains 12 closed building GLB meshes across 53 evaluated outlines:
+5/40 centre (photo-5997), 7/13 Ramstad (photo-5679).
+No A/B gains from supplemental donors. The small photo-5679 centre
+coverage produced no eligible sample. Inspection of B candidate JSON:
+all 35 centre rejects first fail fine-grid occupancy (median 14.47%);
+23 segmented fallback failures are holdout residual, 5 insufficient
+support, 5 insufficient observations, 2 insufficient edge holdout.
+Ramstad: 5/6 rejected segmented hypotheses fail holdout, one support.
+These are selected samples, not a full 1km census or surveyed truth.
+
+Opt-in `native_roof_tin_previews: true` after the prior completion
+and segmented fallbacks, using original photo occupied-cell estimates
+and source-native support scale (not raw point XYZ). Evaluate weighted
+footprint support bins (>=75%, 24 bins), hold out entire spatial bins,
+test bounded Delaunay interpolation within the footprint and require
+>=80% tested bins and points supported, >=5 validated bins, per-bin
+P90 and RMSE <=0.35m. No synthetic fill or relaxation of existing
+boundary, gap, step, slope, foundation or closed-shell checks. More
+than 10% finite groundlike photo observations rejects this hypothesis.
+Preserve original candidate and prior rejection. These experimental
+thresholds do not prove true roof geometry. The native-scale gate
+is not a measured area fraction; held-out occupied cells share
+survey lineage. A/B/C uses same primary terrain, C adds native TIN,
+checks exact ground hashes and records per-object results.
+
+Material handoff: `reconstruction_scene ... --completed-preview
+--material-ready` emits semantic material slots
+`building.roof`, `building.facade`, `building.floor`, metric planar
+TEXCOORD_0 with building-local anchor and separated floor/roof/wall
+primitives. Geometry, original source/conflict metadata and diagnostic
+status survive. The UV mapping is horizontal for roof/floor, vertical
+for facades; steep roofs may need triplanar mapping or slope-corrected
+UV. No facade windows, texture inference, PBR textures, physical
+material identity or render admission claimed. Consumer binding:
+SURFACE registry should resolve building.roof -> building_roofs and
+building.facade -> building_walls role families (not a fixed texture
+ID); use physical material repeat size, correct colour space and
+normal convention, fallback explicitly illustrative. Do not assign
+observed material type solely from a semantic surface role.
+C-material-ready.glb is an additional preview artifact, not a
+replacement of the standard geometry A/B/C export.
+
+56 reconstruction tests passed at 3c92d85 (49653942939), including
+sparse complex roof closure and negative gaps/noise/low evidence.
+Material-ready regression and combined real A/B/C run at d2d792d
+(49654160392 / 49654160480) require completion verification.
+PR92 local inventory comment reports 229 PBR sets, 60 decals,
+18 models, 12 HDRIs; not integrated, and review identifies a
+JSON key-order dependent web test. No changes to PR92 or renderer.
