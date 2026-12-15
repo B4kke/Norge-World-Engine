@@ -58,7 +58,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
     paths={}; provenance={}
     for name,source in sorted(sources.items()):
-        if source.get("horizontal_crs") not in (("EPSG:25832",) if name in ("footprints","landcover","objects","object_clearance") else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto","landcover","objects") and source.get("vertical_datum")!="NN2000"):
+        if source.get("horizontal_crs") not in (("EPSG:25832",) if name in ("footprints","landcover","objects","object_clearance") else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto","landcover","objects","object_clearance") and source.get("vertical_datum")!="NN2000"):
             raise ValueError("source datum/CRS missing or mismatched: "+name)
         if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
             raise ValueError("source provenance incomplete: "+name)
@@ -67,7 +67,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if actual!=source["sha256"]: raise ValueError("source digest mismatch: "+name)
         paths[name]=path
         provenance[name]={k:source[k] for k in ("dataset","snapshot","license","attribution","sha256","horizontal_crs")}
-        if name not in ("footprints","orthophoto","landcover","objects"): provenance[name]["vertical_datum"]=source["vertical_datum"]
+        if name not in ("footprints","orthophoto","landcover","objects","object_clearance"): provenance[name]["vertical_datum"]=source["vertical_datum"]
         if name=="orthophoto":
             with rasterio.open(path) as ds: _,bands=validate_rgb(ds,source)
             provenance[name].update(image_geometry=source["image_geometry"],color_encoding=source["color_encoding"],rgb_bands=bands)
