@@ -13,7 +13,7 @@ import laspy
 import numpy as np
 import rasterio
 from shapely.geometry import Polygon, box, mapping, shape
-from .acquisition import acquire_source, osm_contract
+from .acquisition import acquire_source, osm_contract, sha256_bytes
 from .sources.osm_buildings import normalize_osm_buildings
 from .canonical import canonical_bytes
 from .reconstruction_cli import compile_candidate, digest
@@ -124,6 +124,8 @@ def summarize(candidate,meshes):
             "preview_method":p.get("method"),"preview_reason":p.get("reason"),
             "selected_source":meshes.get(b["source_id"],{}).get("selected_source"),
             "donor_evidence":q,"roof_source_evidence":b.get("roof_source_evidence",{}),
+            "fit_quality":{name:{k:v for k,v in fit.items() if k in ("status","coverage","cells","holdout_rmse_m","selection_rmse_m","support_cell_m","sample_basis","inlier_fraction")} for name,fit in b.get("fits",{}).items()},
+            "shell_reason":b.get("shell",{}).get("reason"),
             "multisource_failure":b.get("multisource_roof_attempt",{}).get("reason"),
             "segmented_failure":p.get("segmented_roof_attempt",{}).get("reason")})
     return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
@@ -133,6 +135,14 @@ def checkpoint(path,report):
     tmp=path.with_suffix('.tmp')
     tmp.write_text(json.dumps(report,indent=2,allow_nan=False)+'\n')
     os.replace(tmp,path)
+
+def replay_osm_snapshot(replay,archive_sha,request_url):
+    prior=json.loads((replay/"area-report.json").read_text())
+    if prior["archive_sha256"]!=archive_sha or prior["osm"]["request_url"]!=request_url:
+        raise ValueError("replay archive or OSM request mismatch")
+    raw=(replay/"osm-source.json").read_bytes()
+    if sha256_bytes(raw)!=prior["osm"]["raw_sha256"]:raise ValueError("replay OSM digest mismatch")
+    return raw
 
 def probe(archive,output,*,osm_replay=None):
     with TemporaryDirectory() as temp,zipfile.ZipFile(archive) as z:
@@ -147,12 +157,7 @@ def probe(archive,output,*,osm_replay=None):
         contract=osm_contract(bounds)
         replay=None if osm_replay is None else osm_replay/archive.stem
         if replay is not None:
-            prior=json.loads((replay/"area-report.json").read_text())
-            if prior["archive_sha256"]!=digest(archive) or prior["osm"]["request_url"]!=contract.request_url:
-                raise ValueError("replay archive or OSM request mismatch")
-            raw=(replay/"osm-source.json").read_bytes()
-            import hashlib
-            if hashlib.sha256(raw).hexdigest()!=prior["osm"]["raw_sha256"]:raise ValueError("replay OSM digest mismatch")
+            raw=replay_osm_snapshot(replay,digest(archive),contract.request_url)
             acquired=acquire_source(contract,root/"osm-cache",fetcher=lambda url,timeout:raw)
         else:
             acquired=acquire_source(contract,root/"osm-cache",timeout=60)
