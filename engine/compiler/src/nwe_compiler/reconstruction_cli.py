@@ -156,7 +156,8 @@ def compile_candidate(manifest, root, *, grid_output=None):
     nhm,negative=relative_height(ground["height"],top["height"])
     features=json.loads(paths["footprints"].read_text(encoding="utf-8"))
     if features.get("type")!="FeatureCollection": raise ValueError("GeoJSON FeatureCollection required")
-    temporal_control=control_alignment(grid,surface.get("photogeometry"),terrain.get("lidar"),features) if temporal_enabled else {"status":"disabled"}
+    control_support=max([1.,grid.cell,*provenance.get("photogeometry",{}).get("normalization",{}).get("native_pixel_size_m",[])])
+    temporal_control=control_alignment(grid,surface.get("photogeometry"),terrain.get("lidar"),features,support_m=control_support) if temporal_enabled else {"status":"disabled"}
     raw_surface_conflict=top["conflict"].copy() if temporal_enabled else None
     temporal_surface_mask=np.zeros(grid.shape,bool) if temporal_enabled else None
     def ground_at(x,y):
