@@ -60,7 +60,7 @@ class PointFacadeIndex:
                 supported=min(area,len(bins)*(length/n)*cell)
                 rec.update(supported_area_m2=float(supported),coverage=float(supported/area),
                            median_offset_m=float(np.median(off)),coherent_points=len(q),
-                           status="observed-wall-support" if supported/area>=.55 else "insufficient-wall-support")
+                           status="point-wall-support-candidate" if supported/area>=.55 else "insufficient-wall-support")
                 retained+=len(q)
                 if retained>max_points:raise ValueError("point facade patch budget exceeded")
                 # Retain original XYZ, not projected or reconstructed wall planes.
