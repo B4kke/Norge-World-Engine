@@ -541,3 +541,47 @@ in this phase. Actual local candidate tree_diagnostics and runtime
 matching diagnostics are required to confirm root cause and visualize
 improvements. Synthetic tests and baseline passed on 368d041
 (run 49575290523 and 49575290776), 36 tests. Final 36 reconstruction tests including LAZ compiler and evidence-only GLB integration passed on 675a33f (run 49575594849). Baseline on that commit: success.
+
+
+## Phase 11: closed preview alternatives instead of floating roofs
+
+User's local Ramstad preview at 8b4fc7d showed two closed shells and four
+yellow open observed roof patches. Those patches are diagnostic evidence,
+not finished buildings. The actual six building records and raw data were
+not available to this agent.
+
+Set complete_building_previews=true in the manifest to attempt a separate
+single-source completion for each footprint without a valid shell.
+The photogeometry fine surface is the explicit source; all original
+source conflicts, selected sources, and building statuses remain unchanged.
+Ground is a robust plane fitted only to a narrow exterior perimeter band,
+with distributed perimeter support, p95 residual <=0.35 m and slope <=0.6.
+It is an inferred foundation, not a measurement under the building.
+Roof coverage must be >=75%, at least 20 samples, and no boundary gap
+>0.75 m. Original interior cell elevations are preserved; boundary
+elevations are bounded local robust plane estimates. Local XY Delaunay
+triangulation is clipped by whole-triangle footprint containment and
+must cover the entire footprint, including exclusion of holes. Reject
+long edges (>1.5 m), unsupported triangle centers, excessive elevation
+jumps, unstable boundary planes, and non-manifold shells. This is not
+a constrained triangulation algorithm; concave footprints can be rejected.
+Walls and floor remain inferred. Stepped or occluded roofs can still fail;
+no arbitrary flat roof or generic volume is substituted.
+
+The candidate records preview_completion, including original status,
+source, normalization, rejection reason or closed shell. A preview
+alternative is not admission into the production scene.
+
+```sh
+python -m nwe_compiler.reconstruction_cli manifest.json candidate.json --grid-output grids
+python -m nwe_compiler.reconstruction_scene candidate.json closed-building-preview.glb --completed-preview
+```
+
+The completed-preview export includes existing valid shells and explicit
+completion alternatives, but no floating roof/facade evidence patches,
+canopy envelopes or terrain. It retains the original building status and
+completion_hypothesis in mesh metadata; neutral materials are illustrative.
+Use the previous tree runtime plan separately, and keep the same viewer
+and camera. The legacy exporter and approved asset path remain unchanged.
+If no building passes the gates, the exporter fails rather than inventing
+a complete town. Real Ramstad coverage and appearance remain unverified.
