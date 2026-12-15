@@ -9,7 +9,9 @@ from shapely.geometry import Polygon, mapping
 from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from nwe_compiler.reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 from nwe_compiler.reconstruction_vegetation import canopy_candidates, individual_crowns
-from nwe_compiler.reconstruction_appearance import sample_roof_colour
+from nwe_compiler.reconstruction_appearance import sample_roof_colour, aligned_rgb
+from nwe_compiler.reconstruction_facade import FacadeIndex
+from nwe_compiler.reconstruction_cover import source_cover, surface_evidence
 from nwe_compiler.reconstruction_photogeometry import rasterize_mesh, read_mesh
 from nwe_compiler.reconstruction_ingest import read_las_tile, align_raster
 from nwe_compiler.reconstruction_cli import compile_candidate, digest
@@ -229,10 +231,60 @@ class ReconstructionTests(unittest.TestCase):
                 self.assertEqual(colour["median_srgb"],[155,70,48])
                 self.assertEqual(colour["status"],"observed-image-colour")
                 self.assertGreater(colour["coverage"],.95)
+                rgb,valid=aligned_rgb(ds,source,Grid(611000,6678000,1,20,20))
+                self.assertTrue(valid.all())
+                self.assertEqual(rgb[:,1,1].tolist(),[155,70,48])
                 conventional=sample_roof_colour(ds,{**source,"image_geometry":"conventional-ortho"},p)
                 self.assertEqual(conventional["roof_alignment"],"roof-displacement-possible")
                 self.assertEqual(sample_roof_colour(ds,source,box(611100,6677900,611110,6677910))["status"],"outside-image")
                 with self.assertRaises(ValueError): sample_roof_colour(ds,{**source,"color_encoding":"unknown"},p)
+
+    def test_facade_support(self):
+        from shapely.geometry import box
+        p=box(611000,6677990,611010,6678000)
+        v=np.array([[0,0,100],[10,0,100],[10,0,110],[0,0,110],
+                    [0,3,110],[10,3,110]])+np.array([611000,6677990,0])
+        t=np.array([[0,1,2],[0,2,3],[0,1,2],[2,3,4],[2,4,5]])
+        rgb=np.tile(np.array([180,130,90],np.uint8),(len(v),1))
+        index=FacadeIndex(v,t,vertex_rgb=rgb)
+        self.assertEqual(index.selected_count,3)
+        walls=index.measure(p,lambda x,y:100,lambda x,y:110)
+        supported=[w for w in walls if w["status"]=="observed-wall-support"]
+        self.assertEqual(len(supported),1)
+        wall=supported[0]
+        self.assertAlmostEqual(wall["coverage"],1.)
+        self.assertAlmostEqual(wall["supported_area_m2"],100.)
+        self.assertEqual(wall["observed_vertex_colour_srgb"],[180,130,90])
+        self.assertEqual(wall["source_triangles"],3)
+        self.assertEqual(len([w for w in walls if w["status"]=="insufficient-wall-support"]),3)
+        self.assertTrue(all(w["status"]=="unresolved-height" for w in index.measure(p,lambda x,y:None,lambda x,y:110)))
+        half=FacadeIndex(v,np.array([[0,1,2]]))
+        self.assertAlmostEqual(max(w["coverage"] for w in half.measure(p,lambda x,y:100,lambda x,y:110)),.5)
+
+    def test_cover_evidence(self):
+        from shapely.geometry import box,mapping
+        g=Grid(0,10,1,10,10)
+        def feature(ident,label,p):
+            return {"type":"Feature","id":ident,"properties":{"surface":label},"geometry":mapping(p)}
+        collection={"type":"FeatureCollection","features":[feature("a","asphalt",box(0,0,6,10)),
+                    feature("b","grass",box(4,0,8,10)),feature("c","asphalt",box(0,0,3,10)),
+                    feature("d","unknown",box(8,0,10,10))]}
+        codes,count,report=source_cover(g,collection)
+        self.assertEqual(codes[0].tolist(),[1,1,1,1,-1,-1,3,3,0,0])
+        self.assertEqual(count[0].tolist(),[1,1,1,1,2,2,1,1,0,0])
+        self.assertEqual(report["ignored_feature_ids"],["d"])
+        h=np.zeros(g.shape);h[0,0]=5;h[0,9]=np.nan
+        rgb=np.zeros((3,*g.shape),np.uint8);rgb[:,0,6]=[45,110,35]
+        valid=np.ones(g.shape,bool);valid[0,6]=False
+        e=surface_evidence(h,codes,rgb=rgb,rgb_valid=valid)
+        self.assertEqual(e[0,0],18)
+        self.assertEqual(e[0,6],1)
+        valid[0,6]=True
+        e=surface_evidence(h,codes,rgb=rgb,rgb_valid=valid)
+        self.assertEqual(e[0,6],5)
+        self.assertEqual(e[0,9],0)
+        reversed_collection={**collection,"features":list(reversed(collection["features"]))}
+        np.testing.assert_array_equal(source_cover(g,reversed_collection)[0],codes)
 
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -269,9 +321,13 @@ class ReconstructionTests(unittest.TestCase):
             np.savez(root/"photo.npz",vertices=v,triangles=t)
             manifest["sources"]["photogeometry"].update(path="photo.npz",sha256=digest(root/"photo.npz"),
                 mesh_axes="east,north,up",mesh_units="m",mesh_origin=[611000,6678000,0])
+            manifest["measure_facades"]=True
+            manifest["measure_surface_evidence"]=True
             mesh_candidate=compile_candidate(manifest,root,grid_output=root/"mesh-grids")
             self.assertEqual(mesh_candidate["buildings"][0]["status"],"inferred")
             self.assertIn("photogeometry_vertical_spread",mesh_candidate["grid_artifacts"])
+            self.assertIn("surface_evidence_bits",mesh_candidate["grid_artifacts"])
+            self.assertIn("facade_support",mesh_candidate["buildings"][0])
             self.assertEqual(mesh_candidate["sources"]["photogeometry"]["normalization"]["covered_cells"],1280)
             manifest["sources"]["dom"]["sha256"]="0"*64
             with self.assertRaisesRegex(ValueError,"digest mismatch"): compile_candidate(manifest,root)
