@@ -113,3 +113,57 @@ export function curbLayout(features){
   return layout.map(f=>f.source_type_id===9&&f.placement==='estimated-width-offset'&&caps.has(f.source_object_id)
     ?{...f,points:caps.get(f.source_object_id),placement:'estimated-refuge-cap'}:f);
 }
+
+// Derive missing pavement/kerb only along a mapped Fortau centreline.
+// No inference from a bare road or a detached cycleway. Source kerbs win.
+export function missingSidewalkDetails(paths,features,bounds){
+  const roads=[],curbs=[],walks=[],result=[];
+  const [w,s,e,n]=bounds;
+  const add=(target,points,width=0)=>{for(let i=1;i<(points?.length??0);i++){
+    const a=points[i-1],b=points[i],dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+    if(length>.05)target.push({a,b,dx:dx/length,dy:dy/length,length,width});
+  }};
+  const distance=(p,q)=>{
+    const t=Math.max(0,Math.min(q.length,(p[0]-q.a[0])*q.dx+(p[1]-q.a[1])*q.dy));
+    return Math.hypot(p[0]-q.a[0]-t*q.dx,p[1]-q.a[1]-t*q.dy);
+  };
+  for(const p of paths)if(['Enkel bilveg','Kanalisert veg','Rundkjøring','source-width-overlay'].includes(p.road_type))
+    add(roads,p.points,Math.max(2,Math.min(12,Number(p.width_m)||4.6)));
+  for(const f of features){
+    if(f.source_type_id===9)add(curbs,f.points);
+    if(f.source_type_id===48)add(walks,f.points);
+  }
+  const inside=p=>p[0]>=w+.2&&p[0]<=e-.2&&p[1]>=s+.2&&p[1]<=n-.2;
+  for(const path of paths){
+    if(path.road_type!=='Fortau')continue;
+    const width=Math.max(1,Math.min(4,Number(path.width_m)||1.8));
+    const segments=[];add(segments,path.points,width);
+    for(const q of segments){
+      // Subdivision also prevents a long source segment from bridging a junction.
+      const count=Math.ceil(q.length/3);
+      for(let i=0;i<count;i++){
+        const a=[q.a[0]+q.dx*q.length*i/count,q.a[1]+q.dy*q.length*i/count];
+        const b=[q.a[0]+q.dx*q.length*(i+1)/count,q.a[1]+q.dy*q.length*(i+1)/count];
+        const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+        if(!inside(a)||!inside(b))continue;
+        // Do not elevate a mapped footway crossing a vehicle carriageway.
+        if([a,mid,b].some(p=>roads.some(r=>distance(p,r)<r.width/2+.12)))continue;
+        if(!walks.some(r=>distance(mid,r)<.8)){
+          result.push({source_type_id:48,geometry_type:'line',points:[a,b],
+            properties:{Bredde:width},placement:'derived-mapped-sidewalk'});
+        }
+        const adjacent=roads.filter(r=>Math.abs(q.dx*r.dx+q.dy*r.dy)>.82&&
+          distance(mid,r)<r.width/2+width/2+1.25).sort((a,b)=>distance(mid,a)-distance(mid,b))[0];
+        if(!adjacent)continue;
+        const side=distance([mid[0]-q.dy,mid[1]+q.dx],adjacent)<distance([mid[0]+q.dy,mid[1]-q.dx],adjacent)?1:-1;
+        const offset=p=>[p[0]-q.dy*side*width/2,p[1]+q.dx*side*width/2];
+        const edge=[offset(a),offset(b)],center=offset(mid);
+        if(!edge.every(inside)||curbs.some(r=>distance(center,r)<.75)||
+          [...edge,center].some(p=>roads.some(r=>distance(p,r)<r.width/2-.08)))continue;
+        result.push({source_type_id:9,geometry_type:'line',points:edge,
+          properties:{Materialtype:'Betong'},placement:'derived-mapped-sidewalk-kerb'});
+      }
+    }
+  }
+  return result;
+}
