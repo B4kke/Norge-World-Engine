@@ -69,6 +69,7 @@ class TerrainTests(unittest.TestCase):
         self.assertLessEqual(error,.025+1e-8)
         self.assertLessEqual(mesh["report"]["vertical_error_bound_m"],.025)
         self.assertLess(mesh["report"]["triangles"],mesh["report"]["reference_triangles"])
+        print("protected ditch/step terrain",mesh["report"],"sample error",error)
         for rr,cc in np.argwhere(mask):
             x=g.west+(cc+.5)*g.cell;y=g.north-(rr+.5)*g.cell
             match=np.isclose(mesh["vertices"][:,0],x,rtol=0,atol=1e-8)&np.isclose(mesh["vertices"][:,1],y,rtol=0,atol=1e-8)
@@ -86,6 +87,48 @@ class TerrainTests(unittest.TestCase):
         again=adaptive_terrain(g,z,tolerance_m=.02)
         np.testing.assert_array_equal(mesh["vertices"],again["vertices"])
         np.testing.assert_array_equal(mesh["triangles"],again["triangles"])
+
+    def test_continuous_error_and_cli(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import json
+        from nwe_compiler.reconstruction_cli import digest
+        from nwe_compiler.reconstruction_terrain import main
+        g=Grid(0,10,.2,31,35)
+        r,c=np.indices(g.shape);z=100+.12*np.sin(c/5)*np.cos(r/8)
+        mesh=adaptive_terrain(g,z,tolerance_m=.025)
+        # Sample continuous positions inside every output triangle and
+        # compare against the original NW-SE piecewise linear reference.
+        points=mesh["vertices"][mesh["triangles"]]
+        rng=np.random.default_rng(921)
+        weights=rng.dirichlet([1,1,1],size=(len(points),16))
+        sample=np.einsum("nki,nij->nkj",weights,points).reshape(-1,3)
+        rr=(g.north-sample[:,1])/g.cell-.5;cc=(sample[:,0]-g.west)/g.cell-.5
+        i=np.clip(np.floor(rr).astype(int),0,g.height-2)
+        j=np.clip(np.floor(cc).astype(int),0,g.width-2)
+        v=rr-i;u=cc-j
+        a=z[i,j];b=z[i+1,j];d=z[i+1,j+1];e=z[i,j+1]
+        expected=np.where(v>=u,a+(b-a)*v+(d-b)*u,a+(e-a)*u+(d-e)*v)
+        error=float(np.max(np.abs(sample[:,2]-expected)))
+        self.assertLessEqual(error,mesh["report"]["vertical_error_bound_m"]+1e-8)
+        print("continuous terrain error",error,"triangles",mesh["report"]["triangles"],"reference",mesh["report"]["reference_triangles"])
+        with TemporaryDirectory() as t:
+            root=Path(t);np.save(root/"ground.npy",z)
+            candidate={"status":"EXPERIMENT_ONLY","horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
+                       "grid":g.__dict__,"grid_artifacts":{"ground_candidate":{"file":"ground.npy","sha256":digest(root/"ground.npy")}}}
+            p=root/"candidate.json";p.write_text(json.dumps(candidate))
+            with patch("sys.argv",["terrain",str(p),str(root),str(root/"out")]): main()
+            report=json.loads((root/"out"/"report.json").read_text())
+            self.assertEqual(report["mesh_sha256"],digest(root/"out"/"terrain.npz"))
+            with np.load(root/"out"/"terrain.npz",allow_pickle=False) as data:
+                self.assertEqual(len(data["triangles"]),report["triangles"])
+            with patch("sys.argv",["terrain",str(p),str(root),str(root/"out")]):
+                with self.assertRaisesRegex(ValueError,"overwrite"): main()
+            candidate["grid_artifacts"]["ground_candidate"]["sha256"]="0"*64
+            p.write_text(json.dumps(candidate))
+            with patch("sys.argv",["terrain",str(p),str(root),str(root/"bad")]):
+                with self.assertRaisesRegex(ValueError,"hash mismatch"): main()
 
     def test_shared_tile_edge(self):
         g1=Grid(0,10,.2,33,33);g2=Grid(32*.2,10,.2,33,33)
