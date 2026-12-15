@@ -163,3 +163,43 @@ No generated candidate data is promoted automatically. New paginated
 road artifact version is recognized explicitly by preview staging/runtime;
 legacy pinned artifact remains accepted. Verify both browser backends
 and exact route matches before deployment.
+
+### Driver state and traffic flow – follow-up
+
+NPCs now use a bounded 60 Hz movement state, separate bus approach/dwell/served
+phases (five seconds at rest, simulated timetable), route-arc headway and
+a deterministic ticket reservation for the existing single-lane roundabout.
+The reservation includes the front and rear vehicle extents and the player's
+car near the admitted circulating arc. It is deliberately conservative and
+is not a general legally classified junction manager.
+
+Actual near-LOD Lamp_Amber primitives are split by vehicle-local X; each
+side has an independent material and simulation-clock flash. A right-turn
+exit intent is inferred from the final part of the existing ring arc.
+The exact previous exit location is not yet derived from a junction graph;
+no claim of full § 14 signalling coverage. Far road LODs do not expose
+separate amber geometry. Brake lights and original vehicle geometry remain.
+The regression test reads all six committed detailed GLB files and rejects
+ambiguous amber triangles. A browser capture is still required.
+
+Pedestrian traffic contacts now include estimated velocity along their
+simulated walking path. The safety model predicts entry into the vehicle
+corridor; a stationary pedestrian outside the corridor is not automatically
+treated as an obstacle. This is collision avoidance, not a complete
+crosswalk-intention or legal right-of-way classifier.
+
+Routes still terminate at their authored endpoints. A vehicle stops at the
+terminal and only recycles if both ends are outside the visible radius,
+the spawn is clear, and nearby pedestrians/player are not endangered.
+No visible endpoint teleport or invented U-turn. A player observing a
+terminal can see stopped vehicles accumulate: a connected lane graph is
+the correct next solution. Wheel movement uses cumulative odometer rather
+than resetting at route recycle. Runtime diagnostics expose queued,
+occupied, bus dwell, signal-capable, signalling and terminal actors.
+
+Legal reference: [SVV roundabout guidance](https://www.vegvesen.no/trafikkinformasjon/trafikksikkerhet/trafikkregler/kjoring-i-rundkjoringer/);
+[trafikkreglene §§ 5, 7, 9, 13, 14](https://lovdata.no/dokument/SF/forskrift/1986-03-21-747).
+Neither ordinary right-hand priority nor stop signs, signal phases,
+bus pull-out priority, arbitrary one-way routing or all turning restrictions
+are implemented here. These require classified, directed road movements,
+not nearest geometry or fabricated signal timings.
