@@ -48,7 +48,10 @@ def object_candidates(collection,grid,ground_at,*,blocked=None):
         # The caller must supply actual clearance evidence to admit it.
         if blocked is None:
             result.append({**rec,"status":"needs-clearance","reason":"clearance-not-evaluated"});continue
-        if blocked(x,y,math.hypot(dims["width_m"],dims["depth_m"])/2):
+        clearance=blocked(x,y,math.hypot(dims["width_m"],dims["depth_m"])/2)
+        if clearance is None:
+            result.append({**rec,"status":"needs-clearance","reason":"outside-clearance-coverage"});continue
+        if clearance:
             result.append({**rec,"reason":"source-position-conflicts-with-clearance"});continue
         result.append({**rec,"status":"fit-candidate","authority":"source-dimensions-and-position-with-candidate-clearance"})
     return sorted(result,key=lambda r:r["source_id"])
@@ -85,3 +88,28 @@ def deform_object(vertices,record):
     a=v[:,0]*d["width_m"];b=v[:,1]*d["depth_m"]
     x=a*math.cos(yaw)+b*math.sin(yaw);y=-a*math.sin(yaw)+b*math.cos(yaw)
     return np.column_stack((x,y,v[:,2]*d["height_m"]))+np.asarray(record["position_enu_m"])
+
+
+def clearance_checker(collection):
+    """Explicit surveyed/mapped coverage and exclusion polygons.
+
+    Unknown outside coverage is not clear. Exclusions may describe road
+    pavement, buildings or other forbidden space; their authority is external.
+    """
+    from shapely.geometry import Point
+    from shapely.ops import unary_union
+    if collection.get("type")!="FeatureCollection": raise ValueError("invalid clearance collection")
+    coverage=[];exclusion=[]
+    for f in collection["features"]:
+        g=shape(f["geometry"]);role=f.get("properties",{}).get("role")
+        if not g.is_valid or g.is_empty or g.geom_type not in ("Polygon","MultiPolygon") or role not in ("coverage","exclusion"):
+            raise ValueError("invalid clearance feature")
+        (coverage if role=="coverage" else exclusion).append(g)
+    domain=unary_union(coverage);blocked=unary_union(exclusion)
+    def check(x,y,r):
+        # Circumscribed polygon, rather than an inscribed approximation of
+        # the circle; conservatively includes the object's bounding disk.
+        disk=Point(x,y).buffer(r/math.cos(math.pi/64),quad_segs=16)
+        if not domain.covers(disk): return None
+        return bool(blocked.intersects(disk))
+    return check
