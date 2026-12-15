@@ -64,3 +64,20 @@ export function vehicleObstacleTarget(gap,leadSpeed,policy,ownSpeed){
   const desired=lead+(gap-2-ownSpeed*policy.headway)/Math.max(1,policy.headway);
   return Math.max(0,Math.min(safe,desired));
 }
+
+export function splitLampTriangles(index,vertexCount,xAt){
+  const count=index?index.length:vertexCount;
+  if(count%3!==0)return null;
+  const sides={left:[],right:[]};
+  for(let i=0;i<count;i+=3){
+    const tri=[0,1,2].map(j=>index?index[i+j]:i+j);
+    const xs=tri.map(xAt);
+    // Reject shared/ambiguous geometry rather than flashing both sides.
+    if(xs.some(x=>!Number.isFinite(x))||!(xs.every(x=>x<-.05)||xs.every(x=>x>.05)))return null;
+    sides[xs[0]<0?'left':'right'].push(...tri);
+  }
+  return sides.left.length&&sides.right.length?sides:null;
+}
+export function signalOn(side,requested,clock){
+  return side===requested&&Number.isFinite(clock)&&Math.floor(clock*2)%2===0;
+}
