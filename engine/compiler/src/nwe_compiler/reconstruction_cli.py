@@ -30,6 +30,7 @@ from .reconstruction_asset_fit import fit_tree_assets
 from .reconstruction_object_fit import object_candidates, building_fidelity, clearance_checker
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 from .reconstruction_temporal import acquisition_epochs, control_alignment, roof_epoch_decision, crown_epoch_check
+from .reconstruction_spatial_control import SpatialGroundControl
 
 def digest(path):
     h=hashlib.sha256()
@@ -81,9 +82,26 @@ def compile_candidate(manifest, root, *, grid_output=None):
             provenance[name].update(image_geometry=source["image_geometry"],color_encoding=source["color_encoding"],rgb_bands=bands)
     def raster(name):
         if sources[name].get('alignment'):
-            a,report=align_raster(paths[name],grid,sources[name]);provenance[name]['normalization']=report;return a
-        with rasterio.open(paths[name]) as ds: check_crs(ds.crs,sources[name])
-        a=load_raster(paths[name],grid);provenance[name]['normalization']={'horizontal_transform':'identity','resampling':'none','native_pixel_size_m':[grid.cell,grid.cell]};return a
+            a,report=align_raster(paths[name],grid,sources[name])
+        else:
+            with rasterio.open(paths[name]) as ds: check_crs(ds.crs,sources[name])
+            a=load_raster(paths[name],grid)
+            report={'horizontal_transform':'identity','resampling':'none','native_pixel_size_m':[grid.cell,grid.cell]}
+        declared=sources[name].get("native_resolution")
+        if declared is not None:
+            if not isinstance(declared,dict) or set(declared)!={"pixel_size_m","evidence"} or not isinstance(declared["evidence"],str) or not declared["evidence"].strip():
+                raise ValueError("invalid native resolution provenance: "+name)
+            size=np.asarray(declared["pixel_size_m"],float)
+            if size.shape!=(2,) or not np.isfinite(size).all() or np.any(size<=0):
+                raise ValueError("invalid native resolution: "+name)
+            loaded=np.asarray(report["native_pixel_size_m"],float)
+            report["input_pixel_size_m"]=loaded.tolist()
+            report["declared_original_pixel_size_m"]=size.tolist()
+            report["native_resolution_evidence"]=declared["evidence"]
+            report["native_pixel_size_m"]=np.maximum(loaded,size).tolist()
+            report["upsampled"]=bool(grid.cell<max(report["native_pixel_size_m"])-1e-9)
+        provenance[name]['normalization']=report
+        return a
     terrain={}; surface={}; roof_sources={}
     if "dtm" in paths: terrain["dtm"]=raster("dtm")
     if "dom" in paths:
@@ -158,6 +176,8 @@ def compile_candidate(manifest, root, *, grid_output=None):
     if features.get("type")!="FeatureCollection": raise ValueError("GeoJSON FeatureCollection required")
     control_support=max([1.,grid.cell,*provenance.get("photogeometry",{}).get("normalization",{}).get("native_pixel_size_m",[])])
     temporal_control=control_alignment(grid,surface.get("photogeometry"),terrain.get("lidar"),features,support_m=control_support) if temporal_enabled else {"status":"disabled"}
+    spatial_enabled=temporal_enabled and manifest.get("spatial_temporal_control",True) is True
+    spatial_control=SpatialGroundControl(grid,surface.get("photogeometry"),terrain.get("lidar"),features,lidar_surface=surface.get("lidar"),support_m=control_support) if spatial_enabled else None
     raw_surface_conflict=top["conflict"].copy() if temporal_enabled else None
     temporal_surface_mask=np.zeros(grid.shape,bool) if temporal_enabled else None
     def ground_at(x,y):
@@ -236,9 +256,11 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 if facade_index is not None:
                     record['facade_support']=facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y),retain_patches=manifest.get('retain_facade_patches') is True)
         if temporal_enabled:
-            decision=roof_epoch_decision(epochs,temporal_control,inside,
+            local_control=spatial_control.at(geom.centroid.x,geom.centroid.y) if spatial_control is not None else temporal_control
+            decision=roof_epoch_decision(epochs,local_control,inside,
                 {k:v[r0:r1,c0:c1] for k,v in surface.items()},ground["height"][r0:r1,c0:c1],fits,
                 model_conflicts=record.get("model_disagreement_rmse_m",[]) if record["status"]=="source-conflict" else [])
+            decision["ground_control"]=local_control
             record["temporal_selection"]=decision
             if decision["status"] in ("prefer-newer-photo","withhold-historical-roof"):
                 record["pre_temporal_status"]=record["status"]
@@ -326,8 +348,11 @@ def compile_candidate(manifest, root, *, grid_output=None):
     if temporal_enabled:
         by_id={c["crown_id"]:c for c in crowns}
         for profile in tree_records:
-            profile["temporal_check"]=crown_epoch_check(grid,by_id[profile["crown_id"]],profile,
-                surface.get("photogeometry"),ground["height"],epochs,temporal_control)
+            crown=by_id[profile["crown_id"]]
+            local_control=spatial_control.at(*crown["apex_xy"]) if spatial_control is not None else temporal_control
+            profile["temporal_check"]=crown_epoch_check(grid,crown,profile,
+                surface.get("photogeometry"),ground["height"],epochs,local_control)
+            profile["temporal_check"]["ground_control"]=local_control
     cover_grids={}; cover_report={}
     if "landcover" in paths or manifest.get("measure_surface_evidence") is True or manifest.get("prepare_ground_materials") is True:
         if "landcover" in paths:
@@ -383,6 +408,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
     grids={**mesh_grids,**cover_grids,**tree_grids,**raw_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
     temporal_report={"enabled":temporal_enabled,"acquisition":epochs,"ground_control":temporal_control,
         "authority":"experimental-feature-specific-epoch-policy-not-source-promotion"}
+    if spatial_control is not None:
+        grids.update(ground_control_residual=spatial_control.residual,ground_control_mask=spatial_control.mask)
+        temporal_report["spatial_ground_control"]=spatial_control.report
+    temporal_report["spatial_enabled"]=spatial_enabled
     if temporal_enabled:
         grids.update(surface_original_conflict=raw_surface_conflict,surface_temporal_selection=temporal_surface_mask)
         temporal_report.update(resolved_surface_cells=int(temporal_surface_mask.sum()),
