@@ -1,0 +1,22 @@
+name: open-geodata
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install numpy rasterio pyproj 'shapely>=2,<3'
+      - run: python -m unittest discover -s tools/geo -p test_compile_open_geodata.py
+        env:
+          PYTHONPATH: engine/compiler/src:tools/geo
+      - run: node apps/world-viewer/test_open_geodata.mjs
