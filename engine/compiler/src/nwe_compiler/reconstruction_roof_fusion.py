@@ -192,3 +192,28 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
     report["admitted_donor_cells"]=int((codes>1).sum())
     report["anchor_roof_cells"]=int(roof.sum())
     return local,out,g,codes,report,sl
+
+
+def audit_fused_roof(grid,heights,codes,completion):
+    """Final descriptive residual check per actual contributing cell source.
+
+    Not an independent survey or independent holdout; complements the
+    model's existing spatial holdout and prevents the mixed objective
+    hiding a poorly represented sensor.
+    """
+    model=completion["model_parameters"]
+    hinges=completion["model_hinges"];origin=np.asarray(model["origin_xy"]);coef=np.asarray(model["coefficients"])
+    results={}
+    for code in sorted(np.unique(codes)):
+        if code==0:continue
+        r,c=np.nonzero(codes==code)
+        xy=np.column_stack((grid.west+(c+.5)*grid.cell,grid.north-(r+.5)*grid.cell))-origin
+        prediction=model["z_origin"]+coef[0]+xy@coef[1:3]
+        for i,h in enumerate(hinges):
+            prediction+=coef[i+3]*np.maximum(xy@np.asarray(h["normal"])-h["offset_m"],0)
+        residual=np.abs(prediction-heights[r,c])
+        if not np.isfinite(residual).all():raise ValueError("invalid fused roof support")
+        results[str(int(code))]={"cells":len(r),"rmse_m":float(np.sqrt(np.mean(residual**2))),
+            "absolute_p90_m":float(np.quantile(residual,.9))}
+    return {"status":"consistent" if results and all(v["absolute_p90_m"]<=.35 for v in results.values()) else "inconsistent",
+            "authority":"final-model-per-source-residual-not-independent-holdout","source_residuals":results}
