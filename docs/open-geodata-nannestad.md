@@ -203,3 +203,41 @@ Neither ordinary right-hand priority nor stop signs, signal phases,
 bus pull-out priority, arbitrary one-way routing or all turning restrictions
 are implemented here. These require classified, directed road movements,
 not nearest geometry or fabricated signal timings.
+
+
+### PR 90 follow-up: mapped road travel and street repairs
+
+- `roadNetwork.mjs` builds a bounded directed traversal graph from admitted
+  vehicle centrelines; width overlays inform width and source IDs but do
+  not add duplicate graph edges. Shared vertices snap within 0.3 m;
+  ordinary line crossings are not joined. Explicit private/no-access and
+  one-way fields are honored if present. Supplemental 573/977/856
+  sequence matches are conservatively excluded pending full restriction
+  interpretation. The pinned data does not prove all road directions,
+  grade separation, parking aisles, access or intersection priority.
+- Up to 26 extra network trips are distributed across 110 m cells; existing
+  bus and roundabout trips remain. Route continuation preserves arc length
+  and existing collision logic, with a conservative terminal stop if no
+  non-reversing successor exists. No new general roundabout traversal,
+  guaranteed full coverage, parking-bay navigation or safe U-turns yet.
+  Explicitly mapped parking aisles receive low selection weight and a
+  10 km/h simulated advisory, not a registered legal speed. Diagnostics
+  expose network nodes, directed edges and spawned network actors.
+- Missing raised sidewalk strips and road-facing kerbs are derived only
+  from mapped Fortau paths, preserving existing NVDB kerbs and skipping
+  carriageway overlaps. Dimensions and gaps are visual estimates.
+- Sign supports and faces prefer mapped road axes/widths over markings,
+  including unlinked signpoints; adjacent carriageway clearance is checked
+  with bounded same-side offsets. Remaining ambiguous candidates are
+  counted, not claimed exact. High graphics sign textures are sharper
+  procedural artwork, not official sign artwork.
+- Nannestad Torg: extend existing asphalt apron toward mapped OSM bus
+  station node 6373567073 (EPSG:25832 611547.73, 6677587.15). The
+  [terminal operator](https://www.kollektivterminaler.no/bussterminaler/nannestad-bussterminal/)
+  confirms paved platforms; the footprint is a presentation estimate,
+  not a surveyed boundary. Existing two shelter models also receive
+  terrain-following paved landings. NVDB 487 is added to the supplemental
+  acquisition inventory; other stops are not yet reconstructed from
+  individual source dimensions. No pinned dataset is silently promoted.
+- `test_road_network.mjs` is part of the viewer build; browser QA is
+  still required at Torg, roundabout, sidewalks and local road junctions.
