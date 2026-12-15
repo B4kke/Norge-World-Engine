@@ -28,12 +28,12 @@ OPEN_LICENSES = {"NLOD-1.0", "NLOD-2.0", "CC-BY-4.0", "CC0-1.0"}
 # accepted street-detail artifacts unchanged.
 TYPES = {79:"Stikkrenne/Kulvert",83:"Kum",103:"Fartsdemper",105:"Fartsgrense",
          241:"Vegdekke",540:"Trafikkmengde",39:"Rasteplass",
-         596:"Forkjørsveg",91:"Signalhode",573:"Svingerestriksjon",977:"Tillatt kjøreretning",856:"Trafikkreguleringer"}
+         596:"Forkjørsveg",91:"Signalhode",573:"Svingerestriksjon",977:"Tillatt kjøreretning",856:"Trafikkreguleringer",487:"Holdeplassutrustning"}
 USAGE = {
     79:"source_only_drainage",83:"own_point_visual",103:"matched_npc_advisory",
     105:"matched_npc_speed_cap",241:"matched_npc_surface_policy",540:"matched_two_way_population",
     39:"source_only_rest_area",596:"source_only_priority",91:"source_only_signal",
-    573:"source_only_turn_restriction",977:"source_only_direction",856:"source_only_regulation",
+    573:"source_only_turn_restriction",977:"source_only_direction",856:"source_only_regulation",487:"source_only_stop_inventory",
 }
 DOMAINS = {"species": {"spruce":1,"pine":2,"broadleaf":3},
            "moisture":{"dry":1,"wet":2,"very_wet":3},
