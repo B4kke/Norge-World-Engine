@@ -86,7 +86,9 @@ def deform_tree(vertices,part,fit):
     # Stem centreline bends toward the lowest supported crown centre.
     t=v[trunk,2];center=root+(centers[0]-root)*t[:,None]
     out[trunk,:2]=center+v[trunk,:2]*fit["trunk_radius_m"]*(1-.55*t[:,None])
-    out[trunk,2]=z0+t*fit["crown_base_m"]
+    join_z=fit["anchor_ground_z_m"]+fit["crown_base_m"]
+    if join_z<=z0: raise ValueError("crown below root")
+    out[trunk,2]=z0+t*(join_z-z0)
     t=v[~trunk,2]
     h=fit["crown_base_m"]+t*(fit["crown_top_m"]-fit["crown_base_m"])
     # Slice heights were relative to apex ground, not root ground.
@@ -95,11 +97,30 @@ def deform_tree(vertices,part,fit):
     rx=np.interp(h,hs,[q["radius_major_m"] for q in s]);ry=np.interp(h,hs,[q["radius_minor_m"] for q in s])
     # Interpolate unoriented major axes via doubled angle to avoid flips.
     angle=np.deg2rad([q["azimuth_deg"] for q in s])
-    theta=.5*np.arctan2(np.interp(h,hs,np.sin(2*angle)),np.interp(h,hs,np.cos(2*angle)))
     # Keep azimuth branch continuous for asymmetric template geometry.
-    theta=np.unwrap(2*theta)/2 if len(theta) else theta
+    # Unwrap the ordered slice axes, not arbitrary vertex order.
+    axis=np.unwrap(2*angle)/2
+    theta=np.interp(h,hs,axis)
     a=v[~trunk,0]*rx;b=v[~trunk,1]*ry
     out[~trunk,0]=cx+a*np.sin(theta)-b*np.cos(theta)
     out[~trunk,1]=cy+a*np.cos(theta)+b*np.sin(theta)
     out[~trunk,2]=fit["anchor_ground_z_m"]+h
     return out
+
+
+def fit_tree_assets(profiles,crowns,ground_at,*,ground_is_inferred=None):
+    """Stable per-crown fit records. No asset library or species assumption."""
+    by_id={c["crown_id"]:c for c in crowns}
+    result=[]
+    for p in sorted(profiles,key=lambda p:p["crown_id"]):
+        if p["crown_id"] not in by_id: raise ValueError("profile without crown")
+        fit=tree_fit(p,by_id[p["crown_id"]])
+        if fit["status"]=="fit-candidate":
+            z=ground_at(*fit["root_xy"])
+            if z is None or not np.isfinite(z) or z>=fit["anchor_ground_z_m"]+fit["crown_base_m"]:
+                fit.update(status="unresolved",reason="missing-or-inconsistent-root-ground")
+            else:
+                fit["root_ground_z_m"]=float(z)
+                fit["root_ground_inferred"]=bool(ground_is_inferred(*fit["root_xy"])) if ground_is_inferred else None
+        result.append(fit)
+    return result
