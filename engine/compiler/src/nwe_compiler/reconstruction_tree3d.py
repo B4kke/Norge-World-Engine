@@ -36,6 +36,8 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns):
         if len(p)<40:
             result.append(record);continue
         apex=np.asarray(crown["apex_xy"]); xy=p[:,:2]-apex
+        ac=int(np.floor((apex[0]-grid.west)/grid.cell));ar=int(np.floor((grid.north-apex[1])/grid.cell))
+        anchor=float(g[ar,ac]) if 0<=ar<grid.height and 0<=ac<grid.width and np.isfinite(g[ar,ac]) else None
         height=float(np.quantile(z,.98))
         if height<2.5:
             result.append(record);continue
@@ -81,6 +83,7 @@ def tree_profiles(grid, xyz, classification, ground, labels, crowns):
         if len(middle)>=2 and len(upper)>=2 and np.median(middle)>.1:
             taper=float(np.median(upper)/np.median(middle))
         record.update(status="profiled" if len(supported)>=4 else "partial-profile",
+                      apex_xy=apex.tolist(),anchor_ground_z_m=anchor,
                       height_p98_m=height, height_p50_m=float(np.median(z)),
                       height_p10_m=float(np.quantile(z,.1)),
                       returns_per_m2=float(len(p)/max(crown["area_m2"],.01)),
