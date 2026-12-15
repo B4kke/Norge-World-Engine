@@ -22,6 +22,8 @@ from .reconstruction_raw_roof import RoofPointIndex
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from .reconstruction_vegetation import canopy_candidates, individual_crowns
 from .reconstruction_tree3d import tree_profiles
+from .reconstruction_asset_fit import fit_tree_assets
+from .reconstruction_object_fit import object_candidates, building_fidelity
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 
 def digest(path):
@@ -51,12 +53,12 @@ def compile_candidate(manifest, root, *, grid_output=None):
         resolution["coarser_than_suggested"]=grid.cell>resolution["suggested_grid_cell_m"]+1e-9
     high_detail=manifest.get("preserve_sparse_returns") is True or grid.cell<=.25
     min_count=1 if high_detail else 2
-    allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto","landcover"}
+    allowed={"dtm","dom","lidar","photogeometry","footprints","orthophoto","landcover","objects"}
     sources=manifest["sources"]
     if set(sources)-allowed or "footprints" not in sources: raise ValueError("invalid source set")
     paths={}; provenance={}
     for name,source in sorted(sources.items()):
-        if source.get("horizontal_crs") not in (("EPSG:25832",) if name in ("footprints","landcover") else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto","landcover") and source.get("vertical_datum")!="NN2000"):
+        if source.get("horizontal_crs") not in (("EPSG:25832",) if name in ("footprints","landcover","objects") else ("EPSG:25832","EPSG:25833")) or (name not in ("footprints","orthophoto","landcover","objects") and source.get("vertical_datum")!="NN2000"):
             raise ValueError("source datum/CRS missing or mismatched: "+name)
         if not all(isinstance(source.get(k),str) and source[k].strip() for k in ("dataset","snapshot","license","attribution","sha256")):
             raise ValueError("source provenance incomplete: "+name)
@@ -65,7 +67,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if actual!=source["sha256"]: raise ValueError("source digest mismatch: "+name)
         paths[name]=path
         provenance[name]={k:source[k] for k in ("dataset","snapshot","license","attribution","sha256","horizontal_crs")}
-        if name not in ("footprints","orthophoto"): provenance[name]["vertical_datum"]=source["vertical_datum"]
+        if name not in ("footprints","orthophoto","landcover","objects"): provenance[name]["vertical_datum"]=source["vertical_datum"]
         if name=="orthophoto":
             with rasterio.open(path) as ds: _,bands=validate_rgb(ds,source)
             provenance[name].update(image_geometry=source["image_geometry"],color_encoding=source["color_encoding"],rgb_bands=bands)
@@ -147,11 +149,12 @@ def compile_candidate(manifest, root, *, grid_output=None):
         col=int(np.floor((x-grid.west)/grid.cell)); row=int(np.floor((grid.north-y)/grid.cell))
         if 0<=row<grid.height and 0<=col<grid.width: return ground['height'][row,col]
         return None
-    buildings=[]; seen=set()
+    buildings=[]; seen=set();landmarks=set()
     for feature in features["features"]:
         ident=str(feature.get("id") or feature.get("properties",{}).get("source_id") or "")
         if not ident or ident in seen: raise ValueError("unique footprint ID required")
         seen.add(ident)
+        if feature.get("properties",{}).get("landmark") is True: landmarks.add(ident)
         geom=shape(feature["geometry"])
         if not isinstance(geom,Polygon) or not geom.is_valid or geom.is_empty:
             buildings.append({"source_id":ident,"status":"unsupported-footprint"});continue
@@ -266,11 +269,20 @@ def compile_candidate(manifest, root, *, grid_output=None):
         cover_report.update(evidence_bits={"1":"low surface","2":"tall surface","4":"green image appearance","8":"classified elevated vegetation","16":"low cover label with tall surface"},
                             source_conflict_cells=int((codes==-1).sum()),authority="source labels and independent evidence; no inferred material class")
     def finite_count(a): return int(np.isfinite(a).sum())
+    hybrid={}
+    if manifest.get("hybrid_asset_fitting") is True:
+        def root_inferred(x,y):
+            c=int(np.floor((x-grid.west)/grid.cell));r=int(np.floor((grid.north-y)/grid.cell))
+            return bool(inferred_mask[r,c]) if 0<=r<grid.height and 0<=c<grid.width else False
+        hybrid={"tree_fits":fit_tree_assets(tree_records,crowns,ground_at,ground_is_inferred=root_inferred),
+                "building_fidelity":[building_fidelity(b,landmark=b["source_id"] in landmarks) for b in sorted(buildings,key=lambda b:b["source_id"])],
+                "object_candidates":object_candidates(json.loads(paths["objects"].read_text(encoding="utf-8")),grid,ground_at) if "objects" in paths else [],
+                "authority":"experimental-fit-plan-not-runtime-admission"}
     grids={**mesh_grids,**cover_grids,**tree_grids,**raw_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"resolution":resolution,"crown_resolution":crown_resolution,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":manifest.get("profile_trees_3d") is True,"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":manifest.get("profile_trees_3d") is True,"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
