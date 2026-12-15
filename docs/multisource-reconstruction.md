@@ -656,3 +656,96 @@ is modified, no true albedo recovered. Without aligned RGB, geometry
 mask still exists; Frank can use it against the locally aligned
 photogeometry RGB texture. Renderer integration required. Poly Haven
 acquisition is separate PR92; material roles are presentation-only.
+
+
+## Phase 14: acquisition-aware multisource fusion (experimental)
+
+The old default is unchanged unless temporal_fusion=true. Snapshot names,
+file dates, download dates and dataset labels are not acquisition dates.
+Supply an explicitly verified acquisition interval for each actual source
+file or homogeneous tile, not a guessed year for an entire municipality.
+Example ONLY (synthetic dates, not verified Ramstad metadata):
+
+```json
+{
+  "temporal_fusion": true,
+  "sources": {
+    "lidar": {
+      "acquisition": {
+        "start": "2015-01-01",
+        "end": "2015-12-31",
+        "evidence": "Synthetic example: replace with actual acquisition metadata reference"
+      }
+    },
+    "photogeometry": {
+      "acquisition": {
+        "start": "2023-01-01",
+        "end": "2023-12-31",
+        "evidence": "Synthetic example: replace with actual acquisition metadata reference"
+      }
+    }
+  }
+}
+```
+
+Merge these fields into the existing source records; do not replace the
+required path/hash/CRS/datum/license fields. DOM needs its own acquisition
+interval, reflecting its underlying observations, if it contributes rival
+surface evidence. A composite interval must encompass every contributing
+survey. The compiler validates interval syntax/order and preserves the
+evidence reference but does not independently authenticate its claim.
+Unknown, overlapping or less than 365 days separated periods cannot grant
+photo priority. No automatic assumption of 2015/2023.
+
+Ground selection, conflict masks, local ground inference and native TIN
+remain unchanged. A conservative tile-wide cross-sensor consistency gate
+uses classified LiDAR ground and photo surface outside buffered building
+footprints (2m), no residual prefilter, median residual per spatial bin
+(at least 1m, and at least native raster cell size), >=20 bins and >=4
+spatial blocks. Absolute median <=0.15m, absolute p90 <=0.35m. This is not
+georegistration, survey accuracy or a proof of local alignment; real
+vegetation/terrain changes can cause legitimate rejection. No automatic
+vertical offset correction.
+
+Building epoch selection is restricted to existing complete footprints.
+Every meaningful competing surface source must be demonstrably older.
+Require >=75% of footprint covered by valid photo roof evidence and an
+independently accepted photo roof fit with holdout RMSE <=0.35m. Keep
+earlier source fits, disagreements, original status, acquisition and
+source digests. The photo may be selected even if the old model fits
+better; only supported photo cells within that footprint resolve original
+surface conflicts. No date-only overwrite of terrain or outside-footprint
+surface. A newer groundlike surface covering >=85% of a footprint, with
+strong negative discrepancy against an older accepted roof, withholds
+the historical shell; it does not establish demolition. No automatic
+creation of missing footprints. Complex roofs can still need the separate
+existing opt-in preview completion hypothesis.
+
+Historical LiDAR canopy profiles stay in the candidate. If photo is
+demonstrably newer, compare supported photo p95 height in each crown:
+>=65% coverage, >=8 valid cells, difference <=max(1m,15% of historical
+height). Failed consistency, insufficient coverage or height disagreement
+withholds the new fitted-asset export; it does not delete existing viewer
+vegetation, infer a felled tree, update its measured stem or discover
+newly planted trees. Unknown/noncomparable dates preserve the legacy
+behavior, explicitly marked not-comparable. Height agreement does not
+prove tree identity or current morphology.
+
+New diagnostic grids: surface_original_conflict and
+surface_temporal_selection; surface_source/height describe the selected
+experimental candidate, while source counts/spread remain unchanged.
+Candidate temporal_fusion report includes intervals, ground consistency,
+decision counts and resolved cells. GLB extras and tree runtime plan retain
+epoch decisions and original conflict status. Withheld historical roofs
+cannot be restored through completed-preview mode. Still EXPERIMENT_ONLY:
+no runtime promotion or modification of original sources.
+
+Evidence: initial 42 reconstruction regressions and baseline passed
+at 320a110 (runs 49593668565 / 49593668700). Synthetic full compiler
+selects the supported newer 10m roof instead of the older 6m roof,
+preserves terrain byte values and raw conflict mask, rejects unknown/newer
+rival and vertical bias, and withholds historical roof with newer
+groundlike evidence. Additional export tests at f3c5bd7 verify conflict
+provenance and historical asset exclusion. Real metadata, local spatial
+registration, new tree detection, calibrated uncertainty and real-data
+validation remain open.
