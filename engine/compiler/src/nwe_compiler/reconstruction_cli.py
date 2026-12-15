@@ -150,7 +150,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 surface["photogeometry"]=a
                 mesh_grids={"photogeometry_vertical_spread":spread,"photogeometry_triangle_count":count}
                 provenance["photogeometry"]["normalization"]=report
-                if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
+                if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True or manifest.get("measure_completed_facades") is True:
                     vertices,triangles=mesh_arrays(paths["photogeometry"],sources["photogeometry"])
                     rgb=None
                     if sources["photogeometry"].get("vertex_color_encoding")=="sRGB":
@@ -165,7 +165,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 photo_xyz,photo_cls=photo_xyz[valid_photo],photo_cls[valid_photo]
                 if manifest.get("native_photo_roof_previews") is True:
                     native_photo_index=RoofPointIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
-                if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
+                if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True or manifest.get("measure_completed_facades") is True:
                     point_facade_index=PointFacadeIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
                 surface["photogeometry"],photo_count=grid_points(grid,photo_xyz,quantile=.9,min_count=1)
                 if not np.isfinite(surface["photogeometry"]).any(): raise NoTileCoverage("no valid photogeometry returns")
@@ -358,9 +358,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 record.update(status="inferred",selected_source=name,model=model,model_disagreement_rmse_m=disagreements,
                               roof_triangles=roof_facets(model,geom))
                 record['shell']=closed_building_shell(record['roof_triangles'],ground_at)
-                if point_facade_index is not None:
+                if point_facade_index is not None and (manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True):
                     record['point_facade_support']=point_facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y))
-                if facade_index is not None:
+                if facade_index is not None and (manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True):
                     record['facade_support']=facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y),retain_patches=manifest.get('retain_facade_patches') is True)
         if temporal_enabled:
             local_control=spatial_control.at(geom.centroid.x,geom.centroid.y) if spatial_control is not None else temporal_control
@@ -380,9 +380,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     record.update(status="inferred",selected_source="photogeometry",model=model,roof_triangles=roof_facets(model,geom))
                     record["shell"]=closed_building_shell(record["roof_triangles"],ground_at)
                     from .reconstruction_roof import height_at
-                    if point_facade_index is not None:
+                    if point_facade_index is not None and (manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True):
                         record["point_facade_support"]=point_facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y))
-                    if facade_index is not None:
+                    if facade_index is not None and (manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True):
                         record["facade_support"]=facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y),retain_patches=manifest.get("retain_facade_patches") is True)
                     eligible=inside&np.isfinite(photo)&np.isfinite(local_ground)&(photo-local_ground>1.8)&(photo-local_ground<100)
                 else:
@@ -517,6 +517,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)
+        if manifest.get("measure_completed_facades") is True:
+            from .reconstruction_completed_facade import completed_facade_evidence
+            record["completed_facade_evidence"]=completed_facade_evidence(
+                record,geom,point_index=point_facade_index,mesh_index=facade_index)
         buildings.append(record)
     if temporal_enabled:
         top["conflict"]=raw_surface_conflict&~temporal_surface_mask

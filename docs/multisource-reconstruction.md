@@ -1392,3 +1392,25 @@ material-ready F geometry only as experiment. Ordinary CI includes A–F;
 legacy exact A/B/C replay remains available. Real-source workflow no longer
 cancels active evidence on a subsequent push; 45-minute budget. No new
 external dependency, threshold calibration or runtime admission.
+
+
+## Phase 28: completed-shell facade support
+
+Phase 26 real A–E run 49668869558 passed: centre 5->6/40, Ramstad
+7/13 unchanged, new osm:way:617976785, no lost previews, primary ground
+hash checks passed. Phase 27 synthetic run 49669305720 passed all 58
+tests and baseline 49669305718 passed; real F still active at start.
+
+Opt-in measure_completed_facades builds the existing photo point/mesh index
+and measures only the final selected closed shell, including completion
+fallbacks. Roof and reversed floor face correspondence is checked; a local
+STRtree and barycentric interpolation sample actual shell heights on each
+facade edge, with sub-micrometre rounding tolerance and refusal of ambiguous
+heights. Existing wall support logic is reused; point support does not
+serialize raw point arrays in the compact report. Edge coverage, observed
+offset, source counts and unresolved height are evidence relative to an
+inferred shell, not surveyed wall geometry or openings. F emits counts and
+adds compact evidence to material-ready GLB extras; no mesh geometry change.
+No new external dependency; no renderer or production admission. Synthetic
+fixture tests fallback shell, sloped floor/roof, facade points, historical
+withholding and no mutation; new CI pending.

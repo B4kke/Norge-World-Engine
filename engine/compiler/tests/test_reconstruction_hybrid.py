@@ -544,4 +544,34 @@ class NativePhotoRoofTests(unittest.TestCase):
         self.assertEqual(run(surface=np.where(np.isfinite(z)&(x<4),100.,z))["reason"],
                          "insufficient-or-incompatible-roof-observations")
 
+
+
+class CompletedFacadeTests(unittest.TestCase):
+    def test_final_shell_height_and_point_support(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_roof import closed_building_shell
+        from nwe_compiler.reconstruction_completed_facade import ShellHeightSampler,completed_facade_evidence
+        import copy
+        footprint=box(0,0,8,6)
+        roof=[[[0,0,106],[8,0,108],[8,6,108]],[[0,0,106],[8,6,108],[0,6,106]]]
+        shell=closed_building_shell(roof,lambda x,y:100.+.05*x)
+        self.assertEqual(shell["status"],"candidate")
+        before=copy.deepcopy(shell)
+        sampler=ShellHeightSampler(shell)
+        self.assertAlmostEqual(sampler.roof_at(4,0),107.)
+        self.assertAlmostEqual(sampler.ground_at(4,0),100.2)
+        self.assertEqual(sampler.heights(-.01,3),(None,None))
+        u,z=np.meshgrid(np.arange(.15,8,.2),np.arange(100.6,105.7,.2))
+        wall=np.column_stack((u.ravel(),np.full(u.size,-.12),z.ravel()))
+        record={"status":"source-conflict","preview_completion":{"status":"preview-candidate","method":"final-fallback","source":"photogeometry","shell":shell}}
+        evidence=completed_facade_evidence(record,footprint,point_index=PointFacadeIndex(wall))
+        self.assertEqual(evidence["status"],"measured")
+        self.assertEqual(evidence["shell_method"],"final-fallback")
+        self.assertEqual(evidence["supported_edge_count"],1)
+        self.assertEqual(evidence["unresolved_height_edge_count"],0)
+        self.assertTrue(all("observed_points" not in e for e in evidence["edges"]))
+        self.assertEqual(shell,before)
+        self.assertEqual(completed_facade_evidence({"status":"historical-roof-withheld"},footprint)["status"],"withheld")
+        self.assertEqual(completed_facade_evidence({"status":"unresolved"},footprint)["reason"],"no-closed-shell")
+
 if __name__=="__main__": unittest.main()

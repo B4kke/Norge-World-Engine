@@ -792,3 +792,12 @@ Phase 26 self-review: moved the structural fallback after existing compatible mu
 - **Result / evidence:** phase 26 real-source-release-inventory 49668869549 passed; phase 26 building and synthetic results still pending at start. Phase 27 implementation and raw-coordinate/negative-gap fixture added; CI pending. No measured coverage improvement claimed.
 - **Changed:** compiler, structural preview, real probe, hybrid tests, workflow and docs.
 - **Next:** inspect actual D/E/F result and classify remaining failures, with unchanged ground and original accepted geometry.
+
+
+## 2026-12-16 — FORGE — NWE-RECON-28 completed-shell facade evidence
+
+- **What:** verified phase 26 real A-E results: centre 5->6/40 (new osm:way:617976785), Ramstad 7/13 unchanged; no lost IDs, primary ground checks passed. Phase 27 synthetic 58/58 and baseline passed. Implemented opt-in final-shell facade sampler with per-edge compact evidence, material-ready GLB metadata, and F report counts.
+- **Why:** earlier facade measurement depended on the original parametric fit and skipped later successful completion hypotheses. Use actual final shell roof/floor interpolation and preserve raw source authority, without warping shell geometry or inferring windows.
+- **Result / evidence:** phase 26 run 49668869558 success (13/53 closed previews, not surveyed accuracy); phase 27 run 49669305720 success, actual F run 49669305689 still active at start. New facade code/regression pending CI; no real facade improvement or render claim.
+- **Changed:** reconstruction_completed_facade.py, compiler, point facade, scene exporter, real probe, hybrid tests and docs.
+- **Next:** inspect actual F results and facade evidence coverage before any wall replacement or detail geometry; retain curated assets.

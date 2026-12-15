@@ -130,6 +130,7 @@ def summarize(candidate,meshes):
             "segmented_failure":p.get("segmented_roof_attempt",{}).get("reason"),
             "native_tin_evidence":p.get("native_support",p.get("native_roof_tin_attempt",{})),
             "temporal_selection":b.get("temporal_selection"),
+            "completed_facade_evidence":b.get("completed_facade_evidence"),
             "structural_evidence":{k:v for k,v in (p if p.get("method")=="supported-structural-roof" else b.get("structural_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")},
             "native_photo_evidence":{k:v for k,v in (p if p.get("method")=="native-photo-structural-roof" else b.get("native_photo_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")}})
     return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
@@ -213,7 +214,9 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                 if variant=="C":manifest["native_roof_tin_previews"]=True
                 if variant=="D":manifest["temporal_fusion"]=True
                 if variant=="E":manifest["structural_roof_previews"]=True
-                if variant=="F":manifest["native_photo_roof_previews"]=True
+                if variant=="F":
+                    manifest["native_photo_roof_previews"]=True
+                    manifest["measure_completed_facades"]=True
                 grid_dir=root/"candidate-grids"
                 print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
                 start=time.perf_counter()
@@ -230,6 +233,10 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                 summary=summarize(candidate,meshes)
                 summary["ground_grid_sha256"]=ground_hashes
                 summary["compile_seconds"]=round(compile_seconds,3)
+                if variant=="F":
+                    ev=[b["completed_facade_evidence"] for b in summary["buildings"] if b["exported"] and b.get("completed_facade_evidence",{}).get("status")=="measured"]
+                    summary["facade_totals"]={"measured_buildings":len(ev),"supported_edges":sum(e["supported_edge_count"] for e in ev),"edges":sum(e["edge_count"] for e in ev)}
+                    print("COMPLETED_FACADE_EVIDENCE",json.dumps({"archive":archive.name,"photo":photo,**summary["facade_totals"]}),flush=True)
                 (target/(variant+"-manifest.json")).write_bytes(canonical_bytes(manifest))
                 (target/(variant+"-candidate.json")).write_bytes(canonical_bytes(candidate))
                 if blob is not None:

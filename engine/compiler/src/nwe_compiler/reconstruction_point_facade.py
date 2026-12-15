@@ -16,7 +16,7 @@ class PointFacadeIndex:
         self.xyz=p[np.isfinite(p).all(axis=1)]
         self.tree=cKDTree(self.xyz[:,:2])
 
-    def measure(self,footprint,ground_at,roof_at,*,tolerance=.65,cell=.3,max_points=50_000):
+    def measure(self,footprint,ground_at,roof_at,*,tolerance=.65,cell=.3,max_points=50_000,retain_points=True):
         if not np.isfinite([tolerance,cell]).all() or min(tolerance,cell)<=0:raise ValueError("invalid facade support scale")
         result=[];retained=0
         for ring_id,ring in enumerate([orient(footprint,sign=1).exterior,*orient(footprint,sign=1).interiors]):
@@ -61,10 +61,11 @@ class PointFacadeIndex:
                 rec.update(supported_area_m2=float(supported),coverage=float(supported/area),
                            median_offset_m=float(np.median(off)),coherent_points=len(q),
                            status="point-wall-support-candidate" if supported/area>=.55 else "insufficient-wall-support")
-                retained+=len(q)
-                if retained>max_points:raise ValueError("point facade patch budget exceeded")
-                # Retain original XYZ, not projected or reconstructed wall planes.
-                rec["observed_points"]=q[np.lexsort((q[:,2],q[:,1],q[:,0]))].tolist()
+                if retain_points:
+                    retained+=len(q)
+                    if retained>max_points:raise ValueError("point facade patch budget exceeded")
+                    # Retain original XYZ, not projected or reconstructed wall planes.
+                    rec["observed_points"]=q[np.lexsort((q[:,2],q[:,1],q[:,0]))].tolist()
                 rec["point_support_cell_m"]=cell
                 result.append(rec)
         return result
