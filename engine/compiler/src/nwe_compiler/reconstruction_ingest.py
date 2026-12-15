@@ -10,6 +10,10 @@ from rasterio.warp import reproject, Resampling
 from rasterio.transform import from_origin
 from pyproj import CRS, Transformer
 
+class NoTileCoverage(ValueError):
+    """Valid source, but no usable measurements inside the requested tile."""
+
+
 def horizontal_crs(crs):
     if crs is None: raise ValueError("source has no CRS metadata")
     crs=CRS.from_user_input(crs)
@@ -56,7 +60,7 @@ def read_las_tile(path,grid,source,*,chunk_size=500_000,max_points=8_000_000):
             if n:
                 points.append(np.column_stack((x[good],y[good],z[good])))
                 classes.append(np.asarray(p.classification,dtype=np.uint8)[good])
-    if not points: raise ValueError("no valid LiDAR points in tile")
+    if not points: raise NoTileCoverage("no valid LiDAR points in tile")
     return np.concatenate(points),np.concatenate(classes),{
         "raw_points_scanned":total,"withheld_excluded":withheld,
         "tile_points":inside_count,"horizontal_transform":str(crs.to_epsg())+"->25832",
@@ -86,7 +90,7 @@ def align_raster(path,grid,source):
         w=from_bounds(*bounds,transform=ds.transform)
         c0=max(0,int(np.floor(w.col_off))-2);r0=max(0,int(np.floor(w.row_off))-2)
         c1=min(ds.width,int(np.ceil(w.col_off+w.width))+2);r1=min(ds.height,int(np.ceil(w.row_off+w.height))+2)
-        if c1<=c0 or r1<=r0: raise ValueError("raster does not overlap tile")
+        if c1<=c0 or r1<=r0: raise NoTileCoverage("raster does not overlap tile")
         if (c1-c0)*(r1-r0)>32_000_000: raise ValueError("source window too large; subdivide")
         window=Window(c0,r0,c1-c0,r1-r0)
         a=ds.read(1,window=window,masked=True).astype(np.float64).filled(np.nan)
@@ -98,7 +102,7 @@ def align_raster(path,grid,source):
         reproject(a,out,src_nodata=np.nan,dst_nodata=np.nan,**args)
         reproject(valid.astype(np.float64),support,src_nodata=None,dst_nodata=0,**args)
         out[support<.999999]=np.nan
-        if not np.isfinite(out).any(): raise ValueError("no valid aligned raster coverage")
+        if not np.isfinite(out).any(): raise NoTileCoverage("no valid aligned raster coverage")
     return out,{"horizontal_transform":str(crs.to_epsg())+"->25832","resampling":policy,
                 "vertical_transform":"none-NN2000-declared","valid_cells":int(np.isfinite(out).sum()),
                 "native_pixel_size_m":native_resolution,"target_pixel_size_m":grid.cell,
