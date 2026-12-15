@@ -763,3 +763,12 @@ Phase 24 review: all 56 reconstruction regressions passed at 9eca514 (4965983320
 - **Result / evidence:** replay 49659869326 success, six equivalent candidates; centre B 264.389 -> 175.729 s; 12/53 closed buildings unchanged. Artifact 16937382846 is experimental. No full 9 km² coverage, renderer integration or new geometry claim. New workflow execution pending.
 - **Changed:** real-source-release-inventory.yml, real-source-building-reconstruction.yml, multisource-reconstruction.md, worklog and task queue.
 - **Next:** SURFACE/LUMEN consume the hash-verified experimental GLBs for matched visual acceptance, retaining accepted geometry.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-26 research
+
+- **What:** surveyed production-scale Roofer/3DBAG, independent 2025 benchmark, multi-epoch research, Norwegian NTNU/Kartverket evidence and candidate tools. Audited real A/B/C manifest and coverage metric.
+- **Why:** no gain in 12/53 closed buildings from current fusion/native TIN; external comparison before more bespoke algorithms.
+- **Result / evidence:** research dossier records sources and limitations. Nominal 4 pts/m² at 0.2 m grid gives illustrative Poisson occupancy 14.79% vs measured 14.47%; hypothesis, not proof of completeness. Current A/B/C does not enable opt-in temporal_fusion. Roofer comparator and temporal D arm proposed; no code or software execution, no new decision/promotion.
+- **Changed:** docs/forge-reconstruction-research.md, docs/05-worklog.md, docs/06-task-queue.md, docs/multisource-reconstruction.md.
+- **Next:** isolated native-point Roofer comparison against pinned real A/B/C inputs, with native density QA and no ground changes.

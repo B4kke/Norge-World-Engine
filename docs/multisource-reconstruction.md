@@ -1354,3 +1354,7 @@ Real-source workflow path filters now cover all reconstruction modules,
 including grid, scene, native TIN and upstream dependencies. This closes
 Frank's grid-trigger review finding; actual post-change trigger/execution
 must still be checked. No geometry algorithm or renderer changed.
+
+
+## Phase 26 research (proposed)
+See [evidence-led reconstruction research](forge-reconstruction-research.md) for Roofer, temporal arbitration, density coverage audit and an isolated benchmark plan. No production architecture change.
