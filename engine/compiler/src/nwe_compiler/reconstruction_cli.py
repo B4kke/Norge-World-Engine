@@ -109,7 +109,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
             surface["photogeometry"]=a
             mesh_grids={"photogeometry_vertical_spread":spread,"photogeometry_triangle_count":count}
             provenance["photogeometry"]["normalization"]=report
-            if manifest.get("measure_facades") is True:
+            if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True:
                 vertices,triangles=mesh_arrays(paths["photogeometry"],sources["photogeometry"])
                 rgb=None
                 if sources["photogeometry"].get("vertex_color_encoding")=="sRGB":
@@ -217,7 +217,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                               roof_triangles=roof_facets(model,geom))
                 record['shell']=closed_building_shell(record['roof_triangles'],ground_at)
                 if facade_index is not None:
-                    record['facade_support']=facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y))
+                    record['facade_support']=facade_index.measure(geom,ground_at,lambda x,y:height_at(model,x,y),retain_patches=manifest.get('retain_facade_patches') is True)
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)
@@ -283,7 +283,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
