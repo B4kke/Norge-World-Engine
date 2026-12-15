@@ -61,3 +61,41 @@ build. Inspect `signPlacementUnresolved`, `citizenActivities`,
 `citizenAnchors`, `citizenNetworkNodes`, and `citizenSocialEncounters`.
 Capture Torg, roundabout, Teievegen, KIWI and the school area under identical
 conditions. No visual correction is proven until the browser is inspected.
+
+
+## Routine and demand simulation
+
+The viewer now exposes a deterministic simulation clock. Without a query
+override it follows the lighting preset (day/cloudy 12:00, golden 17:00,
+dusk 21:00). Use `npc-hour=8` for morning commute, `npc-hour=23` for
+night, or `npc-hour=7&npc-rate=60` for a clock running 60 times real time.
+The clock does not change sun position; lighting remains independently
+controlled. Time is synthetic, not local live time or a measured schedule.
+
+Each logical citizen has a chronotype, patience, fitness and sociability
+profile, bounded energy, social and errand needs, a synthetic home anchor
+at its initial mapped walkway position, and bounded memories of visits
+and conversation partners. Routine intent (transit, work, retail,
+exercise, social, explore, home) selects reachable destinations; crowds
+penalize oversubscribed goals and use nearby positions on the same path.
+The synthetic home/work anchors are public outdoor proxies, not actual
+housing or workplace interiors. No real residents, identities, addresses
+or opening hours are inferred. No character disappears on arrival.
+
+A waiting pedestrian can orient toward a nearby bus in its actual dwell
+phase. This is observation, not boarding, and only applies to the two
+existing authored bus-stop routes. Night and off-peak demand delay safe
+offscreen vehicle recycling; visible vehicles are not removed. This
+is not yet full time-dependent traffic generation, and initial density
+is unchanged. Buses retain their existing service.
+
+Use `npc-proof=1` with an hour to inspect `npcWorldSnapshot`, including
+hour, citizen intent, needs, observed bus, and known-people count.
+Additional diagnostics: `npcHour`, `citizenIntents`, `npcTrafficDemand`
+and the delayed-departures count in `npcTrafficState`. Unreal adapters
+can consume the same state machine, without Three.js.
+
+Tests cover midnight wrap, morning/work/night intents, low-energy home
+selection, actual return to an anchor, rush-hour demand differences,
+conversation memory and previous path/sign regressions. Full rendering
+and real-map congestion still require browser proof.
