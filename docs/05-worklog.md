@@ -686,3 +686,11 @@ Implemented opt-in hybrid fitting, independently sampled tree roots and crown-sl
 - **Result / evidence:** 49 reconstruction tests and baseline passed at 4c16b9a (49632621348 / 49632621277); per-source audit code passed reconstruction CI at 9c7790b (49632722388). Additional assertions at 3731614, run 49633095178. Earlier 4m-gap fixture still exceeded the 1.5m gate; positive fixture uses a supported 3.2m initial gap, larger gap remains an explicit negative test. Synthetic evidence only. Supplemental DTM/ground/vegetation are not fused into canonical candidates. No runtime promotion.
 - **Changed:** reconstruction_roof_fusion.py, reconstruction_cli.py, reconstruction_segmented_roof.py, reconstruction_scene.py, test_multisource_reconstruction.py, test_reconstruction_hybrid.py, docs.
 - **Next:** local A/B with both verified LiDAR/DOM/DTM campaigns separately declared, compare actual donor contributions and completed-preview geometry against source observations.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 phase 18
+- **What:** opt-in multi-campaign terrain selection from class-2 raw LiDAR and DTM; baseline and per-source coverage/conflict evidence; separate historical roof preview without photo coverage; typed photo no-coverage handling and LFS pointer rejection.
+- **Why:** phase 17 supplemental ground was diagnostic only, and photo-dependent roof completion could not exploit unclassified historical LiDAR where newer observations were absent.
+- **Result / evidence:** 50 reconstruction tests and baseline passed at 7b1e90c (49640735034 / 49640734427), including raw class-1 LiDAR-only and supplemental DOM roof volumes, additional terrain coverage, unresolved conflicts and incompatible rival rejection. Empty photo tile regression added at 9101cc8 (49641078125). No actual survey data or renderer validation. No multi-campaign vegetation authority or canonical promotion.
+- **Changed:** reconstruction_ground_fusion.py, reconstruction_roof_fusion.py, reconstruction_cli.py, reconstruction_ingest.py, test_multisource_reconstruction.py, docs.
+- **Next:** when the real uploaded source package is available, verify actual binary hashes, native resolution, CRS/datum and acquisition metadata, then run A/B with explicit ground and roof source contribution reports.
