@@ -92,4 +92,14 @@ class OpenGeoTests(unittest.TestCase):
             artifact,_=road.compile_artifact()
         self.assertEqual({f["source_object_id"] for f in artifact["width_features"]},{2,3})
         self.assertEqual(next(s for s in artifact["source_snapshots"] if s["type_id"]==838)["page_count"],2)
+    def test_volume_requires_explicit_two_way_and_year(self):
+        loc={"veglenkesekvensid":12,"startposisjon":0.1,"sluttposisjon":0.8}
+        obj={"id":7,"egenskaper":[{"id":4623,"verdi":1000},{"id":4621,"verdi":2025},
+             {"id":4624,"verdi":12},{"id":12083,"enum_id":21001}],
+             "lokasjon":{"stedfestinger":[loc]}}
+        rule=list(m.volume_rules(obj))[0]
+        self.assertEqual((rule["aadt"],rule["year"],rule["long_vehicle_percent"]),(1000,2025,12))
+        self.assertTrue(rule["unrestricted"])
+        obj["egenskaper"][-1]={"id":12083,"enum_id":21002}
+        self.assertFalse(list(m.volume_rules(obj))[0]["unrestricted"])
 if __name__=="__main__": unittest.main()
