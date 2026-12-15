@@ -6,7 +6,7 @@ import numpy as np
 import rasterio
 from rasterio.transform import from_origin
 from shapely.geometry import Polygon, mapping
-from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height
+from nwe_compiler.reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from nwe_compiler.reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 from nwe_compiler.reconstruction_vegetation import canopy_candidates, individual_crowns
 from nwe_compiler.reconstruction_ingest import read_las_tile, align_raster
@@ -132,6 +132,18 @@ class ReconstructionTests(unittest.TestCase):
             self.assertLess(report["valid_cells"],400)
             with self.assertRaises(ValueError): align_raster(path,g,{**source,"alignment":"unknown"})
 
+    def test_ground_inference(self):
+        g=Grid(0,12,1,12,12)
+        x,y=g.xy();a=100+.12*x-.08*y
+        truth=a.copy();a[5:8,5:8]=np.nan;a[:,0]=np.nan
+        conflict=np.zeros(g.shape,bool);conflict[6,6]=True
+        filled,rmse=infer_local_ground(g,a,conflict)
+        self.assertTrue(np.isnan(filled[6,6]))
+        self.assertAlmostEqual(filled[5,5],truth[5,5],places=8)
+        self.assertLess(rmse[5,5],1e-8)
+        self.assertTrue(np.isnan(filled[:,0]).all())
+        self.assertTrue(np.isnan(filled[np.isfinite(a)]).all())
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp); grid=Grid(611000,6678000,.5,40,32)
@@ -152,6 +164,14 @@ class ReconstructionTests(unittest.TestCase):
             self.assertEqual(candidate["buildings"][0]["status"],"inferred")
             self.assertEqual(candidate["buildings"][0]["shell"]["status"],"candidate")
             self.assertEqual(canonical_bytes(candidate),canonical_bytes(compile_candidate(manifest,root)))
+            one=compile_candidate(manifest,root,grid_output=root/"grids1")
+            two=compile_candidate(manifest,root,grid_output=root/"grids2")
+            self.assertEqual(canonical_bytes(one),canonical_bytes(two))
+            entry=one["grid_artifacts"]["ground_observed"]
+            self.assertEqual(entry["sha256"],digest(root/"grids1"/entry["file"]))
+            np.testing.assert_array_equal(np.load(root/"grids1"/entry["file"]),ground)
+            with self.assertRaisesRegex(ValueError,"already exists"):
+                compile_candidate(manifest,root,grid_output=root/"grids1")
             manifest["sources"]["dom"]["sha256"]="0"*64
             with self.assertRaisesRegex(ValueError,"digest mismatch"): compile_candidate(manifest,root)
 
