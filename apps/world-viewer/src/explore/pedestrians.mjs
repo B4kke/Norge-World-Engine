@@ -324,6 +324,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
   const forward=new T.Vector3();
   for(const id of cast)crowd.set(id,[]);
   let avatarId,avatar,lastMode,clock=0,visibleCount=0;
+  let previouslyVisible=new Set();
   function getSlot(id,slot){
     const pool=crowd.get(id);
     if(!pool[slot]){
@@ -469,14 +470,21 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
       const approach=(pose.x-camera.position.x)*forward.x+(pose.z-camera.position.z)*forward.z;
       best.push({p,pose,distance,bias:approach<distance*.25?reach:0});
     }
-    best.sort((a,b)=>a.distance+a.bias-b.distance-b.bias);
-    const used=new Map(cast.map(id=>[id,0]));
+    // Hysteresis prevents rapidly swapping equally distant characters.
+    best.sort((a,b)=>(a.distance+a.bias-(previouslyVisible.has(a.p.style)?5:0))-(b.distance+b.bias-(previouslyVisible.has(b.p.style)?5:0)));
     visibleCount=Math.min(visibleMax,best.length);
+    const selected=best.slice(0,visibleCount);
+    const wanted=new Set(selected.map(({p})=>p.style));
+    previouslyVisible=wanted;
+    const used=new Set();
     for(let i=0;i<visibleCount;i++){
-      const {p,pose}=best[i];
-      const count=used.get(p.id);
-      const model=getSlot(p.id,count);
-      used.set(p.id,count+1);
+      const {p,pose}=selected[i];
+      const pool=crowd.get(p.id);
+      let slot=pool.findIndex(model=>model.actorStyle===p.style&&!used.has(model));
+      if(slot<0)slot=pool.findIndex(model=>!wanted.has(model.actorStyle)&&!used.has(model));
+      if(slot<0)slot=pool.length;
+      const model=getSlot(p.id,slot);
+      model.actorStyle=p.style;used.add(model);
       model.root.visible=true;
       model.appearance(p.style,best[i].distance);
       if(p.rag){
@@ -511,7 +519,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         }
       }
     }
-    for(const [id,list] of crowd)for(let i=used.get(id);i<list.length;i++)list[i].root.visible=false;
+    for(const list of crowd.values())for(const model of list)if(!used.has(model))model.root.visible=false;
   }
   function trafficContacts(){
     return people.map(p=>{
