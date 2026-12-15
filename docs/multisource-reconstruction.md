@@ -837,3 +837,42 @@ checks that removing support may change a decision. Independent roof
 holdout review at 1afdf07 passed all 46 tests (49606806678). Final code baseline: success. Real-data A/B, independent
 control truth, true native metadata, global footprint completeness,
 multi-epoch terrain/vegetation change and renderer admission remain open.
+
+
+## Phase 16: globally supported segmented roof preview
+
+When complete_building_previews is enabled, the original surface-preserving
+completion remains first choice. If it rejects, segmented_roof_previews
+enables a separate continuous piecewise planar hypothesis (defaults to
+adaptive_roof_edges). No source conflict or temporal decision is erased.
+The hypothesis is not attempted for historical-roof-withheld records.
+
+Fit equal-area support bins using source scale, not the number of fine
+pixels. Require at least 75% support coverage and 40 bins. Use bounded
+deterministic spatial sampling, training/validation/test folds, robust
+regression, up to three continuous hinge breaklines and footprint-edge
+orientation hypotheses. Each active roof region needs development and
+held-out observations. Fit RMSE and absolute p90 <=0.35m; check all support
+bins again after refit. Triangulate footprint regions with constrained
+Delaunay, check projected area and manifold shell. No missing roof detail
+is described as observed; original measured roof evidence remains separate.
+
+Allow a bounded model-supported gap up to min(1.5m, 15% of the shorter
+footprint bounding-box span), not a general relaxation of the strict
+surface completion. Check every fine-grid interior cell and perimeter
+sample against all support bins. Beyond 0.75m, reserve edge strip test
+samples and refit coefficients on the development area excluding that
+strip. This validates the extrapolation of the selected model, not the
+unknown real roof edge. Discontinuous heights, poorly supported regions
+and larger gaps still reject. Roof model has at most three hinges; complex
+stepped roofs, facade observations, dormers, material truth and actual
+roof-versus-wall outline offsets remain unresolved.
+
+Use perimeter-supported ground plane or validated local boundary estimates
+interpolated to the inferred underside; no observed floor claim. First
+synthetic integration found missing floor elevations at interior ridge
+intersections (3cf0a0d); fixed at 48b2491, reconstruction CI passed.
+Review at 19ba851 checks full support and interior coverage, not just the
+bounded fitting subset. Full compiler/GLB regression added at b2223b2.
+No named location, special building ID, year or source-specific exception
+in selection. Real-data validation required before any promotion.
