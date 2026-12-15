@@ -76,7 +76,24 @@ def _epoch_compatible(epochs,anchor,donor):
     a,b=epochs[anchor],epochs[donor]
     return (a["start"],a["end"])==(b["start"],b["end"]) or date.fromisoformat(b["end"])<=date.fromisoformat(a["start"])
 
-def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=None,anchor="photogeometry"):
+def donor_contract(extra_roles=None):
+    """Stable numeric provenance, additional source names independent of geography."""
+    out={"lidar":(2,4),"dom":(3,None)}
+    next_code=5
+    for name,role in sorted((extra_roles or {}).items()):
+        if name in out or role not in ("lidar","dom"):raise ValueError("invalid supplemental roof role")
+        out[name]=(next_code,next_code+1 if role=="lidar" else None)
+        next_code+=2 if role=="lidar" else 1
+    return out
+
+def roof_source_codes(extra_roles=None):
+    codes={"0":"absent-or-overlap","1":"photogeometry"}
+    for name,(code,inferred) in donor_contract(extra_roles).items():
+        codes[str(code)]=name+":classified" if inferred is not None else name
+        if inferred is not None:codes[str(inferred)]=name+":inferred-unclassified"
+    return codes
+
+def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=None,extra_roles=None,extra_raw_indices=None,anchor="photogeometry"):
     """Return footprint-local candidate raster and provenance codes.
     Donors supply measured cells only, constrained by nearby independent
     anchor and donor planes. Known younger/unknown donors are not admitted.
@@ -90,8 +107,11 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
     x,y=local.xy();g=ground[sl];inside=contains_xy(footprint,x,y)
     origin=np.array([footprint.centroid.x,footprint.centroid.y])
     codes=np.zeros(local.shape,np.uint8)
+    contracts=donor_contract(extra_roles)
+    indices={**(extra_raw_indices or {})}
+    if raw_index is not None:indices["lidar"]=raw_index
     report={"anchor":anchor,"authority":"compatible-local-roof-hypothesis-not-source-promotion",
-            "source_codes":{"1":anchor,"2":"classified-lidar","3":"dom","4":"inferred-unclassified-lidar"},"donors":{}}
+            "source_codes":roof_source_codes(extra_roles),"donors":{},"unclassified_by_source":{}}
     if anchor not in surfaces:return local,None,g,codes,{**report,"reason":"missing-anchor"},sl
     a=np.asarray(surfaces[anchor][sl],float)
     out=np.where(inside,a,np.nan)
@@ -99,27 +119,32 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
     codes[roof]=1
     primary=_bins(np.column_stack((x[roof],y[roof],a[roof])),scales[anchor],origin)
     report["anchor_support_bins"]=len(primary)
+    raw_grids={}
+    for name,index in sorted(indices.items()):
+        if name not in scales:continue
+        p=index.query(footprint,grid,ground)
+        selected,qa=infer_roof_points(p,support_cell=scales[name],origin=origin)
+        raw_grids[name],_=grid_points(local,selected,min_count=1)
+        report["unclassified_by_source"][name]=qa
+        if name=="lidar":report["unclassified_lidar"]=qa
     if len(primary)<20:return local,out,g,codes,{**report,"reason":"insufficient-anchor-support"},sl
     ptree=cKDTree(primary[:,:2])
-    # Raw elevated unclassified points are an additional hypothesis, not
-    # a replacement for class-6 or the original generic surface layer.
-    raw=None
-    if raw_index is not None and "lidar" in scales:
-        p=raw_index.query(footprint,grid,ground)
-        selected,qa=infer_roof_points(p,support_cell=scales["lidar"],origin=origin)
-        raw,_=grid_points(local,selected,min_count=1)
-        report["unclassified_lidar"]=qa
     donor_conflict=np.zeros(local.shape,bool)
-    for donor,code in (("lidar",2),("dom",3)):
+    donor_low=np.full(local.shape,np.inf);donor_high=np.full(local.shape,-np.inf)
+    # Select the finest eligible donor first, but reject the entire cell
+    # if any independently admissible donor disagrees with another.
+    order=sorted(contracts,key=lambda name:(scales.get(name,float("inf")),name))
+    for donor in order:
+        code,inferred_code=contracts[donor]
         if donor==anchor:continue
-        d=surfaces.get(donor)
-        if d is None and (donor!="lidar" or raw is None):continue
+        d=surfaces.get(donor);raw=raw_grids.get(donor)
+        if d is None and raw is None:continue
         qa={"admitted_cells":0,"status":"not-selected"};report["donors"][donor]=qa
         if not _epoch_compatible(epochs,anchor,donor):
             qa["reason"]="unknown-or-newer-donor-epoch";continue
         z=np.full(local.shape,np.nan) if d is None else np.asarray(d[sl],float).copy()
         raw_take=np.zeros(local.shape,bool)
-        if donor=="lidar" and raw is not None:
+        if inferred_code is not None and raw is not None:
             take=~np.isfinite(z)&np.isfinite(raw);z[take]=raw[take];raw_take=take
             qa["inferred_lidar_cells"]=int(take.sum())
         eligible=inside&np.isfinite(z)&np.isfinite(g)&(z-g>1.8)&(z-g<100)
@@ -150,19 +175,18 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
             if abs(z[r,c]-ca[0])>.35 or abs(z[r,c]-cb[0])>.25:continue
             if np.quantile(np.abs(pa[:,2]-(cb[0]+(pa[:,:2]-q)@cb[1:])),.9)>.35:continue
             if np.quantile(np.abs(pb[:,2]-(ca[0]+(pb[:,:2]-q)@ca[1:])),.9)>.35:continue
-            if donor_conflict[r,c]:continue
-            if codes[r,c]>1:
-                if abs(out[r,c]-z[r,c])>.35:
-                    out[r,c]=np.nan;codes[r,c]=0;donor_conflict[r,c]=True
-                continue
-            out[r,c]=z[r,c];codes[r,c]=4 if raw_take[r,c] else code
-        qa["admitted_cells"]=int(((codes==code)|((codes==4) if donor=="lidar" else False)).sum())
+            donor_low[r,c]=min(donor_low[r,c],z[r,c]);donor_high[r,c]=max(donor_high[r,c],z[r,c])
+            if donor_conflict[r,c] or donor_high[r,c]-donor_low[r,c]>.35:
+                out[r,c]=np.nan;codes[r,c]=0;donor_conflict[r,c]=True;continue
+            if codes[r,c]>1:continue
+            out[r,c]=z[r,c];codes[r,c]=inferred_code if raw_take[r,c] else code
+        qa["admitted_cells"]=int(((codes==code)|((codes==inferred_code) if inferred_code is not None else False)).sum())
         qa["status"]="compatible-local-support" if qa["admitted_cells"] else "no-compatible-cells"
-    for donor,code in (("lidar",2),("dom",3)):
+    for donor,(code,inferred_code) in contracts.items():
         if donor in report["donors"]:
             qa=report["donors"][donor]
-            qa["admitted_cells"]=int(((codes==code)|((codes==4) if donor=="lidar" else False)).sum())
-            if donor=="lidar":qa["admitted_inferred_cells"]=int((codes==4).sum())
+            qa["admitted_cells"]=int(((codes==code)|((codes==inferred_code) if inferred_code is not None else False)).sum())
+            if inferred_code is not None:qa["admitted_inferred_cells"]=int((codes==inferred_code).sum())
             if qa["status"]=="compatible-local-support" and not qa["admitted_cells"]:qa["status"]="no-compatible-cells"
     report["donor_conflict_cells"]=int(donor_conflict.sum())
     report["admitted_donor_cells"]=int((codes>1).sum())
