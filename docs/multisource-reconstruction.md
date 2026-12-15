@@ -1183,3 +1183,39 @@ and per-object A/B report. All tagged EXPERIMENT_ONLY. At b6ab3d9,
 compilation; completed building counts are not yet verified. No
 render or admission claim. The earlier real ground report serialization
 fix is confirmed at 2343703 (49649826197, 49649826073, 49649826194).
+
+
+## Phase 22: bounded roof search and reproducible real-building QA
+
+The phase 21 workflow 49650910716 remained active at review; no
+completed building count was available. Do not infer a geometric
+rejection mechanism from the wall-clock delay.
+
+`fit_roof` now retains only the current best model design matrix
+instead of all evaluated candidate matrices. The score and candidate
+enumeration, strict first-minimum tie break, training/validation/test
+folds and residual gates are unchanged. This removes storage
+proportional to the number of candidate models; no measured RSS or
+speedup is claimed yet. The profiled CI workflow limits BLAS/OpenMP
+threads to one per process (an experimental runner setting, not a
+universal runtime recommendation). Its distinct concurrency group
+preserves the previous active run.
+
+The real-building probe writes atomic per-area `area-report.json`
+checkpoints before compilation and after every finished variant.
+It logs input footprint counts, variant starts/completions and measured
+compile seconds, and adds per-source fit quality and shell rejection
+details. The report explicitly distinguishes an in-progress area from
+a complete area. The existing exact ground-grid hash comparison is
+unchanged. `--osm-replay <prior-evidence-directory>` consumes the
+prior raw OSM bytes and validates archive hash, request URL and OSM
+digest before reusing them, without contacting the map API. This
+supports repeatable local/CI reruns given a downloaded evidence
+artifact; it is not automatic checkpoint-resume and does not preserve
+partial outputs if the entire runner is forcibly terminated.
+
+At 72533b9 the profiled real workflow is 49652610287 and reconstruction
+CI is 49652610070. Regression covers strict JSON checkpoint replacement
+and replay hash/request mismatches. Baseline and measured real output
+must be read from the completed runs, not assumed from initiation.
+No new geometry, tolerance change or admission claim.
