@@ -132,6 +132,7 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
             continue
         shell=b.get("shell",{})
         completion=b.get("preview_completion",{})
+        if b.get("status")=="historical-roof-withheld": continue
         alternative=completed_preview and completion.get("status")=="preview-candidate" and (b.get("status")!="inferred" or shell.get("status")!="candidate")
         if alternative: shell=completion["shell"]
         if not alternative and (b.get("status")!="inferred" or shell.get("status")!="candidate"): continue
@@ -144,12 +145,13 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
             if len(rgb)!=3 or any(not isinstance(x,int) or not 0<=x<=255 for x in rgb): raise ValueError("invalid roof RGB")
             authority="observed-true-ortho-colour-not-albedo"
         add("building:"+b["source_id"],shell,[(0,n,rgb,authority),(n,total,[185,178,166],"illustrative-neutral-wall-floor")],
-            {"source_id":b["source_id"],"geometry_authority":shell.get("authority"),"roof_kind":b.get("model",{}).get("kind"),"original_status":b.get("status"),"completion_hypothesis":bool(alternative)})
+            {"source_id":b["source_id"],"geometry_authority":shell.get("authority"),"roof_kind":b.get("model",{}).get("kind"),"original_status":b.get("pre_temporal_status",b.get("status")),"candidate_status":b.get("status"),"selected_source":completion.get("source") if alternative else b.get("selected_source"),"temporal_selection":b.get("temporal_selection"),"completion_hypothesis":bool(alternative)})
     for p in sorted([] if (evidence_only or completed_preview) else candidate.get("tree_profiles_3d",[]),key=lambda p:p["crown_id"]):
+        if p.get("temporal_check",{}).get("status") in ("potential-change","unverified"): continue
         envelope=crown_envelope(p,crown_sides)
         if envelope is not None:
             add("crown:"+str(p["crown_id"]),envelope,[(0,len(envelope["triangles"]),[68,111,65],"illustrative-canopy-colour")],
-                {"crown_id":p["crown_id"],"geometry_authority":envelope["authority"],"supported_slice_indices":envelope["supported_slice_indices"]})
+                {"crown_id":p["crown_id"],"geometry_authority":envelope["authority"],"supported_slice_indices":envelope["supported_slice_indices"],"temporal_check":p.get("temporal_check")})
     if not meshes: raise ValueError("no exportable geometry")
     doc={"asset":{"version":"2.0","generator":"NWE experimental reconstruction scene"},
          "scene":0,"scenes":[{"nodes":list(range(len(nodes)))}],"nodes":nodes,
