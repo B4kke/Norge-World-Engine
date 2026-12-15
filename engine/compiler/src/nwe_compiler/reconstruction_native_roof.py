@@ -6,8 +6,9 @@ whole spatial bins, never against resampled synthetic points.
 """
 import numpy as np
 from scipy.spatial import Delaunay,QhullError
+from shapely import polygons,covers
 
-def native_roof_support(x,y,inside,mask,z,cell,*,min_coverage=.75,max_gap_m=.75):
+def native_roof_support(x,y,inside,mask,z,cell,*,footprint,min_coverage=.75,max_gap_m=.75):
     if not np.isfinite(cell) or cell<=0:raise ValueError("invalid native roof support")
     all_xy=np.column_stack((x[inside],y[inside]))
     points=np.column_stack((x[mask],y[mask]))
@@ -36,7 +37,7 @@ def native_roof_support(x,y,inside,mask,z,cell,*,min_coverage=.75,max_gap_m=.75)
         xy=tri.points[vertices]
         edge=np.linalg.norm(xy-np.roll(xy,1,axis=1),axis=2).max(axis=1)
         nearest=np.linalg.norm(xy-q[ids,None,:],axis=2).min(axis=1)
-        supported=(edge<=2*max_gap_m+1e-8)&(nearest<=max_gap_m+1e-8)
+        supported=(edge<=2*max_gap_m+1e-8)&(nearest<=max_gap_m+1e-8)&covers(footprint.buffer(1e-8),polygons(xy))
         ids=ids[supported];simplex=simp[ids];vertices=tri.simplices[simplex]
         if len(ids):
             t=tri.transform[simplex]
@@ -46,11 +47,13 @@ def native_roof_support(x,y,inside,mask,z,cell,*,min_coverage=.75,max_gap_m=.75)
             error[ids]=np.abs(pred-truth[ids])
     # Equal bin weighting prevents dense clusters masking bad regions.
     errors=[]
-    for key in np.unique(keys[test],axis=0):
-        m=(keys[test]==key).all(axis=1)
-        if np.isfinite(error[m]).mean()>=.8:
-            errors.append(float(np.quantile(error[m][np.isfinite(error[m])],.9)))
-    tested_bins=len(np.unique(keys[test],axis=0))
+    test_keys=keys[test];order=np.lexsort((test_keys[:,1],test_keys[:,0]))
+    sorted_error=error[order]
+    _,starts,counts=np.unique(test_keys[order],axis=0,return_index=True,return_counts=True)
+    for start,count in zip(starts,counts):
+        v=sorted_error[start:start+count];finite=np.isfinite(v)
+        if finite.mean()>=.8:errors.append(float(np.quantile(v[finite],.9)))
+    tested_bins=len(starts)
     report.update(holdout_bins=tested_bins,validated_bins=len(errors),
                   holdout_bin_fraction=len(errors)/max(1,tested_bins),
                   holdout_point_fraction=float(np.isfinite(error).mean()))
