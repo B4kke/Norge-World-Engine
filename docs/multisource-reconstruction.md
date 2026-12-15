@@ -1067,6 +1067,4 @@ horizontal component can lose the EPSG:25832 identity. Fix preserves
 the recognized Rasterio EPSG authority for both horizontal and vertical
 validation and accepts the compound CRS in exactly aligned loading.
 Regression checks actual GeoTIFF serialization and rejects mismatched
-horizontal CRS and vertical declaration. Actual probe re-run follows
-at 7f4e01e. Independent real-data roof/vegetation and multi-photo
-fusion remain open.
+horizontal CRS and vertical declaration. Actual probe passed at 7f4e01e (49644553408), with 51 reconstruction tests (49644553423) and baseline (49644553400). The two overlapping 100m samples exposed 13,197 and 3,642 new conflicts respectively, with 64,947 combined cells selected from secondary class-2 LiDAR. No new valid ground coverage; primary DTM was already near complete. Non-overlap samples were unchanged. The data prove ingestion and selection, not improved terrain accuracy. Independent real-data roof/vegetation and multi-photo fusion remain open.
