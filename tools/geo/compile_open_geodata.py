@@ -160,7 +160,7 @@ def surface_rules(obj):
     asphalt_ids={3616,3624,3629,3636,3626,3628,3627,3625,3621,5282}
     asphalt_names={"Asfalt (historisk)","Asfalt","Asfaltert grus (historisk)","Støpeasfalt","Topeka","Skjelettasfalt","Asfaltbetong","Drensasfalt","Asfaltgrusbetong","Mykasfalt","Asfaltert finpukk"}
     wearing=layer.get("enum_id")==11569 or layer.get("verdi")=="Slitelag"
-    material=("gravel" if enum==3615 or name=="Grus" else "asphalt" if enum in asphalt_ids or (isinstance(name,str) and name in asphalt_names) else None) if wearing else None
+    material=("gravel" if enum==3615 or name=="Grus" else "asphalt" if (type(enum) is int and enum in asphalt_ids) or (isinstance(name,str) and name in asphalt_names) else None) if wearing else None
     for loc in (obj.get("lokasjon") or {}).get("stedfestinger") or []:
         if not isinstance(loc,dict): continue
         seq,start,end=(loc.get(k) for k in ("veglenkesekvensid","startposisjon","sluttposisjon"))
