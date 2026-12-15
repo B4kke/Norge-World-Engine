@@ -639,3 +639,8 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - Run actual datasets on fine lattice, compare source coverage, error and memory; implement tile orchestration and error-bounded runtime LOD without discarding native observations.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 — phase 7
+
+Research-informed adaptive terrain subdivision with continuous vertical residual-range bound, shared-edge conformity, native edge locking, invalid-quad exclusion, break protection and hash-verified compressed NPZ export. 25 synthetic tests passed (ba8242e, run 49561325832). Planar 8192 -> 256 triangles, smooth surface 2040 -> 496 triangles, sampled continuous deviation 0.01164 m, protected ditch/step 5000 -> 2402 triangles. All compare against synthetic reference raster, not Ramstad or survey accuracy. Baseline at handoff: success. Real-data multi-tile orchestration and renderer integration remain open.
