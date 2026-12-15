@@ -108,3 +108,45 @@ def roof_facets(model, footprint):
                 ring.reverse()
             triangles.append([[float(x),float(y),height_at(model,x,y)] for x,y in ring])
     return triangles
+
+
+def closed_building_shell(triangles, ground_at):
+    """Derive a watertight triangular shell or reject it.
+
+    Roof vertices are inferred, wall and floor construction is illustrative.
+    Ground sampler must return valid absolute heights at every vertex.
+    """
+    if not triangles: return {"status":"no-roof"}
+    vertices=[]; keys={}; faces=[]; edges={}
+    def index(p):
+        key=tuple(round(float(v),7) for v in p)
+        if key not in keys: keys[key]=len(vertices);vertices.append(list(key))
+        return keys[key]
+    for tri in triangles:
+        ids=[index(p) for p in tri]
+        if len(set(ids))!=3: return {"status":"degenerate-roof"}
+        faces.append(ids)
+        for a,b in zip(ids,ids[1:]+ids[:1]):
+            key=tuple(sorted((a,b)));edges.setdefault(key,[]).append((a,b))
+    if any(len(e)>2 or (len(e)==2 and e[0]!=e[1][::-1]) for e in edges.values()):
+        return {"status":"non-manifold-roof"}
+    roof_count=len(vertices); roof_faces=list(faces)
+    for x,y,z in list(vertices):
+        g=ground_at(x,y)
+        if g is None or not np.isfinite(g) or z-g<1:
+            return {"status":"unresolved-ground-at-shell"}
+        vertices.append([x,y,round(float(g),7)])
+    for face in roof_faces:
+        faces.append([i+roof_count for i in reversed(face)])
+    for e in edges.values():
+        if len(e)==1:
+            a,b=e[0];faces.extend([[b,a,a+roof_count],[b,a+roof_count,b+roof_count]])
+    # Every edge must occur exactly twice, in opposite directions.
+    check={}
+    for face in faces:
+        for a,b in zip(face,face[1:]+face[:1]):
+            check.setdefault(tuple(sorted((a,b))),[]).append((a,b))
+    if any(len(e)!=2 or e[0]!=e[1][::-1] for e in check.values()):
+        return {"status":"non-manifold-shell"}
+    return {"status":"candidate","vertices":vertices,"triangles":faces,
+            "roof_triangle_count":len(roof_faces),"authority":"inferred-roof-illustrative-wall-and-floor"}
