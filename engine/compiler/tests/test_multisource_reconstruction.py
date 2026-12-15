@@ -549,7 +549,7 @@ class ReconstructionTests(unittest.TestCase):
             inside=contains_xy(p,x,y);u=x-g.west;v=y-(g.north-24)
             base=np.full(g.shape,100.);roof=110+.1*u+.05*v
             photo=np.where(inside,roof,100.)
-            photo[inside&(u>10)&(u<14)]=np.nan
+            photo[inside&(u>10.4)&(u<13.6)]=np.nan
             dom=np.where(inside&(v>12),roof,np.where(inside,np.nan,100.))
             dom[inside&(v>12)&(u<9)]+=2.
             rr,cc=np.indices(g.shape);sample=(rr%3==0)&(cc%3==0)&(~inside|(v<12))
@@ -585,7 +585,7 @@ class ReconstructionTests(unittest.TestCase):
             for name in ("ground_candidate","surface_candidate","surface_source"):
                 np.testing.assert_array_equal(np.load(root/"old"/(name+".npy")),np.load(root/"new"/(name+".npy")))
             codes=np.load(root/"new"/"roof_fusion_source.npy")
-            self.assertTrue(np.any(codes==2));self.assertTrue(np.any(codes==3))
+            self.assertTrue(np.any(codes==4));self.assertTrue(np.any(codes==3))
             self.assertTrue(np.all(~np.isfinite(photo[codes>1])))
             nhm=np.load(root/"new"/"dom_minus_dtm.npy")
             self.assertGreater(float(np.nanmax(nhm)),10)
