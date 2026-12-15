@@ -540,6 +540,60 @@ class ReconstructionTests(unittest.TestCase):
 
 
 
+    def test_multisource_roof_full_compiler(self):
+        from shapely.geometry import box
+        from shapely import contains_xy
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);g=Grid(500000,7000100,.2,120,120);x,y=g.xy()
+            p=box(g.west+3,g.north-21,g.west+21,g.north-3)
+            inside=contains_xy(p,x,y);u=x-g.west;v=y-(g.north-24)
+            base=np.full(g.shape,100.);roof=110+.1*u+.05*v
+            photo=np.where(inside,roof,100.)
+            photo[inside&(u>10)&(u<14)]=np.nan
+            dom=np.where(inside&(v>12),roof,np.where(inside,np.nan,100.))
+            rr,cc=np.indices(g.shape);sample=(rr%3==0)&(cc%3==0)&(~inside|(v<12))
+            xyz=np.column_stack((x[sample],y[sample],np.where(inside,roof,base)[sample]))
+            cls=np.where(inside,1,2)[sample].astype(np.uint8)
+            np.savez(root/"lidar.npz",xyz=xyz,classification=cls)
+            (root/"footprints.json").write_text(json.dumps({"type":"FeatureCollection","features":[{"id":"generic","geometry":mapping(p)}]}))
+            for name,a in (("dtm",base),("dom",dom),("photogeometry",photo)):
+                with rasterio.open(root/(name+".tif"),"w",driver="GTiff",width=g.width,height=g.height,count=1,dtype="float32",
+                    crs="EPSG:25832",transform=from_origin(g.west,g.north,g.cell,g.cell),nodata=np.nan) as ds:ds.write(a.astype("float32"),1)
+            m={"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":g.__dict__,"sources":{},
+               "nominal_point_densities_m2":{"lidar":3,"photogeometry":25},
+               "complete_building_previews":True,"adaptive_roof_edges":True}
+            for name,file,year in (("dtm","dtm.tif",2015),("dom","dom.tif",2015),("lidar","lidar.npz",2015),
+                                   ("photogeometry","photogeometry.tif",2022),("footprints","footprints.json",2022)):
+                m["sources"][name]={"path":file,"sha256":digest(root/file),"horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
+                    "dataset":name,"snapshot":"fixture","license":"test","attribution":"fixture",
+                    "acquisition":{"start":f"{year}-01-01","end":f"{year}-12-31","evidence":"fixture"}}
+            # Supply deliberately conflicting DOM height in a small existing
+            # roof region, forcing the original canonical policy to retain
+            # the source conflict. Donor selection is local and independent.
+            old=compile_candidate(m,root,grid_output=root/"old")
+            m["multisource_roof_previews"]=True
+            a=compile_candidate(m,root,grid_output=root/"new")
+            b=a["buildings"][0]
+            self.assertEqual(a["tree_diagnostics"]["class_counts"].get("6",0),0)
+            self.assertGreater(b["multisource_roof_evidence"]["unclassified_lidar"]["accepted_bins"],0)
+            self.assertGreater(b["multisource_roof_evidence"]["donors"]["lidar"]["admitted_cells"],0)
+            self.assertGreater(b["multisource_roof_evidence"]["donors"]["dom"]["admitted_cells"],0)
+            self.assertEqual(b["status"],old["buildings"][0]["status"])
+            for name in ("ground_candidate","surface_candidate","surface_source"):
+                np.testing.assert_array_equal(np.load(root/"old"/(name+".npy")),np.load(root/"new"/(name+".npy")))
+            codes=np.load(root/"new"/"roof_fusion_source.npy")
+            self.assertTrue(np.any(codes==2));self.assertTrue(np.any(codes==3))
+            self.assertTrue(np.all(~np.isfinite(photo[codes>1])))
+            nhm=np.load(root/"new"/"dom_minus_dtm.npy")
+            self.assertGreater(float(np.nanmax(nhm)),10)
+            self.assertEqual(b["roof_source_evidence"]["lidar"]["elevated_cells"],int((inside&sample).sum()))
+            self.assertEqual(digest(root/"lidar.npz"),m["sources"]["lidar"]["sha256"])
+            # The accepted canonical shell is not superseded by a preview.
+            # If no shell exists, the new fused hypothesis can close it.
+            if b.get("shell",{}).get("status")!="candidate":
+                self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b)
+            self.assertTrue(glb_bytes(a,completed_preview=True).startswith(b"glTF"))
+
     def test_temporal_full_compiler(self):
         from shapely.geometry import box
         from shapely import contains_xy
