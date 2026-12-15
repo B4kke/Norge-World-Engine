@@ -220,6 +220,53 @@ class HybridTests(unittest.TestCase):
         self.assertTrue(all(f.get("canopy_return_authority")=="geometric-hypothesis" for f in fits if f["status"]=="fit-candidate"))
         self.assertFalse(np.isfinite(crown_support_grid(g,p,cls,ground,5)[1]).any())
 
+    def test_multisource_roof_donors_and_unknown_classes(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_roof_fusion import fuse_roof_evidence,infer_roof_points
+        from nwe_compiler.reconstruction_raw_roof import RoofPointIndex
+        from nwe_compiler.reconstruction_segmented_roof import segmented_roof_preview
+        g=Grid(0,24,.2,120,120);x,y=g.xy()
+        footprint=box(3,3,21,21)
+        inside=(x>3)&(x<21)&(y>3)&(y<21)
+        ground=np.full(g.shape,100.)
+        exact=110+.1*x+.05*y
+        photo=np.where(inside,exact,np.nan)
+        photo[inside&(x>10)&(x<14)]=np.nan
+        photo[60,45]=100. # A measured low surface is not a missing cell.
+        dom=np.where(inside&(y>12),exact,np.nan)
+        lidar=np.full(g.shape,np.nan)
+        points=np.column_stack((x[inside&(y<12)&(np.indices(g.shape)[0]%3==0)&(np.indices(g.shape)[1]%3==0)],
+            y[inside&(y<12)&(np.indices(g.shape)[0]%3==0)&(np.indices(g.shape)[1]%3==0)],
+            exact[inside&(y<12)&(np.indices(g.shape)[0]%3==0)&(np.indices(g.shape)[1]%3==0)]))
+        idx=RoofPointIndex(points)
+        scales={"photogeometry":.2,"lidar":.6,"dom":.4}
+        epochs={"photogeometry":{"start":"2022-01-01","end":"2022-12-31"}}
+        for name in ("lidar","dom"):epochs[name]={"start":"2015-01-01","end":"2015-12-31"}
+        surfaces={"photogeometry":photo,"lidar":lidar,"dom":dom}
+        def run(src=surfaces,dates=epochs):
+            return fuse_roof_evidence(g,footprint,ground,src,scales,dates,raw_index=idx)
+        lg,mixed,base,codes,qa,sl=run()
+        self.assertGreater(qa["unclassified_lidar"]["accepted_bins"],0)
+        self.assertGreater(qa["donors"]["lidar"]["admitted_cells"],0,qa)
+        self.assertGreater(qa["donors"]["dom"]["admitted_cells"],0,qa)
+        self.assertTrue(np.all(np.isfinite(mixed[codes>0])))
+        original=photo[sl]
+        np.testing.assert_array_equal(mixed[np.isfinite(original)],original[np.isfinite(original)])
+        self.assertTrue(np.all(~np.isfinite(original[codes>1])))
+        self.assertEqual(segmented_roof_preview(g,footprint,photo,ground)["status"],"unresolved")
+        result=segmented_roof_preview(lg,footprint,mixed,base,support_cell=.6)
+        self.assertEqual(result["status"],"preview-candidate",result)
+        # An old roof 2m above the current geometry must not fill the gap.
+        _,_,_,c,q,_=run({**surfaces,"dom":dom+2})
+        self.assertEqual(q["donors"]["dom"]["admitted_cells"],0)
+        # Undated donors cannot silently enter a current roof.
+        _,_,_,c,q,_=run(dates={"photogeometry":epochs["photogeometry"]})
+        self.assertEqual(int((c>1).sum()),0)
+        # Geometry inference is not simply an above-ground test.
+        noisy=points.copy();noisy[:,2]+=np.where(np.arange(len(noisy))%2==0,2.,-2.)
+        accepted,diagnostics=infer_roof_points(noisy,support_cell=.6,origin=np.array([12.,12.]))
+        self.assertLess(len(accepted),len(points)//10)
+
     def test_segmented_roof_supported_missing_edge(self):
         from shapely.geometry import box
         from nwe_compiler.reconstruction_segmented_roof import segmented_roof_preview
