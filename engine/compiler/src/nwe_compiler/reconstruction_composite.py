@@ -75,7 +75,6 @@ def fit_composite(xy,z,train,validation,test,*,max_rmse=.35):
     err=z[test]-envelope_values(a[test],p,kind)
     test_rmse=float(np.sqrt(np.mean(err**2)))
     inlier=float(np.mean(np.abs(z-envelope_values(a,p,kind))<=max(.2,max_rmse*1.5)))
-    if test_rmse>max_rmse or inlier<.8: return None
     return {"kind":kind,"planes":p.tolist(),"coefficients":[],"selection_rmse_m":rmse,
             "holdout_rmse_m":test_rmse,"inlier_fraction":inlier,
-            "consensus_planes":len(planes)}
+            "consensus_planes":len(planes),"holdout_accepted":bool(test_rmse<=max_rmse and inlier>=.8)}
