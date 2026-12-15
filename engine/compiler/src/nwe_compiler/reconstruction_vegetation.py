@@ -34,3 +34,68 @@ def canopy_candidates(grid, vegetation, ground, *, min_height=2.0, min_area=2.0)
                         "area_m2":float(poly.area),"equivalent_diameter_m":float(2*np.sqrt(poly.area/np.pi)),
                         "cells":int(valid.sum()),"geometry":geom,"authority":"classified-lidar-canopy-component-not-individual-tree"})
     return sorted(results,key=lambda x:tuple(x["peak_xy"]))
+
+
+def individual_crowns(grid, vegetation, ground, *, min_height=2.5,
+                      min_peak_separation_m=2., prominence_m=1.2):
+    """Marker-controlled watershed on a measured canopy-height mask.
+    No hole filling or inferred species; isolated crowns remain hypotheses.
+    """
+    from scipy import ndimage as ndi
+    from skimage.morphology import h_maxima
+    from skimage.segmentation import watershed
+    from shapely.geometry import mapping
+    from shapely.ops import unary_union
+    v,g=np.asarray(vegetation),np.asarray(ground)
+    if v.shape!=grid.shape or g.shape!=grid.shape:
+        raise ValueError("unaligned canopy grid")
+    if min_peak_separation_m<=0 or prominence_m<=0:
+        raise ValueError("invalid crown parameters")
+    h=v-g
+    mask=np.isfinite(h)&(h>=min_height)&(h<=60)
+    if not mask.any(): return []
+    filled=np.where(mask,h,0.)
+    sigma=max(.5,.45/grid.cell)
+    weight=ndi.gaussian_filter(mask.astype(float),sigma)
+    smooth=np.divide(ndi.gaussian_filter(filled,sigma),weight,out=np.zeros_like(filled),where=weight>1e-8)
+    smooth[~mask]=0
+    maxima=h_maxima(smooth,prominence_m)&mask
+    labels,n=ndi.label(maxima,structure=np.ones((3,3),int))
+    seeds=[]
+    for i,sl in enumerate(ndi.find_objects(labels),1):
+        if sl is None: continue
+        local=labels[sl]==i
+        rr,cc=np.unravel_index(np.argmax(np.where(local,smooth[sl],-np.inf)),local.shape)
+        seeds.append((float(smooth[rr+sl[0].start,cc+sl[1].start]),rr+sl[0].start,cc+sl[1].start))
+    # Deterministic non-maximum suppression in a spatial hash.
+    distance=min_peak_separation_m/grid.cell
+    accepted=[]; bins={}
+    for height,r,c in sorted(seeds,key=lambda p:(-p[0],p[1],p[2])):
+        key=(int(r/distance),int(c/distance))
+        if any((r-a)**2+(c-b)**2<distance**2 for i in range(key[0]-1,key[0]+2)
+               for j in range(key[1]-1,key[1]+2) for a,b in bins.get((i,j),())): continue
+        bins.setdefault(key,[]).append((r,c));accepted.append((r,c))
+    markers=np.zeros(grid.shape,np.int32)
+    for i,(r,c) in enumerate(accepted,1): markers[r,c]=i
+    if not accepted: return []
+    regions=watershed(-smooth,markers,mask=mask,connectivity=1)
+    transform=from_origin(grid.west,grid.north,grid.cell,grid.cell)
+    polygons={}
+    for geom,value in shapes(regions,mask=regions>0,transform=transform):
+        polygons.setdefault(int(value),[]).append(shape(geom))
+    results=[]
+    for i,sl in enumerate(ndi.find_objects(regions),1):
+        if sl is None: continue
+        local=regions[sl]==i; count=int(local.sum())
+        area=count*grid.cell**2
+        if area<2: continue
+        vals=h[sl][local]
+        r,c=accepted[i-1]
+        poly=unary_union(polygons.get(i,[]))
+        if poly.is_empty or not poly.is_valid: continue
+        results.append({"crown_id":i,"apex_xy":[grid.west+(c+.5)*grid.cell,grid.north-(r+.5)*grid.cell],
+                        "height_p95_m":float(np.quantile(vals,.95)),"peak_height_m":float(vals.max()),
+                        "area_m2":area,"equivalent_diameter_m":float(2*np.sqrt(area/np.pi)),
+                        "geometry":mapping(poly),"authority":"inferred-crown-not-surveyed-stem-or-species",
+                        "touches_tile_edge":bool(sl[0].start==0 or sl[1].start==0 or sl[0].stop==grid.height or sl[1].stop==grid.width)})
+    return results
