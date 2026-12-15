@@ -611,3 +611,17 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - Normalize and process actual Ramstad source package and quantify independent geometry residuals, coverage and conflicts before runtime admission.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 — phases 4–5
+
+**What**
+- Phase 4: near-vertical mesh facade support, source-preserving cover raster, RGB validity and independent appearance/height evidence.
+- Phase 5: raw classified LiDAR return attribution, ten-slice crown morphology, ground provenance, lower-column stem hypotheses, deterministic GLB export of inferred building shells and illustrative crown envelopes at three resolutions.
+
+**Result / evidence**
+- Phase 4 final commit ddf6f22 passed all five CI workflows. Phase 5 commit edfbd6e passed 17 synthetic reconstruction tests (run 49532929782, 3.775 s unittest duration), including complete tree attribution, manifold crown topology, GLB structure and unit normals. Earlier test-only BIN chunk expectation was corrected. Baseline status on phase 5 checked separately.
+- Actual Ramstad data and renderer import not evaluated. No surveyed tree species, stem diameter, materials or production promotion claimed.
+
+**Next**
+- Run real-data candidate compilation; evaluate errors and coverage, then import an experimental scene with explicit georeference before considering runtime admission.
