@@ -448,3 +448,19 @@ legacy GLB exporter explicitly refuses hybrid candidates unless
 The viewer/Unreal runtime still needs a consumer of these plans and
 actual assets. No actual Ramstad/Nannestad rendering or visual validation
 performed in this phase.
+
+
+Optional retain_facade_patches=true enables vertical mesh analysis and
+retains whole source triangles whose projected face is fully covered
+by the candidate wall domain. Original ENU coordinates, source triangle
+IDs and optional RGB are preserved; no flattening or synthetic clipping.
+Partial triangles are not exported, and overlapping source triangles
+may remain. Limit 50,000 retained triangles per building; this is evidence
+geometry, not a completed textured facade or a replacement for a curated
+asset. Do not render over the proxy shell without resolving overlap.
+
+Evidence: hybrid compiler, normalized template fitting, source clearance
+and explicit diagnostic GLB gate passed reconstruction and baseline CI
+on 10ccb52 (runs 49567100711 and 49567100748). Native facade patch tests
+require the subsequent CI gate. Real-world assets and renderer admission
+remain open.
