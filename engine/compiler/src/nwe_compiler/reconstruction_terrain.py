@@ -115,3 +115,67 @@ def adaptive_terrain(grid, height, *, tolerance_m=.03, protected=None,
                       "protected_samples":int(mask.sum()),"lock_boundary":bool(lock_boundary),
                       "reference":"NW-SE piecewise linear fine raster; excludes invalid quads",
                       "authority":"experimental-derived-mesh-not-survey-accuracy"}}
+
+
+def terrain_break_mask(height, *, min_step_m=.08):
+    """Detect discrete second-difference features at the native raster scale.
+
+    Protect both sides of abrupt slope changes. This is a heuristic feature
+    detector, not a semantic curb/ditch classification.
+    """
+    a=np.asarray(height,dtype=float)
+    if a.ndim!=2 or not math.isfinite(min_step_m) or min_step_m<=0:
+        raise ValueError("invalid break mask inputs")
+    mask=np.zeros(a.shape,bool)
+    for axis in (0,1):
+        v=a if axis==0 else a.T
+        m=mask if axis==0 else mask.T
+        if v.shape[0]<3: continue
+        d=np.abs(v[:-2]-2*v[1:-1]+v[2:])
+        hit=np.isfinite(d)&(d>=min_step_m)
+        m[:-2]|=hit;m[1:-1]|=hit;m[2:]|=hit
+    return mask
+
+def main():
+    import argparse,json,hashlib
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+    from .canonical import canonical_bytes
+    from .reconstruction_grid import Grid
+    from .reconstruction_cli import digest
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("candidate",type=Path)
+    parser.add_argument("grids",type=Path)
+    parser.add_argument("output",type=Path,help="New directory; contains indexed compressed mesh and evidence")
+    parser.add_argument("--tolerance-m",type=float,default=.03)
+    parser.add_argument("--break-step-m",type=float,default=.08)
+    parser.add_argument("--max-triangles",type=int,default=2_000_000)
+    args=parser.parse_args()
+    if args.output.exists(): raise ValueError("refusing to overwrite terrain output")
+    candidate=json.loads(args.candidate.read_text(encoding="utf-8"))
+    if candidate.get("status")!="EXPERIMENT_ONLY" or candidate.get("horizontal_crs")!="EPSG:25832" or candidate.get("vertical_datum")!="NN2000":
+        raise ValueError("invalid experimental candidate")
+    entry=candidate["grid_artifacts"]["ground_candidate"]
+    path=args.grids/entry["file"]
+    if path.resolve().parent!=args.grids.resolve() or digest(path)!=entry["sha256"]:
+        raise ValueError("terrain grid path/hash mismatch")
+    z=np.load(path,allow_pickle=False)
+    grid=Grid(**candidate["grid"])
+    mesh=adaptive_terrain(grid,z,tolerance_m=args.tolerance_m,protected=terrain_break_mask(z,min_step_m=args.break_step_m),
+                          max_triangles=args.max_triangles)
+    args.output.parent.mkdir(parents=True,exist_ok=True)
+    with TemporaryDirectory(dir=args.output.parent) as tmp:
+        staging=Path(tmp)/"terrain";staging.mkdir()
+        # Indexed arrays retain float64 world coordinates. Compression is
+        # lossless; separate runtime quantization remains a future stage.
+        np.savez_compressed(staging/"terrain.npz",vertices=mesh["vertices"],triangles=mesh["triangles"])
+        report={**mesh["report"],"status":"EXPERIMENT_ONLY","grid":grid.__dict__,
+                "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
+                "break_step_m":args.break_step_m,"source_grid_sha256":entry["sha256"],
+                "candidate_sha256":hashlib.sha256(canonical_bytes(candidate)).hexdigest(),
+                "mesh_sha256":digest(staging/"terrain.npz"),"mesh_bytes":(staging/"terrain.npz").stat().st_size}
+        (staging/"report.json").write_bytes(canonical_bytes(report))
+        staging.rename(args.output)
+    print(json.dumps(report))
+
+if __name__=="__main__": main()
