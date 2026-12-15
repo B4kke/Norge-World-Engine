@@ -332,3 +332,55 @@ Triangle budget defaults to 2M; no automatic tolerance relaxation.
 Further work: independent real-data validation, actual multi-tile seam
 orchestration, source-native ground TIN, mesh streaming, material boundaries
 and renderer integration.
+
+
+## Phase 8: native classified-ground TIN
+
+Research basis: Delaunay/Qhull simplex construction and barycentric
+interpolation (https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.Delaunay.html);
+Accuracy Assessment of LiDAR-Derived Digital Elevation Models Based on
+Approximation Theory (Remote Sensing 2015, 7, 7062–7089,
+https://www.mdpi.com/2072-4292/7/6/7062). The latter motivates evaluating
+point spacing, terrain curvature and interpolation error separately.
+This implementation uses existing SciPy, not a new triangulation library.
+
+The native TIN is a separate representation of classified ground (LAS
+class 2 only). XY is triangulated in local float64 coordinates. At exact
+duplicate XY select the actual lower-median observed Z; if the Z spread
+exceeds 0.15 m, mark the vertex conflicting and reject incident triangles.
+No rounding of XY to raster cells. No manufactured extra samples.
+Reject triangles exceeding the absolute longest-edge threshold (3 m),
+three times the smallest of their vertices' local median neighbour
+spacings (up to four neighbours), circumradius threshold (2 m), or invalid
+transforms/degeneracy. These provisional thresholds are tunable, not
+calibrated acceptance criteria. Rejection counts may overlap. Vertices
+without supported incident triangles remain in the evidence archive.
+The result is an unconstrained Delaunay candidate with holes, not a
+breakline-constrained TIN; it does not prove every gap was detected.
+
+Barycentric queries interpolate only inside accepted triangles. No
+extrapolation or gap fill. Query grids retain longest edge and
+circumradius as support indicators, not calibrated uncertainties.
+Spatial block holdout removes deterministic groups of ground points
+before refitting, reports supported fraction and RMSE, bias, p95 and max
+absolute error on supported checkpoints. It is same-survey internal
+validation, not an independent ground survey or absolute accuracy.
+An optional DTM is aligned using an explicit nearest/bilinear policy,
+then compared with the TIN; difference and conflict maps are kept
+separately, no automatic elevation adjustment or source promotion.
+
+```sh
+python -m nwe_compiler.reconstruction_tin manifest.json native-tin --max-edge-m 3 --max-radius-m 2 --spacing-factor 3 --holdout-block-m 2
+```
+
+Uses the existing reconstruction manifest with lidar LAS/LAZ or
+normalized NPZ and optional dtm source. DTM alignment must be explicitly
+declared for this command. Checks file SHA-256, declared dataset,
+license, attribution, projected CRS and NN2000. Limits: 500,000 ground
+returns per TIN, 4M raster cells; partition without decimation if
+exceeded. Produces compressed indexed float64 XYZ/int32 triangles,
+conflicting vertex mask, hashed diagnostic NPY grids and report.
+The 20 cm raster is now optional as the geometry representation, not
+a bottleneck for native TIN vertices. Output remains experimental:
+no constrained road/ditch breaklines, independent survey validation,
+multi-tile native TIN seam handling, or renderer admission yet.
