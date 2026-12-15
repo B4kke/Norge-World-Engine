@@ -368,3 +368,11 @@ Still open:
 
 This follow-up is **secondary to `UE5-RUN-01`** and must not block the current Unreal game-runtime acceptance gate.
 
+
+
+## NWE-RECON-01 — Multisource reconstruction candidate (user-directed)
+**Owner:** FORGE
+**Status:** IMPLEMENTED EXPERIMENT / SYNTHETIC CI PENDING / REAL DATA NOT ADMITTED
+**Scope:** Aligned LiDAR/photogeometry/DTM/DOM candidate fusion, robust roof model selection, closed candidate shell and classified canopy components. Separate from accepted runtime data and active Unreal/renderer PRs.
+**Exit gate:** synthetic source contract and geometry regressions pass, then real Ramstad tile metrics and source/datum/transform provenance are required before promotion. See [multisource reconstruction](multisource-reconstruction.md).
+**Next:** Normalize and run the real Ramstad source package, measuring coverage and independent roof residuals.
