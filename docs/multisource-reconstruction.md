@@ -16,12 +16,19 @@ The manifest provides horizontal_crs EPSG:25832, vertical_datum NN2000, grid
 photogeometry, footprints. Each source has path, sha256, dataset, snapshot,
 license, attribution, horizontal_crs and vertical_datum (except footprints).
 Footprints are a GeoJSON FeatureCollection with unique IDs in explicitly
-declared projected coordinates. DTM/DOM and photogeometry are single-band
-absolute-elevation GeoTIFFs on the exact same north-up grid. LiDAR is normalized
-NPZ containing xyz (Nx3) and classification (N); remove withheld points and
-record the real raw-to-normalized transform before using it. LAZ decoding,
-photogrammetric mesh/point-cloud conversion and CRS/datum transformations are
-not implemented here. Do not assume that a file name proves its datum.
+declared projected coordinates. DTM/DOM and photogeometry are single-band absolute-elevation GeoTIFFs.
+Without an alignment policy they must exactly match the target north-up grid.
+With explicit alignment nearest or bilinear, source EPSG:25832/25833 raster
+windows are warped to the target; a separate support mask excludes nodata
+contamination. Direct LAS/LAZ uses laspy/lazrs, scans in 500k chunks, excludes
+withheld points and clips in target CRS, rejecting tiles above 8M retained
+points. Alternatively use normalized NPZ with xyz/classification, EPSG:25832.
+Source CRS metadata is checked against declarations for LAS and rasters.
+No vertical transform: embedded compound heights must be EPSG:5941; other
+vertical systems/realizations require a separate documented transform. A
+horizontal-only header still needs independently verified NN2000 metadata.
+Photogrammetric mesh/point-cloud conversion is not implemented. Do not assume
+that a file name proves its datum.
 Raw bulk data and candidate output belong outside Git.
 
 ## Implemented
@@ -31,8 +38,9 @@ Raw bulk data and candidate output belong outside Git.
 - Explicit candidate selection by declared priority with NaN for missing or
   conflicting cells; DOM-DTM heights only where both are valid. These are
   diagnostic rules, not authoritative seam decisions.
-- Independent robust flat, single-plane and asymmetric gable roof fitting per
-  source, spatial holdout, coverage, inlier fraction and RMSE. Contradictory
+- Independent robust flat, single-plane, asymmetric gable and rectangular
+  hip/pyramid roof fitting per source, disjoint spatial train/validation/test
+  cells, coverage, inlier fraction and RMSE. Contradictory
   overlapping roof observations and divergent accepted models reject the
   building candidate. Complex roofs remain unresolved, not falsely flattened.
 - Ridge splitting and constrained triangulation including footprint holes;
@@ -40,19 +48,43 @@ Raw bulk data and candidate output belong outside Git.
   oriented manifold-edge checks pass. Walls/floor are illustrative, not
   surveyed. Non-manifold output is rejected.
 - Classified LiDAR canopy components with p95 height and mapped extent.
-  A component may contain multiple trees; species and stem count are unknown.
+  A component may contain multiple trees. Prominence-filtered watershed and
+  spatial non-maximum suppression additionally emit individual crown hypotheses;
+  species and actual stem count remain unknown.
 - Canonical JSON candidate, input hashes and explicit experimental status.
-  Ground/surface grids are currently internal; only summary metrics and
-  building/canopy geometry are exported. No runtime promotion.
+  Optional --grid-output DIRECTORY exports deterministic little-endian NPY
+  arrays with hashes, byte counts, dtype, dimensions and source code legend.
+  Observed ground is separate from candidate ground. Optional manifest boolean
+  infer_local_ground uses bounded local plane fits (6 m radius, 20 nearest
+  samples, surrounding support, 0.20 m RMSE and 0.9 slope limits); conflicts
+  and extrapolation remain unfilled. The inference mask and residual map are
+  exported. No runtime promotion.
 
 ## Acceptance gate
 
-Synthetic tests cover exact aligned raster inputs, bad hashes, missing and
-conflicting cells, gable/flat/noisy/sparse roofs, mesh area and closure,
-canopy extent and byte-identical repeated candidate compilation. Thresholds
+Synthetic tests cover actual compressed LAZ roundtrip and clipping, bad CRS,
+nodata-aware raster alignment, missing/conflicting cells, gable/flat/hip/pyramid/
+noisy/sparse roofs, mesh area and closure, watershed crown separation, local
+terrain recovery and byte-identical repeated candidate/grid compilation. Thresholds
 are provisional. A real Ramstad tile is required to quantify absolute
 accuracy, coverage, conflicting cells, roof rejection, and mesh quality.
-Real LAZ/photogeometry/DTM/DOM ingestion, full tile output, individual tree
-segmentation, textures, multi-plane hip/complex roofs, seams, LOD and
-web/Unreal consumption remain follow-up work. Do not claim photorealism
+Real-data ingestion evidence, photogrammetric mesh conversion, multiple-file
+source mosaics, arbitrary complex roofs, tree species, textures, seams, LOD
+and web/Unreal consumption remain follow-up work. Do not claim photorealism
 or production validity before the real-data and renderer gates.
+
+
+## Library and evidence notes
+
+Use existing Rasterio, pyproj, Shapely and canonical serialization; new
+pinned laspy/lazrs and scikit-image reuse mature decoding and watershed
+implementations instead of reinventing formats. References:
+https://laspy.readthedocs.io/en/latest/basic.html
+https://scikit-image.org/docs/stable/auto_examples/segmentation/plot_watershed.html
+https://epsg.io/5941
+
+The initial CI failure was NumPy's removed 2D cross product; replaced by
+an explicit planar determinant. Fix-only reconstruction and baseline CI
+passed (7e3817f). Expanded eight-test synthetic reconstruction CI passed
+(e01fec7); the later optional terrain interpolation and grid export require
+their own CI gate. No actual Ramstad coverage or performance evidence yet.
