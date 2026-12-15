@@ -113,3 +113,43 @@ def lidar_layers(grid, xyz, classification, *, min_count=2):
         ("surface",~np.isin(cls,[7,18]),.9)):
         out[name],out[name+"_count"]=grid_points(grid,xyz[mask],quantile=q,min_count=min_count)
     return out
+
+
+def infer_local_ground(grid, observed, conflict, *, radius_m=6., max_rmse_m=.20, max_slope=.9):
+    """Bounded local plane interpolation of missing terrain, not source truth.
+
+    Never fill a conflict; require an angularly surrounding support set with
+    rank-3 geometry and sufficient proximity. Do not extrapolate off a tile.
+    """
+    from scipy.spatial import cKDTree
+    a=np.asarray(observed,dtype=float); conflict=np.asarray(conflict,dtype=bool)
+    if a.shape!=grid.shape or conflict.shape!=grid.shape: raise ValueError("unaligned terrain")
+    if radius_m<=0 or max_rmse_m<=0 or max_slope<=0: raise ValueError("invalid ground fit parameters")
+    inferred=np.full(grid.shape,np.nan); residual=np.full(grid.shape,np.nan)
+    rc=np.argwhere(np.isfinite(a)&~conflict)
+    if len(rc)<6: return inferred,residual
+    xy=rc[:,::-1].astype(float)*grid.cell
+    tree=cKDTree(xy)
+    # Limit candidate search to nearby data. A broad unobserved region
+    # cannot be silently bridged, even on a perfectly flat field.
+    missing=np.argwhere(~np.isfinite(a)&~conflict)
+    for start in range(0,len(missing),8192):
+        batch=missing[start:start+8192]
+        q=batch[:,::-1].astype(float)*grid.cell
+        distances,ids=tree.query(q,k=min(20,len(rc)),distance_upper_bound=radius_m,workers=1)
+        for cell,point,dd,ii in zip(batch,q,distances,ids):
+            valid=np.isfinite(dd)
+            if valid.sum()<6: continue
+            rel=xy[ii[valid]]-point
+            angle=np.sort(np.arctan2(rel[:,1],rel[:,0]))
+            if np.diff(np.r_[angle,angle[0]+2*np.pi]).max()>=np.pi: continue
+            design=np.column_stack((np.ones(len(rel)),rel))
+            if np.linalg.matrix_rank(design)<3: continue
+            z=a[rc[ii[valid],0],rc[ii[valid],1]]
+            weight=1/np.maximum(dd[valid],grid.cell)
+            coef=np.linalg.lstsq(design*weight[:,None],z*weight,rcond=None)[0]
+            rmse=float(np.sqrt(np.mean((z-design@coef)**2)))
+            if rmse>max_rmse_m or np.hypot(*coef[1:])>max_slope: continue
+            r,c=cell
+            inferred[r,c]=coef[0];residual[r,c]=rmse
+    return inferred,residual
