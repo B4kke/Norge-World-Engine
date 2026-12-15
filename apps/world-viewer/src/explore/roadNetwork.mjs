@@ -52,6 +52,9 @@ export function buildRoadNetwork(paths,origin,limits=new Map(),surfaces=new Map(
       if(direction!==1)add(m,n,p,parking,width,source);
     }
   }
+  const neighbours=new Map(nodes.map(n=>[n.id,new Set()]));
+  for(const e of edges){neighbours.get(e.a.id).add(e.b.id);neighbours.get(e.b.id).add(e.a.id);}
+  for(const n of nodes)n.junction=neighbours.get(n.id).size>=3;
   return {nodes,edges};
 }
 const hash=n=>((Math.imul(n+17,2654435761)>>>0)/4294967296);
@@ -74,7 +77,7 @@ export function networkTrips(graph,limit=26){
     return {chain,length};
   }
   function points(chain){
-    const tuple=(node,e)=>[...node.point,e.width>=5.6?e.width*.23:0,e.speed,e.source,null,e.surface,e.advisory];
+    const tuple=(node,e)=>[...node.point,e.width>=5.6?e.width*.23:0,e.speed,e.source,null,e.surface,e.advisory,node.junction?node.id:null];
     return [tuple(chain[0].a,chain[0]),...chain.map(e=>tuple(e.b,e))];
   }
   for(const e of order){
