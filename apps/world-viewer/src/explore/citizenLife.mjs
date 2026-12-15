@@ -83,15 +83,21 @@ export function createCitizenNetwork(routes,places=[]){
     const pool=all.filter(a=>a.id!==p.goal?.id&&(a.edge!==edge||Math.abs(a.m-p.m)>5));
     if(!pool.length)return null;
     const ranked=pool.map(a=>({a,score:hash(p.style*1009+p.serial*43+a.edge.id*13+Math.round(a.m))*2+
-      (a.kind===preferred?3:0)+(a.kind==='walk'&&intent==='exercise'?1:0)-((p.serial-(p.lastVisits?.[a.id]??-100))<3?1.5:0)})).sort((a,b)=>b.score-a.score);
-    for(const {a} of ranked.slice(0,8)){const itinerary=plan(p,a);if(itinerary)return {goal:a,itinerary};}
+      (a.kind===preferred?3:0)+(a.kind==='walk'&&intent==='exercise'?1:0)-((p.serial-(p.lastVisits?.[a.id]??-100))<3?1.5:0)-Math.min(3,(context.goalLoad?.get(a.id)??0)*.35)})).sort((a,b)=>b.score-a.score);
+    for(const {a} of ranked.slice(0,8)){
+      // Spread arrivals along a mapped walkway rather than stacking everyone
+      // on the same landmark coordinate. No new access paths are inferred.
+      const spread=a.kind==='walk'?0:((p.style%9)-4)*.8;
+      const goal={...a,m:clamp(a.m+spread,0,a.edge.path.length)};
+      const itinerary=plan(p,goal);if(itinerary)return {goal,itinerary};
+    }
     return null;
   }
   return {nodes,links,anchors,choose};
 }
 export function initCitizen(p){
   p.role=roles[p.style%roles.length];p.serial=0;p.activity='walk';p.timer=p.style===0?0:hash(p.style)*2;
-  p.stall=0;p.socialPartner=null;
+  p.stall=0;p.socialPartner=null;p.busObserved=null;
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.goal=null;p.itinerary=[];p.face=null;
   p.lateral=p.offset*(p.dir>0?1:-1);
   initRoutine(p);
@@ -106,7 +112,7 @@ export function citizenPose(p,useFace=true){
 }
 function arrive(p){
   const kind=p.goal?.kind;
-  recordVisit(p,p.goal);
+  recordVisit(p,p.goal);p.busObserved=null;
   p.activity=kind==='home'?'rest-home':kind==='transit'?'wait-bus':kind==='retail'?'browse':p.intent==='work'&&kind==='public'?'work-break':p.role==='social'?'social-pause':p.role==='jogger'?'recover':'look-around';
   p.timer=(kind==='home'?25:kind==='transit'?18:kind==='retail'?8:p.activity==='work-break'?20:3)+hash(p.style*31+p.serial)*12;
   p.itinerary=[];p.actualSpeed=0;
@@ -128,7 +134,7 @@ export function stepCitizen(p,network,dt,context={}){
   }
   if(p.timer>0){
     p.timer=Math.max(0,p.timer-dt);p.actualSpeed=0;
-    if(p.timer===0){p.activity='walk';p.socialPartner=null;}
+    if(p.timer===0){p.activity='walk';p.socialPartner=null;p.busObserved=null;}
     return;
   }
   if(!p.itinerary.length){
@@ -180,7 +186,7 @@ export function stepCitizen(p,network,dt,context={}){
 export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
-    destination:p.goal?.id??null,intent:p.intent,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,path:network.links.get(p.path)?.id??null,
+    destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,path:network.links.get(p.path)?.id??null,
     m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0};
 }
 
