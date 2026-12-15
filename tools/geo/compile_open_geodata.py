@@ -28,7 +28,7 @@ OPEN_LICENSES = {"NLOD-1.0", "NLOD-2.0", "CC-BY-4.0", "CC0-1.0"}
 # accepted street-detail artifacts unchanged.
 TYPES = {79:"Stikkrenne/Kulvert",83:"Kum",103:"Fartsdemper",105:"Fartsgrense",
          241:"Vegdekke",540:"Trafikkmengde",39:"Rasteplass",
-         596:"Forkjørsveg",91:"Signalhode"}
+         596:"Forkjørsveg",91:"Signalhode",573:"Svingerestriksjon",977:"Tillatt kjøreretning",856:"Trafikkreguleringer"}
 DOMAINS = {"species": {"spruce":1,"pine":2,"broadleaf":3},
            "moisture":{"dry":1,"wet":2,"very_wet":3},
            "landcover":{"forest":1,"field":2,"wetland":3,"water":4,"bare":5,"developed":6},
