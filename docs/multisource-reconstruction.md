@@ -749,3 +749,91 @@ groundlike evidence. Additional export tests at f3c5bd7 verify conflict
 provenance and historical asset exclusion. Real metadata, local spatial
 registration, new tree detection, calibrated uncertainty and real-data
 validation remain open.
+
+
+## Phase 15: spatially adaptive temporal fusion and universal source support
+
+Real-data A/B report at 060ca88 found broad ground-control contamination,
+zero temporal selections, and an oversized crown that stopped an export.
+These are generic compiler issues, not site-specific exceptions. No
+coordinates, building IDs, campaign years or geographic names participate
+in any new selection rule.
+
+### Local consistency
+With temporal_fusion=true, spatial_temporal_control defaults to true.
+Set it false only to reproduce the phase 14 broad-control experiment.
+The original broad ground_control report is still available, but object
+decisions now use local ground_control attached to temporal_selection
+or temporal_check. The new spatial_ground_control summary and separate
+ground_control_mask / ground_control_residual NPY grids describe accepted
+controls, not corrected terrain.
+
+Candidate controls use common finite photo and classified LiDAR ground
+cells outside a 2m mapped-building buffer. Historical elevated surface
+evidence (>0.5m relative to classified ground, dilated 0.5m) is excluded.
+World-aligned blocks (at least 5m) contain at least six spatial support
+bins. Each sensor independently must fit a plane, with horizontal slope
+<=0.35 and absolute residual p90 <=0.15m. No selection by photo-minus-LiDAR
+height residual, no datum/bias correction. An object queries controls
+within 35m of its centroid or crown apex: at least 20 bins, four blocks,
+three quadrants, nearest control <=15m. Original median <=0.15m and abs
+p90 <=0.35m gates apply to all nearby support, the nearest block, and
+leave-one-quadrant-out evaluations. The residual map and fold statistics
+provide uncertainty diagnostics, not calibrated confidence or independent
+survey control. Flat unidentified structures and changed flat terrain may
+still contaminate a control; changed/bad regions may conservatively
+block nearby objects. No global acceptance fallback.
+
+Use sufficient halo (at least the query radius plus a control block for
+full neighborhoods) and a shared aligned source grid when comparing tiles.
+A cropped tile that removes controls may legitimately give a different
+decision. Synthetic test checks invariance only where relevant support
+is retained. The same thresholds apply everywhere. These are experimental
+metric-scale defaults, not calibrated national policy.
+
+### Native support
+A source raster that was aligned before ingest can now declare:
+```json
+"native_resolution": {
+  "pixel_size_m": [0.5, 0.5],
+  "evidence": "Actual original raster metadata reference"
+}
+```
+Do not invent original resolution. The header pixel size and declared
+original size are separate; use the coarser per-axis value for model
+support. For point sources use the existing declared nominal densities
+and 1.2/sqrt(density) support heuristic, not the fine grid as nominal
+precision. Temporal roof and crown coverage uses equal-area footprint
+support bins at that scale and reports raw fine-cell coverage separately.
+Minimum 20 supported bins for roof selection, eight for crown comparison.
+A supported bin is not an observed surface at every pixel. No new Z is
+written into unsampled fine cells. Terrain and acquisition interval
+authority rules unchanged.
+
+### Universal object geometry
+Shared tree fit/export contract rejects oversized or malformed individual
+geometry (including a 71.55m aggregate crown) before runtime admission.
+Keep measured descriptors and rejection reason in the candidate; older
+candidate files with invalid geometry are individually quarantined in
+trees.json. Duplicate/invalid IDs and historical-control contract errors
+remain fail-closed. No silent clipping or claim of botanical bounds.
+
+Adaptive roof-edge fallback also tests continuous two-plane hinge
+hypotheses. Select orientation/offset on development samples and reserve
+separate spatially ordered test samples when enough support exists.
+Keep the existing gradient, distance, residual and manifold gates.
+Emit bounded, georeferenced unsupported-boundary samples and distance
+quantiles, even on rejection. This is not a complete constrained
+triangulation or reconstruction of missing roof parts; unsupported
+perimeter gaps are still rejected rather than invented.
+
+Synthetic regressions: separated consistent/biased neighborhoods with
+nonplanar canopy, uniform bias, one-sided support, tile crop with retained
+controls, sparse photo coverage, oversized component isolation and
+roof ridge/gap diagnostics. 46 tests passed at 3c0ac28 and c836847.
+First crop test failed because it removed relevant control blocks;
+the corrected test preserves the query neighborhood and explicitly
+checks that removing support may change a decision. Independent roof
+holdout review at 1afdf07 requires its own CI. Real-data A/B, independent
+control truth, true native metadata, global footprint completeness,
+multi-epoch terrain/vegetation change and renderer admission remain open.
