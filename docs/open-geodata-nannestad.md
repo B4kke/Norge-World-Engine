@@ -18,7 +18,7 @@ npm run build:world-viewer
 
 The first command only fetches the extended NVDB objects. The second also
 compiles locally downloaded open environmental datasets. No environmental
-provider download is implied by this command. Supply the actual files,
+provider download is implied by this command. A separate reviewed-manifest downloader is available below. Supply the actual files,
 metadata, license and SHA-256 first. Do not use WMS screenshots as class data.
 
 Output: engine/world/nannestad/open-geodata/{manifest,payload}.json (ignored
@@ -86,10 +86,7 @@ Preserve explicit geometries, source object IDs, properties, location
 references, page hashes and counts of objects without admissible geometry.
 Unplaced records are counted rather than invented. Type 83 with explicit
 own point geometry gets a generic manhole visual, not measured dimensions
-or collision. Other new types are imported but NOT yet integrated into
-physical road shape, speed rules, routing, or traffic volumes. Do not infer
-lane-level semantics from proximity alone; next step is validated road
-sequence interval and direction joins. No invented geometry from missing
+or collision. Speed limits (105, property 2021) are applied as caps on simulated NPC targets only where all referenced intervals of a width object have complete, consistent, direction-independent coverage. Missing, conflicting, lane-specific or directional rules are not applied. Route transitions and unmatched stretches retain the previous simulation target. This does not enforce player speed or represent variable speed limits. Other new types remain imported but not integrated into physical road shape, routing or traffic volumes. No invented geometry from missing
 objects. Not all roads have complete NVDB coverage.
 
 ## Verification and scope
@@ -98,6 +95,25 @@ objects. Not all roads have complete NVDB coverage.
 PYTHONPATH=engine/compiler/src:tools/geo python -m unittest discover -s tools/geo -p test_compile_open_geodata.py
 cd apps/world-viewer && node test_open_geodata.mjs
 ```
+
+### Repeatable provider acquisition (reviewed sources)
+
+```sh
+PYTHONPATH=engine/compiler/src:tools/geo python tools/geo/acquire_open_geodata.py data/raw/open-geodata/reviewed-downloads.json --nvdb
+```
+
+Extend each input spec above with `download_url` and `download_sha256` (required);
+`zip_member` for an explicitly identified archive member; and optional
+`max_bytes` (default and maximum 4 GiB per downloaded/extracted file). The
+`sha256` field always pins the extracted input. Without a ZIP, both hashes
+must match. Approved HTTPS provider domains only, including redirect checks.
+The local content-addressed cache is reused after hash verification. No
+credentials, payments, archive-path extraction or unreviewed dataset upgrade.
+A failed download leaves the previous compiled bundle untouched. Actual
+provider URLs, editions and checksums still require source review; no live
+download is claimed. For source discovery, [Geonorge download API](https://nedlasting.geonorge.no/help/documentation)
+and [SR16R metadata](https://kartkatalog.geonorge.no/metadata/uuid/5de45872-f534-4e97-840e-3cfd8db04398)
+are documented entry points.
 
 Acceptance still requires actual source files, live NVDB acquisition and
 same-camera browser proof on both WebGPU and WebGL2. This PR does not
