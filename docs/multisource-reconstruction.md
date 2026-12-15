@@ -834,6 +834,6 @@ roof ridge/gap diagnostics. 46 tests passed at 3c0ac28 and c836847.
 First crop test failed because it removed relevant control blocks;
 the corrected test preserves the query neighborhood and explicitly
 checks that removing support may change a decision. Independent roof
-holdout review at 1afdf07 requires its own CI. Real-data A/B, independent
+holdout review at 1afdf07 passed all 46 tests (49606806678). Final code baseline: success. Real-data A/B, independent
 control truth, true native metadata, global footprint completeness,
 multi-epoch terrain/vegetation change and renderer admission remain open.
