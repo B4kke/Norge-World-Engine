@@ -179,6 +179,11 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     provenance[name]["normalization"]=ingest
                 elif paths[name].suffix.lower()==".npz" and sources[name]["horizontal_crs"]=="EPSG:25832":
                     with np.load(paths[name],allow_pickle=False) as data:p,k=data["xyz"],data["classification"]
+                    if p.ndim!=2 or p.shape[1]!=3 or k.shape!=(len(p),) or len(p)>8_000_000:raise ValueError("invalid supplemental NPZ shape/budget")
+                    keep=np.isfinite(p).all(axis=1)&(p[:,0]>=grid.west)&(p[:,0]<grid.west+grid.width*grid.cell)&(p[:,1]<=grid.north)&(p[:,1]>grid.north-grid.height*grid.cell)
+                    provenance[name]["normalization"]={"tile_points":int(keep.sum()),"raw_points_scanned":len(p),"horizontal_transform":"identity","vertical_transform":"none-NN2000-declared"}
+                    p,k=p[keep],k[keep]
+                    if not len(p):raise ValueError("no valid LiDAR points in tile")
                 else:raise ValueError("unsupported supplemental point format/CRS")
                 supplemental_points+=len(p)
                 if supplemental_points>8_000_000:raise ValueError("supplemental point budget exceeded: partition tile")
@@ -187,9 +192,11 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 supplemental_ground[name]=lay["ground"]
                 supplemental_indices[name]=RoofPointIndex(p[np.isin(k,[0,1])])
                 provenance[name]["class_counts"]={str(int(v)):int(c) for v,c in zip(*np.unique(k,return_counts=True))}
+                provenance[name]["tile_valid_surface_cells"]=int(np.isfinite(lay["surface"]).sum())
                 for layer in ("ground","roof","surface"):raw_grids[name+"_"+layer+"_return_count"]=lay[layer+"_count"]
             else:
                 a=raster(name)
+                provenance[name]["tile_valid_cells"]=int(np.isfinite(a).sum())
                 if role=="dtm":supplemental_ground[name]=a
                 else:supplemental_roofs[name]=a;supplemental_surface[name]=a
             provenance[name]["supplemental_coverage"]="available"
@@ -372,6 +379,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
             record["roof_source_evidence"]=evidence
             if record["status"]!="historical-roof-withheld" and "photogeometry" in roof_sources:
                 lg,mixed,base,code,qa,sl=fuse_roof_evidence(grid,geom,ground["height"],fusion_surfaces,source_scales,epochs,raw_index=unclassified_roof_index,extra_roles=donor_roles,extra_raw_indices=supplemental_indices)
+                qa["used_in_preview"]=False
                 record["multisource_roof_evidence"]=qa
                 # Do not supersede an already accepted shell. Diagnostic
                 # fused cells are separate from canonical surface candidates.
@@ -392,7 +400,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     candidate=segmented_roof_preview(lg,geom,mixed,base,support_cell=scale)
                     candidate.update(method="compatible-multisource-piecewise-planar",source="multisource-roof-hypothesis",
                         original_status=record["status"],source_contributions=qa,prior_completion_failure=old_preview)
-                    if candidate["status"]=="preview-candidate":record["preview_completion"]=candidate
+                    if candidate["status"]=="preview-candidate":
+                        qa["used_in_preview"]=True
+                        record["preview_completion"]=candidate
                     else:record["multisource_roof_attempt"]=candidate
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
