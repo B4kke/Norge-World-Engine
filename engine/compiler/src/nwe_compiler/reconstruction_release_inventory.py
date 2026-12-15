@@ -7,6 +7,7 @@ import argparse, hashlib, json, stat, zipfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 import laspy
+import numpy as np
 import rasterio
 
 MAX_UNPACKED=8_000_000_000
@@ -20,7 +21,14 @@ def inspect_file(p):
     if suffix in (".las",".laz"):
         with laspy.open(p) as f:
             h=f.header;crs=h.parse_crs()
+            counts=np.zeros(256,np.int64);withheld=0;scanned=0
+            for points in f.chunk_iterator(500_000):
+                scanned+=len(points)
+                counts+=np.bincount(np.asarray(points.classification,dtype=np.uint8),minlength=256)
+                withheld+=int(np.asarray(points.withheld,dtype=bool).sum())
+            if scanned!=h.point_count:raise ValueError("point count differs from header")
             return {"type":"point-cloud","point_count":int(h.point_count),
+                    "class_counts":{str(k):int(v) for k,v in enumerate(counts) if v},"withheld_count":withheld,
                     "bounds_xyz":[h.mins.tolist(),h.maxs.tolist()],
                     "scale_xyz":h.scales.tolist(),"point_format":h.point_format.id,
                     "dimensions":list(h.point_format.dimension_names),
@@ -28,7 +36,13 @@ def inspect_file(p):
                     "creation_date":str(h.creation_date),"creation_date_is_not_acquisition":True}
     if suffix in (".tif",".tiff"):
         with rasterio.open(p) as ds:
+            valid_count=0;minimum=float("inf");maximum=-float("inf")
+            for _,window in ds.block_windows(1):
+                a=ds.read(1,window=window,masked=True).compressed()
+                a=a[np.isfinite(a)];valid_count+=len(a)
+                if len(a):minimum=min(minimum,float(a.min()));maximum=max(maximum,float(a.max()))
             return {"type":"raster","width":ds.width,"height":ds.height,"bands":ds.count,
+                    "band1_valid_cells":valid_count,"band1_min":minimum if valid_count else None,"band1_max":maximum if valid_count else None,
                     "resolution":list(ds.res),"crs":ds.crs.to_string() if ds.crs else None,
                     "bounds":list(ds.bounds),"dtypes":list(ds.dtypes),
                     "nodata":str(ds.nodata),"tags":{k:v[:1000] for k,v in ds.tags().items()}}
@@ -60,10 +74,10 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("archives",nargs="+",type=Path);p.add_argument("--output",required=True,type=Path)
     a=p.parse_args()
-    report={"schema":"nwe.release-source-inventory/1","status":"HEADER_INVENTORY_ONLY",
+    report={"schema":"nwe.release-source-inventory/1","status":"SOURCE_INVENTORY_ONLY",
             "archives":[inspect_zip(z) for z in a.archives],
             "limitations":["Acquisition dates and vertical datum require verified metadata.",
-                           "Header bounds and point counts do not establish valid tile coverage.",
+                           "Header bounds and whole-file counts do not establish valid tile coverage.",
                            "No geometry has been reconstructed."]}
     a.output.write_text(json.dumps(report,indent=2,ensure_ascii=False,allow_nan=False)+"\n")
     # Keep full metadata in artifact; logs show concise inventory and headers.
