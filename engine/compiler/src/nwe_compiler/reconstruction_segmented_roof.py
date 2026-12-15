@@ -64,6 +64,7 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
     if coverage<.75 or len(keys)<40:return reject("insufficient-roof-support")
     p=np.array([np.median(p[i:i+k],axis=0) for i,k in zip(starts,counts)])
     h=np.array([np.median(h[i:i+k]) for i,k in zip(starts,counts)])
+    all_p,all_h=p,h
     # Stable spatial fold assignment before bounded deterministic sampling.
     fold=(keys[:,0]+2*keys[:,1])%7
     if len(p)>max_samples:
@@ -129,10 +130,12 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
             count=max(1,int(np.ceil(np.linalg.norm(b-a)/cell)))
             boundary.extend(a+(b-a)*t/count for t in range(count))
     boundary=np.asarray(boundary)
-    tree=cKDTree(p);gap=tree.query(boundary)[0]
+    tree=cKDTree(all_p);gap=tree.query(boundary)[0]
     interior=np.column_stack((x[inside],y[inside]))
-    if len(interior)>100000:interior=interior[np.linspace(0,len(interior)-1,100000,dtype=int)]
-    worst=max(float(gap.max()),float(tree.query(interior)[0].max()))
+    # Check every interior grid centre in bounded batches, not a subset.
+    worst=float(gap.max())
+    for start in range(0,len(interior),100000):
+        worst=max(worst,float(tree.query(interior[start:start+100000])[0].max()))
     budget=min(1.5,.15*min(poly.bounds[2]-poly.bounds[0],poly.bounds[3]-poly.bounds[1]))
     report.update(max_unsupported_distance_m=worst,extrapolation_budget_m=budget)
     if worst>budget:return reject("unsupported-roof-gap")
@@ -149,7 +152,14 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
                 if c is None or _error(design[edge],v[edge],c)[1]>.35:return reject("edge-extrapolation-holdout-failed")
     coef=robust_fit(design,v)
     if coef is None:return reject("unresolved-final-model")
-    if _error(design,v,coef)[1]>.35:return reject("final-fit-residual")
+    all_residuals=[]
+    for start in range(0,len(all_p),100000):
+        sl=slice(start,start+100000)
+        all_residuals.append(np.abs(_design(all_p[sl],hinges)@coef-(all_h[sl]-z0)))
+    residual=np.concatenate(all_residuals)
+    report["all_support_p90_m"]=float(np.quantile(residual,.9))
+    report["all_support_outlier_fraction"]=float(np.mean(residual>.35))
+    if report["all_support_p90_m"]>.35:return reject("final-fit-residual")
     # Bound gradients on every possible active-plane combination.
     for region in range(1<<len(hinges)):
         gradient=coef[1:3].copy()
