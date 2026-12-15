@@ -594,7 +594,14 @@ class ReconstructionTests(unittest.TestCase):
             self.assertNotIn("shell",b)
             self.assertEqual(b["preview_completion"]["status"],"preview-candidate",b["preview_completion"])
             self.assertEqual(b["preview_completion"]["method"],"compatible-multisource-piecewise-planar")
-            self.assertTrue(glb_bytes(a,completed_preview=True).startswith(b"glTF"))
+            self.assertTrue(b["multisource_roof_evidence"]["used_in_preview"])
+            self.assertEqual(b["preview_completion"]["source_residual_audit"]["status"],"consistent")
+            import struct
+            glb=glb_bytes(a,completed_preview=True);length=struct.unpack_from("<I",glb,12)[0]
+            extra=json.loads(glb[20:20+length])["meshes"][0]["extras"]
+            self.assertEqual(extra["completion_method"],"compatible-multisource-piecewise-planar")
+            self.assertEqual(extra["source_residual_audit"]["status"],"consistent")
+            self.assertGreater(extra["source_contributions"]["donors"]["lidar"]["admitted_inferred_cells"],0)
             # Multiple campaigns in one manifest: split the old raw coverage
             # and DOM coverage, retain every independent source identity.
             primary=sample&(~inside|(v<10))
