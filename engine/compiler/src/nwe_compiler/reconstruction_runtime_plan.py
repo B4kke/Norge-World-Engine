@@ -29,6 +29,10 @@ def tree_runtime_plan(candidate, *, candidate_sha256):
         if fit.get("status")!="fit-candidate":
             unresolved+=1;continue
         rec={k:fit[k] for k in keys}
+        if "temporal_check" in fit:
+            if fit["temporal_check"]["status"] in ("potential-change","unverified"):
+                raise ValueError("historical tree fit not corroborated")
+            rec["temporal_check"]=fit["temporal_check"]
         rec["fit_mode"]=fit.get("fit_mode","measured-slices")
         rec["canopy_return_authority"]=fit.get("canopy_return_authority","source-classified")
         rec["classified_vegetation_returns"]=fit.get("classified_vegetation_returns",0)
@@ -56,6 +60,7 @@ def tree_runtime_plan(candidate, *, candidate_sha256):
             "source_digests":{name:source["sha256"] for name,source in sorted(candidate.get("sources",{}).items())},
             "grid":candidate.get("grid"),"trees":trees,"unresolved_count":unresolved,
             "tree_diagnostics":candidate.get("tree_diagnostics",{}),
+            "temporal_fusion":candidate.get("temporal_fusion",{}),
             "fit_mode_counts":{mode:sum(t["fit_mode"]==mode for t in trees) for mode in ("measured-slices","sparse-envelope-proxy")},
             "authority":"source-return-descriptors-and-illustrative-trunk-not-species"}
 
