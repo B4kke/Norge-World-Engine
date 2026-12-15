@@ -20,3 +20,4 @@ jobs:
         env:
           PYTHONPATH: engine/compiler/src:tools/geo
       - run: node apps/world-viewer/test_open_geodata.mjs
+      - run: node apps/world-viewer/test_nvdb_speed.mjs
