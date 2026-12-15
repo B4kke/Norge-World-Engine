@@ -1,0 +1,110 @@
+"""Experimental complete building volume from a single supported roof surface.
+
+Keep source conflict status unchanged. The result is an alternative preview
+hypothesis, not an approved building, measured wall, or source reconciliation.
+"""
+from __future__ import annotations
+import numpy as np
+from scipy.spatial import Delaunay,cKDTree,QhullError
+from shapely import contains_xy, polygons, covers, area
+from shapely.affinity import translate
+from .reconstruction_roof import closed_building_shell, robust_fit
+
+def complete_from_surface(grid,footprint,surface,ground,*,max_points=50_000,
+                          min_coverage=.75,max_gap_m=.75,max_step_slope=2.5):
+    z=np.asarray(surface,dtype=float);g=np.asarray(ground,dtype=float)
+    if z.shape!=grid.shape or g.shape!=grid.shape:raise ValueError("unaligned completion arrays")
+    if not np.isfinite([min_coverage,max_gap_m,max_step_slope]).all() or not 0<min_coverage<=1 or min(max_gap_m,max_step_slope)<=0:
+        raise ValueError("invalid completion parameters")
+    report={"status":"unresolved","authority":"single-source-roof-inferred-walls-preview-only",
+            "max_gap_m":max_gap_m,"min_coverage":min_coverage}
+    def reject(reason,**extra):return {**report,"reason":reason,**extra}
+    # Work in building-local metres for topology and plane fits.
+    origin=np.array([footprint.centroid.x,footprint.centroid.y])
+    poly=translate(footprint,xoff=-origin[0],yoff=-origin[1])
+    west,south,east,north=footprint.bounds
+    c0=max(0,int(np.floor((west-grid.west)/grid.cell))-6);c1=min(grid.width,int(np.ceil((east-grid.west)/grid.cell))+6)
+    r0=max(0,int(np.floor((grid.north-north)/grid.cell))-6);r1=min(grid.height,int(np.ceil((grid.north-south)/grid.cell))+6)
+    if c1<=c0 or r1<=r0:return reject("outside-grid")
+    rr,cc=np.mgrid[r0:r1,c0:c1]
+    x=grid.west+(cc+.5)*grid.cell-origin[0];y=grid.north-(rr+.5)*grid.cell-origin[1]
+    zg=g[r0:r1,c0:c1];zs=z[r0:r1,c0:c1]
+    inside=contains_xy(poly,x,y)
+    # Ground immediately outside the building only: do not use roof or
+    # arbitrary ground points below the interior. Reject steep/nonplanar
+    # foundations rather than pretending a flat base is observed.
+    ring=poly.buffer(max(.6,2*grid.cell)).difference(poly)
+    base_mask=contains_xy(ring,x,y)&np.isfinite(zg)
+    bx=x[base_mask];by=y[base_mask];bz=zg[base_mask]
+    if len(bz)<12:return reject("insufficient-perimeter-ground")
+    a=np.column_stack((np.ones(len(bz)),bx,by));coef=robust_fit(a,bz)
+    if coef is None:return reject("unresolved-ground-plane")
+    error=np.abs(a@coef-bz);p95=float(np.quantile(error,.95))
+    if p95>.35 or np.linalg.norm(coef[1:])>.6:return reject("nonplanar-or-steep-ground",ground_p95_m=p95)
+    # Require ground evidence distributed along the perimeter.
+    bxy=np.column_stack((bx,by));btree=cKDTree(bxy)
+    boundary=[]
+    for ring in [poly.exterior,*poly.interiors]:
+        p=np.asarray(ring.coords)
+        for a,b in zip(p[:-1],p[1:]):
+            n=max(1,int(np.ceil(np.linalg.norm(b-a)/grid.cell)))
+            boundary.extend(a+(b-a)*t/n for t in range(n))
+    boundary=np.asarray(boundary)
+    if len(boundary)>max_points:return reject("boundary-budget")
+    if np.max(btree.query(boundary,k=1)[0])>max(1.,3*grid.cell):
+        return reject("perimeter-ground-gap")
+    base=coef[0]+coef[1]*x+coef[2]*y
+    mask=inside&np.isfinite(zs)&(zs-base>1.8)&(zs-base<100)
+    coverage=float(mask.sum()/max(1,inside.sum()))
+    report.update(coverage=coverage,ground_p95_m=p95,ground_samples=len(bz),
+                  ground_authority="robust-perimeter-plane-not-surveyed-foundation")
+    if coverage<min_coverage or mask.sum()<20:return reject("insufficient-roof-coverage")
+    p=np.column_stack((x[mask],y[mask]));h=zs[mask]
+    if len(p)+len(boundary)>max_points:return reject("roof-point-budget")
+    tree=cKDTree(p)
+    d,idx=tree.query(boundary,k=min(12,len(p)))
+    if np.max(d[:,0])>max_gap_m:return reject("roof-boundary-gap",max_boundary_gap_m=float(np.max(d[:,0])))
+    # Local plane at each boundary point, evaluated only within the bounded
+    # nearest-source distance. Reject unstable extrapolation, e.g. eaves
+    # with mixed ground/roof points. Interior samples retain their exact Z.
+    bh=[]
+    for q,dist,ids in zip(boundary,d,idx):
+        keep=dist<=max(max_gap_m,grid.cell*3)
+        pp=p[ids[keep]]-q;hh=h[ids[keep]]
+        if len(hh)<4:return reject("insufficient-local-boundary-support")
+        a=np.column_stack((np.ones(len(hh)),pp));fit=robust_fit(a,hh)
+        if fit is None or np.linalg.norm(fit[1:])>max_step_slope or np.quantile(np.abs(a@fit-hh),.9)>.35:
+            return reject("unstable-boundary-height")
+        bh.append(float(fit[0]))
+    xy=np.vstack((p,boundary));zz=np.r_[h,bh]
+    # Boundary and cell-centre coordinates can coincide to machine epsilon.
+    # Prefer actual source sample; only round for deduplication key.
+    _,keep=np.unique(np.round(xy,8),axis=0,return_index=True)
+    keep=np.sort(keep);xy=xy[keep];zz=zz[keep]
+    try:t=Delaunay(xy).simplices
+    except QhullError:return reject("triangulation-failed")
+    pts=xy[t];tri=polygons(pts)
+    # Delaunay is unconstrained; enforce the footprint and reject if its
+    # concavities/holes cannot be covered exactly by this triangulation.
+    valid=covers(poly.buffer(1e-8),tri)&(area(tri)>1e-10)
+    t=t[valid];pts=xy[t]
+    if not len(t):return reject("no-interior-triangles")
+    edges=np.linalg.norm(pts-np.roll(pts,1,axis=1),axis=2)
+    dz=np.abs(zz[t]-np.roll(zz[t],1,axis=1))
+    if np.any(edges>2*max_gap_m+1e-8):return reject("unsupported-interior-gap")
+    if np.any(dz>max_step_slope*edges+.2):return reject("unresolved-roof-discontinuity")
+    # A long thin triangle can hide a gap despite all vertices supported.
+    centers=pts.mean(axis=1)
+    if np.max(tree.query(centers,k=1)[0])>max_gap_m:return reject("unsupported-interior-center")
+    signed=(pts[:,1,0]-pts[:,0,0])*(pts[:,2,1]-pts[:,0,1])-(pts[:,1,1]-pts[:,0,1])*(pts[:,2,0]-pts[:,0,0])
+    footprint_coverage=float(np.abs(signed).sum()/2/poly.area)
+    if abs(footprint_coverage-1)>1e-6:return reject("incomplete-footprint-triangulation",footprint_coverage=footprint_coverage)
+    t[signed<0]=t[signed<0][:,[0,2,1]]
+    xyz=np.column_stack((xy+origin,zz))
+    roof=xyz[t].tolist()
+    def ground_at(x,y):return float(coef[0]+coef[1]*(x-origin[0])+coef[2]*(y-origin[1]))
+    shell=closed_building_shell(roof,ground_at)
+    if shell["status"]!="candidate":return reject("shell-"+shell["status"])
+    shell["authority"]="single-source-roof-surface-interpolated-boundary-inferred-wall-floor"
+    return {**report,"status":"preview-candidate","source_samples":len(p),"boundary_samples":len(boundary),
+            "footprint_coverage":footprint_coverage,"roof_triangles":len(t),"shell":shell}
