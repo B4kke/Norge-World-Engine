@@ -19,6 +19,7 @@ from .reconstruction_facade import FacadeIndex
 from .reconstruction_ingest import read_las_tile, align_raster, check_crs
 from .reconstruction_grid import Grid, grid_points, lidar_layers, fuse_candidates, relative_height, infer_local_ground
 from .reconstruction_vegetation import canopy_candidates, individual_crowns
+from .reconstruction_tree3d import tree_profiles
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
 
 def digest(path):
@@ -69,6 +70,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     if "dom" in paths:
         surface["dom"]=raster("dom")
         roof_sources["dom"]=surface["dom"]
+    xyz=cls=None
     if "lidar" in paths:
         if paths["lidar"].suffix.lower() in (".las",".laz"):
             xyz,cls,report=read_las_tile(paths["lidar"],grid,sources["lidar"])
@@ -76,7 +78,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
             layers=lidar_layers(grid,xyz,cls)
         elif paths["lidar"].suffix.lower()==".npz" and sources["lidar"]["horizontal_crs"]=="EPSG:25832":
             with np.load(paths["lidar"],allow_pickle=False) as data:
-                layers=lidar_layers(grid,data["xyz"],data["classification"])
+                xyz,cls=data["xyz"],data["classification"]
+                if len(xyz)>8_000_000: raise ValueError("NPZ point budget exceeded")
+                layers=lidar_layers(grid,xyz,cls)
         else: raise ValueError("unsupported point source format/CRS")
         terrain["lidar"]=layers["ground"]; surface["lidar"]=layers["surface"]; roof_sources["lidar"]=layers["roof"]
     else: layers={}
@@ -181,7 +185,14 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)
         buildings.append(record)
     canopy=canopy_candidates(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
-    crowns=individual_crowns(grid,layers["vegetation"],ground["height"]) if "vegetation" in layers else []
+    crowns=[];tree_records=[];tree_grids={}
+    if "vegetation" in layers:
+        if manifest.get("profile_trees_3d") is True:
+            crowns,labels=individual_crowns(grid,layers["vegetation"],ground["height"],return_labels=True)
+            tree_records=tree_profiles(grid,xyz,cls,ground["height"],labels,crowns)
+            tree_grids["crown_labels"]=labels
+        else:
+            crowns=individual_crowns(grid,layers["vegetation"],ground["height"])
     cover_grids={}; cover_report={}
     if "landcover" in paths or manifest.get("measure_surface_evidence") is True:
         if "landcover" in paths:
@@ -199,15 +210,15 @@ def compile_candidate(manifest, root, *, grid_output=None):
         cover_report.update(evidence_bits={"1":"low surface","2":"tall surface","4":"green image appearance","8":"classified elevated vegetation","16":"low cover label with tall surface"},
                             source_conflict_cells=int((codes==-1).sum()),authority="source labels and independent evidence; no inferred material class")
     def finite_count(a): return int(np.isfinite(a).sum())
-    grids={**mesh_grids,**cover_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
+    grids={**mesh_grids,**cover_grids,**tree_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{"profile_trees_3d":manifest.get("profile_trees_3d") is True,"measure_facades":manifest.get("measure_facades") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},
-            "buildings":sorted(buildings,key=lambda b:b["source_id"]),"canopy_components":canopy,"individual_crown_candidates":crowns}
+            "buildings":sorted(buildings,key=lambda b:b["source_id"]),"canopy_components":canopy,"individual_crown_candidates":crowns,"tree_profiles_3d":tree_records}
 
 def write_grid_artifacts(directory,grids):
     """Emit typed, deterministic, little-endian NPY arrays with hashes.
