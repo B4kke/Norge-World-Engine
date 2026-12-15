@@ -725,3 +725,11 @@ verified 0/16,850 real conflict selection is unchanged by design.
 - **Result / evidence:** 54 reconstruction tests passed at b6ab3d9 (49650910682); real workflow 49650910716 verified release download and entered building compilation, no completed geometry result verified yet. Phase 20 final real ground QA and baseline at 2343703 passed. Prior ground conflicts remain unresolved. Exact native raster metadata and independently surveyed footprints remain open; project-year intervals and conservative 416 support scale are explicitly limited.
 - **Changed:** reconstruction_release_layers.py, reconstruction_release_ground_probe.py, reconstruction_release_building_probe.py, real-source-building-reconstruction.yml, test_multisource_reconstruction.py, docs.
 - **Next:** inspect completed real A/B artifact and address the dominant measured rejection mechanism; only after that introduce same-object multi-photo arbitration. No promotion or merge.
+
+
+## 2026-12-15 — FORGE — NWE-RECON-01 phase 22
+- **What:** bounded roof-model search matrix retention, explicit BLAS thread budget for real runner, atomic variant checkpoints, per-source fit/shell diagnostics, compile timing and offline OSM snapshot replay with exact hash/request binding.
+- **Why:** phase 21 real building run was still active without intermediate metrics; reduce resource risk and make failures and reproducibility measurable before changing geometry algorithms.
+- **Result / evidence:** code at 72533b9, previous 54 regressions/baseline at b6ab3d9 passed; new reconstruction CI 49652610070, real building CI 49652610287, baseline 49652610117 initiated. Original real building run 49650910716 retained. No measured geometry improvement, RSS saving or speedup yet. No merge/promotion.
+- **Changed:** reconstruction_roof.py, reconstruction_release_building_probe.py, test_multisource_reconstruction.py, real-source-building-reconstruction.yml, docs.
+- **Next:** inspect per-variant actual geometry and timing, identify dominant rejection reason, then address it and replay exact sources for A/B.
