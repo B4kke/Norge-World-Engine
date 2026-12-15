@@ -152,7 +152,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
     }
   });
   const nearbySound=[], bodies=[];
-  let pedestrians=[],wet=0,visibility=1,viewer=null;
+  let pedestrians=[],wet=0,visibility=1,viewer=null,demand=1;
   const junction=roundaboutController(),networkJunctions=junctionReservations();
   let junctionWaiting=0;
   let waiting=0,occupied=0,recycled=0,clock=0;
@@ -171,7 +171,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   }
   function bodyOf(a,{x,z,yaw}=poseOf(a)){
     const b=box(x,z,yaw,a.coach?6.05:2.35,a.coach?1.27:.98);
-    return {...b,id:a.id,vx:b.fx*a.speed,vz:b.fz*a.speed};
+    return {...b,id:a.id,vx:b.fx*a.speed,vz:b.fz*a.speed,busDwell:a.coach&&a.busState.phase==='dwell',coach:a.coach};
   }
   function updateBodies(){
     for(let i=0;i<actors.length;i++)bodies[i]=bodyOf(actors[i]);
@@ -180,8 +180,8 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   return {
     contacts:()=>bodies,
     snapshot:()=>actors.map((a,i)=>({id:a.id,role:a.coach?'bus':'driver',vehicle:a.model.name,activity:a.busState.phase==='dwell'?'bus-dwell':a.speed<.05?'stopped':a.braking?'braking':'drive',x:bodies[i].x,z:bodies[i].z,yaw:Math.atan2(bodies[i].fx,-bodies[i].fz),speed:a.speed,signal:a.signal,odometer:a.odometer})),
-    setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;},
-    stats:()=>({junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
+    setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;demand=Number.isFinite(data.demand)?Math.max(.22,Math.min(1,data.demand)):1;},
+    stats:()=>({demand,delayedDepartures:actors.filter(a=>(a.retryAt??0)>clock).length,junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player,playerBox){
       clock+=dt;
       const reservation=junction.decide(actors.filter(a=>a.path.ring).map(a=>({id:a.id,m:a.m,ring:a.path.ring,halfLength:a.coach?6.05:2.35})),playerOnRing(playerBox));
@@ -316,8 +316,13 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
           const start=a.initialPath.pose(0),end=poseOf(a,path.length),spawn=bodyOf(a,start);
           const clear=![...bodies,...proposedBodies,...(playerBox?[playerBox]:[])].some(other=>other.id!==b.id&&overlap(spawn,other))
             &&!pedestrians.some(p=>Math.hypot(p.x-start.x,p.z-start.z)<8);
-          if(canRecycle(start,end,viewer,clear)&&Math.hypot(start.x-player.x,start.z-player.z)>15){
-            m=0;speed=0;a.path=a.initialPath;a.networkTrip=a.initialTrip;a.noSuccessor=false;a.motion=npcState();a.busState={phase:'approach'};a.previewAge=1;recycled++;
+          if(a.terminalSince==null)a.terminalSince=clock;
+          // Do not despawn a visible vehicle. Apply synthetic off-peak demand
+          // only to the next safe offscreen departure; buses keep their service.
+          const delay=a.coach?0:(1/demand-1)*(8+(i%7)*2);
+          a.retryAt=a.terminalSince+delay;
+          if(clock>=a.retryAt&&canRecycle(start,end,viewer,clear)&&Math.hypot(start.x-player.x,start.z-player.z)>15){
+            m=0;speed=0;a.path=a.initialPath;a.networkTrip=a.initialTrip;a.noSuccessor=false;a.motion=npcState();a.busState={phase:'approach'};a.previewAge=1;a.terminalSince=null;a.retryAt=0;recycled++;
           }
         }
         a.speed=speed;a.m=m;
