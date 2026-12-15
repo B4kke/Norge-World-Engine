@@ -3,7 +3,7 @@ import numpy as np
 from nwe_compiler.reconstruction_grid import Grid
 from nwe_compiler.reconstruction_asset_fit import tree_fit, fit_tree_assets, deform_tree
 from nwe_compiler.reconstruction_asset_library import fit_library
-from nwe_compiler.reconstruction_object_fit import object_candidates, deform_object, building_fidelity
+from nwe_compiler.reconstruction_object_fit import object_candidates, deform_object, building_fidelity, clearance_checker
 
 def profile(ident=1, height=12., radius=2.):
     return {"crown_id":ident,"status":"profiled","anchor_ground_z_m":100.,"apex_xy":[10.,10.],
@@ -78,6 +78,13 @@ class HybridTests(unittest.TestCase):
         rejected=object_candidates(source,g,lambda x,y:100,blocked=lambda x,y,r:True)[0]
         self.assertEqual(rejected["status"],"unresolved")
         self.assertEqual(rejected["xy"],[5,10])
+        from shapely.geometry import box,mapping
+        domain={"type":"FeatureCollection","features":[{"geometry":mapping(box(0,0,20,20)),"properties":{"role":"coverage"}},{"geometry":mapping(box(5.1,9,7,11)),"properties":{"role":"exclusion"}}]}
+        check=clearance_checker(domain)
+        self.assertTrue(check(5,10,.31))
+        self.assertFalse(check(2,10,.31))
+        self.assertIsNone(check(.1,10,.31))
+        self.assertEqual(object_candidates(source,g,lambda x,y:100,blocked=check)[0]["status"],"unresolved")
         b={"source_id":"kiwi","status":"inferred","shell":{"status":"candidate"}}
         self.assertEqual(building_fidelity(b,landmark=True)["status"],"needs-specific-asset")
         self.assertEqual(building_fidelity(b)["status"],"needs-facade-evidence")
