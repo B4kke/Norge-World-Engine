@@ -626,9 +626,38 @@ class ReconstructionTests(unittest.TestCase):
         unilateral=SpatialGroundControl(g,sparse,terrain,features)
         self.assertEqual(unilateral.at(g.west+40,g.north-50)["status"],"insufficient-control")
         # World-aligned controls invariant to grid crop (within shared support).
-        cropped=Grid(g.west+10,g.north-10,.5,200,160)
-        cut=SpatialGroundControl(cropped,photo[20:180,20:220],terrain[20:180,20:220],features)
-        self.assertEqual(cut.at(g.west+22,g.north-50)["status"],"consistent")
+        cropped=Grid(g.west,g.north-10,.5,220,160)
+        cut=SpatialGroundControl(cropped,photo[20:180,:220],terrain[20:180,:220],features)
+        # The complete intersection of the original 35m control domain
+        # and the original tile must be retained. Removing contributing
+        # control blocks may legitimately change a decision.
+        self.assertEqual(cut.at(g.west+22,g.north-50),good)
+        # Cropping away supporting blocks is deliberately not invariant.
+        narrow=Grid(g.west+10,g.north-10,.5,200,160)
+        missing=SpatialGroundControl(narrow,photo[20:180,20:220],terrain[20:180,20:220],features)
+        self.assertNotEqual(missing.at(g.west+22,g.north-50),good)
+
+    def test_temporal_sparse_photo_support(self):
+        from nwe_compiler.reconstruction_temporal import supported_heights,roof_epoch_decision
+        inside=np.ones((30,30),bool);ground=np.full(inside.shape,100.)
+        photo=np.full(inside.shape,np.nan)
+        photo[1::3,1::3]=110.
+        h,w,raw=supported_heights(inside,photo-ground,grid_cell=.2,support_cell=.6)
+        self.assertEqual(len(h),100)
+        self.assertAlmostEqual(w.sum(),1.)
+        self.assertAlmostEqual(raw,1/9)
+        self.assertTrue(np.all(h==10))
+        epochs={"lidar":{"start":"2015-01-01","end":"2015-12-31"},
+                "photogeometry":{"start":"2022-01-01","end":"2022-12-31"}}
+        fit={"photogeometry":{"status":"inferred","holdout_rmse_m":.05}}
+        a=roof_epoch_decision(epochs,{"status":"consistent"},inside,{"photogeometry":photo,"lidar":ground+6},ground,fit,grid_cell=.2,support_cell=.6)
+        self.assertEqual(a["status"],"prefer-newer-photo")
+        self.assertAlmostEqual(a["raw_photo_coverage"],1/9)
+        self.assertEqual(np.isfinite(photo).sum(),100)
+        # One dense strip cannot stand for an entire roof.
+        photo[:,12:]=np.nan
+        b=roof_epoch_decision(epochs,{"status":"consistent"},inside,{"photogeometry":photo,"lidar":ground+6},ground,fit,grid_cell=.2,support_cell=.6)
+        self.assertEqual(b["status"],"not-selected")
 
     def test_temporal_intervals_and_crowns(self):
         from nwe_compiler.reconstruction_temporal import acquisition_epochs,newer,crown_epoch_check,control_alignment
