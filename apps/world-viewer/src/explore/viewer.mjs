@@ -2,6 +2,7 @@ import trial from '../../../../engine/world/nannestad/dtm-comparison.json';
 import trialUrl from '../../../../engine/world/nannestad/dtm-comparison.bin?url';
 import {terrainTrial} from './terrainTrial.mjs';
 import {loadOpenGeodata,addOpenRoadDetails} from './openGeodataRuntime.mjs';
+import {widthSpeedLimits} from './nvdbSpeed.mjs';
 import {retailPaved,plazaObstacles} from './westPlaza.mjs';
 import { pilotTiles } from './pilotTiles.mjs';
 import { streetRow,streetGarden,teieCurbs,gardens,alleyPaved } from './teiealleen.mjs';
@@ -235,7 +236,9 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
     const vehicleId=cars.includes(params.get('vehicle'))?params.get('vehicle'):cars[0];
     const vehicle=fleet.create(vehicleId,0);scene.add(vehicle.car);
     addDriver(vehicle.car,personModels.hero_male);
-    const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels);
+    const speedLimits=widthSpeedLimits(openGeo.speedRules,extra.road_realism.width_features);
+    app.dataset.nvdbSpeedMatched=String([...speedLimits.values()].filter(v=>v!==null).length);
+    const roadTraffic=await traffic(scene,paths,origin,ground,fleet,personModels,speedLimits);
     let vegetationStats='';
     const places=ui.get('#places');
     for(const [key,[title]] of Object.entries(landmarks.places))places.add(new Option(title,key));
