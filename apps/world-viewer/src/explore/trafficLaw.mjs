@@ -5,10 +5,11 @@ export function stoppingTarget(distance,endSpeed=0,decel=2.8,reaction=.7){
   const b=Math.max(.1,decel),t=Math.max(0,reaction);
   return Math.max(endSpeed,Math.sqrt((b*t)**2+endSpeed**2+2*b*distance)-b*t);
 }
-export function conditions({wet=0,visibility=1}={}){
+export function conditions({wet=0,visibility=1,surface=null}={}){
   wet=Number.isFinite(wet)?Math.max(0,Math.min(1,wet)):0;
   visibility=Number.isFinite(visibility)?Math.max(.1,Math.min(1,visibility)):1;
-  return {decel:2.8-1.1*wet,headway:2+wet,curveAccel:2.1-.9*wet,
+  const gravel=surface==='gravel';
+  return {decel:(2.8-1.1*wet)*(gravel?.72:1),headway:2+wet+(gravel?.5:0),curveAccel:(2.1-.9*wet)*(gravel?.72:1),
     sight:Math.max(10,100*visibility)};
 }
 export function followingTarget(gap,leadSpeed,policy){
