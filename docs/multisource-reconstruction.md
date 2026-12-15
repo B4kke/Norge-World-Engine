@@ -498,8 +498,8 @@ ignore these metadata fields. This is not a species, trunk or full crown
 measurement and does not solve an absence of classified vegetation.
 
 Set retain_roof_detail=true to retain fine photogeometry surface samples
-within building footprints. No bridge across missing quads, >=0.6 m
-height range threshold, conservative footprint erosion, max 100k
+within building footprints. No bridge across missing quads, maximum 0.6 m
+height range, conservative footprint erosion, max 100k
 triangles per building. This is an open evidence surface, not a closed
 roof. Native source normalization metadata is retained (a resampled
 raster is not new measured detail). Connected positive/negative model
@@ -540,5 +540,4 @@ No PR89/90 runtime changes, production promotion or real-data screenshots
 in this phase. Actual local candidate tree_diagnostics and runtime
 matching diagnostics are required to confirm root cause and visualize
 improvements. Synthetic tests and baseline passed on 368d041
-(run 49575290523 and 49575290776), 36 tests. Additional GLB and compiler
-integration regression on 675a33f checked separately.
+(run 49575290523 and 49575290776), 36 tests. Final 36 reconstruction tests including LAZ compiler and evidence-only GLB integration passed on 675a33f (run 49575594849). Baseline on that commit: success.
