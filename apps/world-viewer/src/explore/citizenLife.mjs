@@ -139,12 +139,15 @@ export function stepCitizen(p,network,dt,context={}){
   let leg=p.itinerary[0];
   if(leg.path!==p.path){p.path=leg.path;p.m=leg.dir>0?0:p.path.length;}
   p.dir=leg.dir;
+  if(p.itinerary.length===1&&Math.abs(p.m-leg.end)<.006){arrive(p);return;}
   const desiredOffset=p.offset*(p.dir>0?1:-1);
   p.lateral+=clamp(desiredOffset-p.lateral,-dt*.35,dt*.35);
   // Do not walk backward on a path to avoid a car; wait for the gap.
   const jog=p.role==='jogger'&&context.rain<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
   const desired=p.speed*(jog?1.85:p.intent==='transit'?1.16:1)*(.78+.22*p.needs.energy)*(context.rain>.65?1.08:1);
-  const ahead=p.path.pose(clamp(p.m+p.dir*Math.max(.65,p.actualSpeed*dt+.35),0,p.path.length),p.lateral,.42);
+  const aheadM=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),Math.max(.65,p.actualSpeed*dt+.35));
+  const fade=clamp(Math.min(aheadM,p.path.length-aheadM)/2,0,1);
+  const ahead=p.path.pose(aheadM,p.lateral*fade,.42);
   const blocked=context.blocked?.(ahead.x,ahead.z,.27);
   const obstacle=context.yieldAt?.(before,ahead,p);
   const target=blocked||obstacle?0:desired;
