@@ -63,7 +63,7 @@ def _epoch_compatible(epochs,anchor,donor):
     # No guessed dates or reverse-time filling into a historical anchor.
     if anchor not in epochs or donor not in epochs:return False
     a,b=epochs[anchor],epochs[donor]
-    return date.fromisoformat(b["end"])<=date.fromisoformat(a["end"])
+    return (a["start"],a["end"])==(b["start"],b["end"]) or date.fromisoformat(b["end"])<=date.fromisoformat(a["start"])
 
 def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=None,anchor="photogeometry"):
     """Return footprint-local candidate raster and provenance codes.
@@ -98,6 +98,7 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
         selected,qa=infer_roof_points(p,support_cell=scales["lidar"],origin=origin)
         raw,_=grid_points(local,selected,min_count=1)
         report["unclassified_lidar"]=qa
+    donor_conflict=np.zeros(local.shape,bool)
     for donor,code in (("lidar",2),("dom",3)):
         if donor==anchor:continue
         d=surfaces.get(donor)
@@ -115,7 +116,7 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
         if len(support)<8:
             qa["reason"]="insufficient-donor-support";continue
         dtree=cKDTree(support[:,:2])
-        missing=eligible&~np.isfinite(a)&~np.isfinite(out)
+        missing=eligible&~np.isfinite(a)
         rr,cc=np.nonzero(missing)
         qa["eligible_missing_cells"]=len(rr)
         if len(rr)>50000:
@@ -137,9 +138,18 @@ def fuse_roof_evidence(grid,footprint,ground,surfaces,scales,epochs,*,raw_index=
             if abs(z[r,c]-ca[0])>.35 or abs(z[r,c]-cb[0])>.25:continue
             if np.quantile(np.abs(pa[:,2]-(cb[0]+(pa[:,:2]-q)@cb[1:])),.9)>.35:continue
             if np.quantile(np.abs(pb[:,2]-(ca[0]+(pb[:,:2]-q)@ca[1:])),.9)>.35:continue
+            if donor_conflict[r,c]:continue
+            if codes[r,c]>1:
+                if abs(out[r,c]-z[r,c])>.35:
+                    out[r,c]=np.nan;codes[r,c]=0;donor_conflict[r,c]=True
+                continue
             out[r,c]=z[r,c];codes[r,c]=code
         qa["admitted_cells"]=int((codes==code).sum())
         qa["status"]="compatible-local-support" if qa["admitted_cells"] else "no-compatible-cells"
+    for donor,code in (("lidar",2),("dom",3)):
+        if donor in report["donors"]:
+            report["donors"][donor]["admitted_cells"]=int((codes==code).sum())
+    report["donor_conflict_cells"]=int(donor_conflict.sum())
     report["admitted_donor_cells"]=int((codes>1).sum())
     report["anchor_roof_cells"]=int(roof.sum())
     return local,out,g,codes,report,sl
