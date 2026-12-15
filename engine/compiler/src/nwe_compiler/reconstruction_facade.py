@@ -5,11 +5,11 @@ are deliberately not inferred from missing triangle coverage.
 """
 from __future__ import annotations
 import numpy as np
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, mapping
 from shapely.ops import unary_union
 
 class FacadeIndex:
-    def __init__(self, vertices, triangles, *, cell=8., max_triangles=2_000_000):
+    def __init__(self, vertices, triangles, *, vertex_rgb=None, cell=8., max_triangles=2_000_000):
         v=np.asarray(vertices,dtype=float); t=np.asarray(triangles)
         if v.ndim!=2 or v.shape[1]!=3 or not np.isfinite(v).all():
             raise ValueError("invalid facade vertices")
@@ -19,6 +19,9 @@ class FacadeIndex:
             raise ValueError("invalid facade triangle index")
         if not np.isfinite(cell) or cell<=0: raise ValueError("invalid index cell")
         self.v=v; self.t=t; self.cell=cell; self.index={}
+        self.rgb=None if vertex_rgb is None else np.asarray(vertex_rgb)
+        if self.rgb is not None and (self.rgb.shape!=v.shape or self.rgb.dtype!=np.uint8):
+            raise ValueError('expected Nx3 uint8 vertex colours')
         # Index only near-vertical triangles; roof and ground do not
         # constitute facade evidence. Keep actual triangle IDs.
         a,b,c=v[t[:,0]],v[t[:,1]],v[t[:,2]]
@@ -67,7 +70,7 @@ class FacadeIndex:
                 if any(v is None or not np.isfinite(v) for v in (*base,*top)) or min(np.array(top)-base)<1:
                     result.append({**item,"status":"unresolved-height"});continue
                 bounds=Polygon(list(zip(u,base))+list(zip(u[::-1],top[::-1])))
-                polys=[]; offsets=[]; ids=[]
+                polys=[]; offsets=[]; ids=[]; weights=[]; colours=[]
                 for i in self.nearby(a,b,tolerance):
                     if abs(self.normals[i,:2]@normal)<.92: continue
                     p=self.v[self.t[i]]
@@ -77,11 +80,25 @@ class FacadeIndex:
                     if not face.is_valid or face.area<1e-7: continue
                     clipped=face.intersection(bounds)
                     if clipped.area<1e-7: continue
-                    polys.append(clipped);offsets.append(float(np.mean(off)));ids.append(i)
-                area=float(unary_union(polys).area) if polys else 0.
+                    polys.append(clipped);offsets.append(float(np.mean(off)));ids.append(i);weights.append(float(clipped.area))
+                    if self.rgb is not None: colours.append(np.median(self.rgb[self.t[i]],axis=0))
+                observed=unary_union(polys) if polys else None
+                area=float(observed.area) if observed is not None else 0.
                 coverage=min(1.,area/bounds.area)
-                result.append({**item,"status":"observed-wall-support" if coverage>=.55 else "insufficient-wall-support",
+                record={**item,"status":"observed-wall-support" if coverage>=.55 else "insufficient-wall-support",
                                "coverage":coverage,"supported_area_m2":area,"expected_area_m2":float(bounds.area),
                                "source_triangles":len(ids),"median_offset_m":float(np.median(offsets)) if offsets else None,
-                               "authority":"photogrammetry-vertical-support-not-openings"})
+                               "authority":"photogrammetry-vertical-support-not-openings"}
+                if observed is not None:
+                    record["observed_coverage_uv"]=mapping(observed)
+                    record["coverage_axes"]="u-metres-from-start,z-absolute-NN2000"
+                if colours and coverage>=.55:
+                    a=np.asarray(colours);w=np.asarray(weights)
+                    median=[]
+                    for j in range(3):
+                        order=np.argsort(a[:,j],kind="stable")
+                        median.append(int(round(a[order[np.searchsorted(np.cumsum(w[order]),w.sum()/2)],j])))
+                    record["observed_vertex_colour_srgb"]=median
+                    record["colour_authority"]="area-weighted-mesh-vertex-colour-not-albedo"
+                result.append(record)
         return result
