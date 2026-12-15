@@ -1,5 +1,5 @@
 // Presentation-only environmental hints; source truth stays in the compiler.
-export const EMPTY_GEO=Object.freeze({sample:()=>0,features:[],sources:[],speedRules:[]});
+export const EMPTY_GEO=Object.freeze({sample:()=>0,features:[],sources:[],speedRules:[],volumeRules:[]});
 export function decodeOpenGeodata(payload,bounds){
   if(payload.schema!=='nwe.open-geodata/1'||payload.crs!=='EPSG:25832'||
      !Array.isArray(payload.bounds)||payload.bounds.length!==4||!bounds.every((v,i)=>v===payload.bounds[i])||
@@ -23,7 +23,9 @@ export function decodeOpenGeodata(payload,bounds){
   }
   const speedRules=payload.nvdb?.speed_rules??[];
   if(!Array.isArray(speedRules))throw Error('Invalid NVDB speed rules');
-  return {sources,features,speedRules,sample(kind,e,n){
+  const volumeRules=payload.nvdb?.volume_rules??[];
+  if(!Array.isArray(volumeRules))throw Error('Invalid NVDB volume rules');
+  return {sources,features,speedRules,volumeRules,sample(kind,e,n){
     const [w,s,r,t]=bounds;
     if(!Number.isFinite(e)||!Number.isFinite(n)||e<w||e>=r||n<=s||n>t)return 0;
     const col=Math.floor((e-w)/(r-w)*size),row=Math.floor((t-n)/(t-s)*size);
