@@ -121,3 +121,7 @@ assert these have passed. Terrain tint is a first step, not a full
 material/PCG pipeline; no Unreal integration, water meshes, species
 segmentation, building reconstruction or whole-municipality streaming in
 this slice. Source licensing must be checked before distributing a build.
+
+### Existing road compiler correction
+
+NVDB 838, 583 and 241 now exhaust the existing cursor pagination implementation instead of reading only page one. Only emitted, usable primary width features suppress overlapping historical fallback widths. The raw digest now binds length-prefixed pages in cursor order, and each page has its own digest. Existing SHA-pinned production files are not modified; regenerate in a candidate workspace and validate before replacing them.
