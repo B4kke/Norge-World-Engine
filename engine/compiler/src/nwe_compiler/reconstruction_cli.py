@@ -29,6 +29,7 @@ from .reconstruction_completion import complete_from_surface
 from .reconstruction_segmented_roof import segmented_roof_preview
 from .reconstruction_roof_fusion import fuse_roof_evidence, roof_source_codes, audit_fused_roof, roof_without_photo
 from .reconstruction_ground_fusion import ground_fusion
+from .reconstruction_ground_conflict import conflict_ground_preview
 from .reconstruction_asset_fit import fit_tree_assets
 from .reconstruction_object_fit import object_candidates, building_fidelity, clearance_checker
 from .reconstruction_roof import fit_roof, roof_facets, closed_building_shell
@@ -183,6 +184,14 @@ def compile_candidate(manifest, root, *, grid_output=None):
     supplemental_roofs={};supplemental_surface={};supplemental_ground={};supplemental_indices={}
     donor_roles={name:role for name,role in extra_roles.items() if role!="dtm"}
     supplemental_points=0
+    conflict_preview_enabled=manifest.get("raw_supported_ground_preview") is True
+    if conflict_preview_enabled and manifest.get("multisource_ground_fusion") is not True:
+        raise ValueError("raw supported ground preview requires multisource ground fusion")
+    raw_ground_campaigns={}
+    seen_ground_hashes=set()
+    if conflict_preview_enabled and xyz is not None:
+        raw_ground_campaigns["lidar"]=xyz[cls==2]
+        seen_ground_hashes.add(provenance["lidar"]["sha256"])
     for name,role in extra_roles.items():
         try:
             if role=="lidar":
@@ -202,6 +211,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 lay=lidar_layers(grid,p,k,min_count=min_count)
                 supplemental_roofs[name]=lay["roof"];supplemental_surface[name]=lay["surface"]
                 supplemental_ground[name]=lay["ground"]
+                if conflict_preview_enabled and provenance[name]["sha256"] not in seen_ground_hashes:
+                    raw_ground_campaigns[name]=p[k==2]
+                    seen_ground_hashes.add(provenance[name]["sha256"])
                 supplemental_indices[name]=RoofPointIndex(p[np.isin(k,[0,1])])
                 provenance[name]["class_counts"]={str(int(v)):int(c) for v,c in zip(*np.unique(k,return_counts=True))}
                 provenance[name]["tile_valid_surface_cells"]=int(np.isfinite(lay["surface"]).sum())
@@ -231,6 +243,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
             ground_scales[name]=max([grid.cell,*native,1.2/np.sqrt(float(nominal)) if nominal and role=="lidar" else (.5 if role=="lidar" else grid.cell)])
         ground,primary_ground,ground_report=ground_fusion(grid,terrain,supplemental_ground,ground_scales,ground_roles)
         ground_report["enabled"]=True
+    if conflict_preview_enabled:
+        raster_candidates={n:a for n,a in {**terrain,**supplemental_ground}.items() if n=="dtm" or extra_roles.get(n)=="dtm"}
+        preview_z,preview_codes,preview_reasons,preview_report=conflict_ground_preview(grid,ground,raster_candidates,raw_ground_campaigns)
+        ground_report["raw_supported_preview"]=preview_report
     top=fuse_candidates(grid,surface,tolerance_m=.8,priority=[k for k in ("photogeometry","lidar","dom") if k in surface])
     # Keep observed ground immutable. Local interpolation is opt-in and
     # appears only in the experimental presentation ground.
@@ -552,6 +568,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
                       "hybrid_enabled":manifest.get("hybrid_asset_fitting") is True,
                       "sparse_enabled":sparse_enabled}
     grids={**mesh_grids,**cover_grids,**tree_grids,**raw_grids,"ground_observed":observed_ground,"ground_candidate":ground["height"],"surface_candidate":top["height"],"relative_height":nhm,"ground_source":ground["source"],"surface_source":top["source"],"ground_source_count":ground["count"],"surface_source_count":top["count"],"ground_spread":ground["spread"],"surface_spread":top["spread"],"ground_inferred_mask":inferred_mask,"ground_fit_rmse":ground_residual,"negative_height_conflicts":negative}
+    if conflict_preview_enabled:
+        grids.update(ground_conflict_preview_height=preview_z,ground_conflict_preview_source=preview_codes,
+                     ground_conflict_preview_reason=preview_reasons)
     if primary_ground is not None:
         grids.update(ground_primary_candidate=primary_ground["height"],ground_primary_conflict=primary_ground["conflict"],
                      ground_combined_conflict=ground["conflict"],ground_combined_added=np.isfinite(observed_ground)&~np.isfinite(primary_ground["height"]),
