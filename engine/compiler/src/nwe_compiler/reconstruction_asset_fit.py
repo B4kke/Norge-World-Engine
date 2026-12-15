@@ -8,10 +8,12 @@ from __future__ import annotations
 import math
 import numpy as np
 
-def tree_fit(profile, crown):
+def tree_fit(profile, crown, *, allow_sparse=False):
     ident=profile["crown_id"]
     result={"crown_id":ident,"status":"unresolved","species":None}
-    if profile.get("status")!="profiled" or profile.get("touches_tile_edge"):
+    if profile.get("touches_tile_edge"):
+        return {**result,"reason":"tile-edge-crown"}
+    if profile.get("status")!="profiled" and not (allow_sparse and profile.get("horizontal_crown_support")):
         return {**result,"reason":"partial-or-insufficient-profile"}
     anchor=profile.get("anchor_ground_z_m")
     if anchor is None or not math.isfinite(anchor): return {**result,"reason":"missing-ground"}
@@ -32,8 +34,25 @@ def tree_fit(profile, crown):
                          "azimuth_deg":float(s["major_axis_azimuth_deg"]),
                          "returns":int(s["returns"])})
     sections.sort(key=lambda s:s["height_m"])
-    if len(sections)<3 or any(b["height_m"]-a["height_m"]<.05 for a,b in zip(sections,sections[1:])):
-        return {**result,"reason":"insufficient-monotonic-crown-sections"}
+    detailed=profile.get("status")=="profiled" and len(sections)>=3 and all(b["height_m"]-a["height_m"]>=.05 for a,b in zip(sections,sections[1:]))
+    if not detailed:
+        evidence=profile.get("horizontal_crown_support")
+        if not allow_sparse or not evidence:
+            return {**result,"reason":"insufficient-monotonic-crown-sections"}
+        # Airborne LiDAR often sees only canopy top. A sparse fit may
+        # size an existing asset, but its vertical profile is illustrative.
+        # Use broad generic shape; do not infer a species or lower branches.
+        center=np.asarray(evidence["center_xy"],float)
+        radius=evidence["radius_major_m"]
+        if np.linalg.norm(center-apex)>max(2.,radius) or radius>15:
+            return {**result,"reason":"ambiguous-horizontal-crown"}
+        base=max(.3,height*.35)
+        sections=[{"height_m":float(base+(height-base)*t),
+                   "center_xy":center.tolist(),
+                   "radius_major_m":float(radius*scale),
+                   "radius_minor_m":float(evidence["radius_minor_m"]*scale),
+                   "azimuth_deg":evidence["azimuth_deg"],"returns":0}
+                  for t,scale in ((0.,.45),(.55,1.),(1.,.22))]
     # A stem hypothesis is NOT a measured diameter; use an explicitly
     # illustrative allometric proxy, with the trunk scaled independently.
     stem=profile.get("stem_candidate")
@@ -49,7 +68,8 @@ def tree_fit(profile, crown):
     aspect=height/(2*radius)
     # Shape groups only. No species label or calibrated classifier.
     group="unknown"
-    if taper is not None and aspect>=1.8 and taper<=.65: group="narrow-tapered"
+    if not detailed: group="unknown"
+    elif taper is not None and aspect>=1.8 and taper<=.65: group="narrow-tapered"
     elif crown_base/height>=.4 and aspect>=1.2: group="raised-crown"
     elif aspect<=1.8: group="broad-crown"
     # Root elevation at a displaced stem is unresolved unless a caller
@@ -58,7 +78,9 @@ def tree_fit(profile, crown):
             "root_xy":root.tolist(),"anchor_xy":apex.tolist(),"anchor_ground_z_m":float(anchor),
             "ground_authority":"inferred" if profile.get("anchor_ground_inferred") else "candidate-ground",
             "root_authority":"lower-column-hypothesis" if stem else "apex-projection-hypothesis",
-            "height_m":height,"crown_base_m":crown_base,"crown_top_m":crown_top,
+            "height_m":height,"fit_mode":"measured-slices" if detailed else "sparse-envelope-proxy",
+            "section_authority":"observed-return-sections" if detailed else "illustrative-profile-from-horizontal-upper-return-extent",
+            "horizontal_crown_support":profile.get("horizontal_crown_support"),"crown_base_m":crown_base,"crown_top_m":crown_top,
             "crown_diameter_major_m":2*radius,"sections":sections,
             "trunk_radius_m":float(np.clip(.009*height+.018*radius,.035,.65)),
             "trunk_radius_authority":"illustrative-allometric-proxy-not-dbh",
@@ -108,13 +130,13 @@ def deform_tree(vertices,part,fit):
     return out
 
 
-def fit_tree_assets(profiles,crowns,ground_at,*,ground_is_inferred=None):
+def fit_tree_assets(profiles,crowns,ground_at,*,ground_is_inferred=None,allow_sparse=False):
     """Stable per-crown fit records. No asset library or species assumption."""
     by_id={c["crown_id"]:c for c in crowns}
     result=[]
     for p in sorted(profiles,key=lambda p:p["crown_id"]):
         if p["crown_id"] not in by_id: raise ValueError("profile without crown")
-        fit=tree_fit(p,by_id[p["crown_id"]])
+        fit=tree_fit(p,by_id[p["crown_id"]],allow_sparse=allow_sparse)
         if fit["status"]=="fit-candidate":
             z=ground_at(*fit["root_xy"])
             if z is None or not np.isfinite(z) or z>=fit["anchor_ground_z_m"]+fit["crown_base_m"]:
