@@ -277,6 +277,38 @@ class HybridTests(unittest.TestCase):
         accepted,diagnostics=infer_roof_points(noisy,support_cell=.6,origin=np.array([12.,12.]))
         self.assertLess(len(accepted),len(points)//10)
 
+    def test_native_sparse_roof_tin(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_native_roof import native_roof_support
+        g=Grid(0,24,.2,120,120);x,y=g.xy();p=box(3,3,21,21)
+        inside=(x>3)&(x<21)&(y>3)&(y<21)
+        ground=np.full(g.shape,100.)
+        # Sparse measurement grid with denser actual eave observations.
+        # A smooth nonlinear roof is not restricted to one plane.
+        exact=112+.3*np.sin(x*.4)+.25*np.cos(y*.5)
+        rr,cc=np.indices(g.shape)
+        edge=inside&((x<3.7)|(x>20.3)|(y<3.7)|(y>20.3))
+        measured=inside&(((rr%2==0)&(cc%2==0))|edge)
+        roof=np.where(measured,exact,np.nan)
+        old=complete_from_surface(g,p,roof,ground)
+        self.assertEqual(old["reason"],"insufficient-roof-coverage")
+        new=complete_from_surface(g,p,roof,ground,native_support_cell=.4,adaptive_roof_edges=True)
+        self.assertEqual(new["status"],"preview-candidate",new)
+        self.assertLess(new["coverage"],.75)
+        self.assertGreaterEqual(new["native_support"]["support_coverage"],.75)
+        self.assertLess(new["native_support"]["holdout_bin_p90_m"],.35)
+        from collections import Counter
+        faces=new["shell"]["triangles"]
+        self.assertTrue(all(v==2 for v in Counter(tuple(sorted((a,b))) for face in faces for a,b in zip(face,face[1:]+face[:1])).values()))
+        # Large gap and alternating height observations must still reject.
+        gap=roof.copy();gap[(x>8)&(x<16)&(y>8)&(y<16)]=np.nan
+        self.assertEqual(complete_from_surface(g,p,gap,ground,native_support_cell=.4)["status"],"unresolved")
+        noisy=roof+np.where((rr//2)%2==0,2.,-2.)
+        self.assertEqual(complete_from_surface(g,p,noisy,ground,native_support_cell=.4)["status"],"unresolved")
+        # Explicit measured low area is different from missing observations.
+        low=roof.copy();low[measured&(x<6)]=100.
+        self.assertEqual(complete_from_surface(g,p,low,ground,native_support_cell=.4)["status"],"unresolved")
+
     def test_segmented_roof_supported_missing_edge(self):
         from shapely.geometry import box
         from nwe_compiler.reconstruction_segmented_roof import segmented_roof_preview
