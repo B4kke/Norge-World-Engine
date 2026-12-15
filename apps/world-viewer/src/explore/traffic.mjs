@@ -4,6 +4,7 @@ import { addDriver,cast } from './pedestrians.mjs';
 import { cars } from './car.mjs';
 import {box, overlap} from './vehicleContact.mjs';
 import {segmentSpeed} from './nvdbSpeed.mjs';
+import {buildRoadNetwork,networkTrips} from './roadNetwork.mjs';
 import {routeVolume} from './nvdbVolume.mjs';
 import {routeBumps} from './nvdbBumps.mjs';
 import {segmentSurface} from './nvdbSurface.mjs';
@@ -99,19 +100,31 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
     scene.add(station);
     path.stop=best.m;
   }
+  const graph=buildRoadNetwork(paths,origin,limits,surfaces,nvdbFeatures);
+  const trips=networkTrips(graph,26);
+  for(const trip of trips){
+    const p=route(trip.points);p.networkTrip=trip;driving.push(p);
+  }
   const actors=[];
   driving.forEach((path,lane)=>{
     const measured=routeVolume(path.points,volumes);
     path.volume=measured;
     path.bumps=routeBumps(path.points,widthFeatures,nvdbFeatures,origin);
-    const count=dailyPopulation(measured?.aadt,path.length,lane<2?8:10.7,lane<2?5:9,lane<2);
+    const count=path.networkTrip?1:dailyPopulation(measured?.aadt,path.length,lane<2?8:10.7,lane<2?5:9,lane<2);
     for(let i=0;i<count;i++){
       const coach=lane<2&&i===Math.min(count-1,lane?3:1);
       const id=coach?(lane?'electric-bus':'city-bus'):cars[actors.length%cars.length];
+      const startM=(i+(lane%2?.73:.28))*path.length/count;
+      const start=path.pose(startM);
+      const startBox=box(start.x,start.z,start.yaw,coach?6.05:2.35,coach?1.27:.98);
+      if(path.networkTrip&&actors.some(a=>{
+        const p=a.path.pose(a.m);
+        return overlap(startBox,box(p.x,p.z,p.yaw,a.coach?6.05:2.35,a.coach?1.27:.98));
+      }))continue;
       const {car:model,pose:animate,signalSides}=fleet.create(id,actors.length+1);
       if(personModels)addDriver(model,personModels[cast[actors.length%cast.length]],actors.length);
       scene.add(model);
-      actors.push({id:'traffic:'+actors.length,path,coach,model,animate,m:(i+(lane%2?.73:.28))*path.length/count,speed:0,
+      actors.push({id:'traffic:'+actors.length,path,coach,model,animate,m:startM,speed:0,networkTrip:path.networkTrip??null,
         busState:{phase:'approach'},signal:null,signalSides,odometer:0,sound:{id:actors.length,coach}});
     }
   });
@@ -143,7 +156,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   return {
     contacts:()=>bodies,
     setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;},
-    stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
+    stats:()=>({networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player,playerBox){
       clock+=dt;
       const reservation=junction.decide(actors.filter(a=>a.path.ring).map(a=>({id:a.id,m:a.m,ring:a.path.ring,halfLength:a.coach?6.05:2.35})),playerOnRing(playerBox));
@@ -151,12 +164,31 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
       const proposedBodies=[];
       // Snapshot neighbours; accepted proposals also prevent simultaneous overlaps.
       for(let i=0;i<actors.length;i++){
-        const a=actors[i],b=bodies[i],{path,coach}=a;
+        const a=actors[i],b=bodies[i],{coach}=a;
+        // Extend while still approaching the last vertex; keep the previous
+        // geometry and actor's arc position, avoiding a visible teleport.
+        if(a.networkTrip&&a.path.length-a.m<45&&!a.noSuccessor){
+          const next=a.networkTrip.continuation(a.odometer|0);
+          if(next){
+            const old=a.path.points;let trim=0,index=0;
+            while(index+1<old.length){
+              const d=Math.hypot(old[index+1][0]-old[index][0],old[index+1][1]-old[index][1]);
+              if(trim+d>a.m-12)break;
+              trim+=d;index++;
+            }
+            const extended=route([...old.slice(index),...next.points.slice(1)]);
+            extended.bumps=routeBumps(extended.points,widthFeatures,nvdbFeatures,origin);
+            extended.volume=routeVolume(extended.points,volumes);
+            a.path=extended;a.m-=trim;a.networkTrip={...a.networkTrip,...next};a.previewAge=1;
+          }else a.noSuccessor=true;
+        }
+        const path=a.path;
         const {x,z,fx:sn,fz}=b,cs=-fz;
         const policy=conditions({wet,visibility,surface:path.surface(a.m)});
         const ring=path.ring,inside=ring&&a.m+b.halfLength>=ring.entry&&a.m-b.halfLength<=ring.exit;
         let cap=path.length;
         let target=inside?5:coach?9:10.7;
+        if(a.networkTrip&&path.speedLimit(a.m)==null)target=Math.min(target,7);
         if(path.surface(a.m)==='gravel')target=Math.min(target,7.5);
         if(ring&&!inside&&a.m<ring.entry&&a.id!==allowed&&ring.entry-a.m<45){
           const stop=Math.max(a.m,ring.entry-b.halfLength-1);
@@ -218,7 +250,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         a.odometer+=Math.max(0,m-a.m);
         // Fixed demo routes have no verified successor. Do not visibly teleport
         // or spawn into an occupied lane. Hold at the terminal if observed.
-        if(m>=path.length-.001&&a.m>=path.length-.001){
+        if(!a.networkTrip&&m>=path.length-.001&&a.m>=path.length-.001){
           const start=poseOf(a,0),end=poseOf(a,path.length),spawn=bodyOf(a,start);
           const clear=![...bodies,...proposedBodies,...(playerBox?[playerBox]:[])].some(other=>other.id!==b.id&&overlap(spawn,other))
             &&!pedestrians.some(p=>Math.hypot(p.x-start.x,p.z-start.z)<8);
