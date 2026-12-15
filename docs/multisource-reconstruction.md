@@ -1032,3 +1032,41 @@ regression added at 9101cc8, run 49641078125. No actual dataset ingestion
 or rendered verification in this phase. Multiple campaign vegetation
 fusion, actual density estimation and independent validation against
 real data remain open.
+
+
+## Phase 19: actual release source inventory and terrain probe
+
+The real-input QA workflow downloads the two explicit release assets from
+`kartverket-klipp-1km-2026-12-15` using read-only repository access,
+checks archive size and GitHub SHA-256, and inventories the actual
+members. No raw assets are committed. Inventory scans LAS classifications
+and raster band-1 validity in bounded chunks. It records header creation
+dates as creation dates only. Initial inventory passed (49643043334);
+full classification/validity scan passed (49643140696).
+
+The release contains 47,779,333 point records across seven LAZ files and
+eight delivered 4000x4000 height rasters (0.25m cells, originally mosaicked
+with nearest neighbour). This is not evidence of original 0.25m resolution.
+All four LiDAR files have zero class-6 or class-3/4/5 observations; about
+17.89M class-1 returns. The 5pt DTM/DOM pair has 6,441,783 valid cells
+in sentrum and 3,009,180 in Ramstad out of 16M. The two photo campaigns
+have very unequal coverage. The release does not include building
+footprints, original survey metadata sufficient to establish exact
+native raster resolution, facade photos or compiled geometry.
+
+The real ground probe checks each binary layer against the included
+manifest checksum, selects highest and lowest secondary-DTM coverage
+100m windows per package and runs the actual ingestion / class-2
+gridding / multi-campaign ground selection / relative-height functions
+on 0.2m grids. Raster selection scales are equal conservative placeholders
+(1m) because native resolution is not stated; no survey accuracy claim.
+It does not invoke full building or vegetation reconstruction, and
+creates no synthetic footprints. Its first run (49643759667) exposed
+a real EPSG:5972 compound GeoTIFF issue: GDAL's WKT representation of the
+horizontal component can lose the EPSG:25832 identity. Fix preserves
+the recognized Rasterio EPSG authority for both horizontal and vertical
+validation and accepts the compound CRS in exactly aligned loading.
+Regression checks actual GeoTIFF serialization and rejects mismatched
+horizontal CRS and vertical declaration. Actual probe re-run follows
+at 7f4e01e. Independent real-data roof/vegetation and multi-photo
+fusion remain open.
