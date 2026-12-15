@@ -4,6 +4,8 @@ import { addDriver,cast } from './pedestrians.mjs';
 import { cars } from './car.mjs';
 import {box, overlap} from './vehicleContact.mjs';
 import {segmentSpeed} from './nvdbSpeed.mjs';
+import {routeVolume} from './nvdbVolume.mjs';
+import {conditions,followingTarget,pedestrianTarget,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
 
 // Arc length is in metres. Smooth the bearing across sample joins without
 // rounding the centreline or moving a path across a junction.
@@ -33,7 +35,9 @@ export function route(points){
     const [x,z,lane=0]=at(m),yaw=Math.atan2(c-a,b-d);
     return {x:x+(offset+lane)*Math.cos(yaw),z:z+(offset+lane)*Math.sin(yaw),yaw};
   }
-  return {length,pose,speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
+  const ringIndices=line.map((p,i)=>p[5]==='ring'?i:-1).filter(i=>i>=0);
+  const ring=ringIndices.length>1?{entry:lengths[Math.max(0,ringIndices[0]-1)],exit:lengths[Math.min(line.length-1,ringIndices.at(-1)+1)]}:null;
+  return {length,pose,ring,points:line,speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
 }
 
 export function trafficPaths(paths,origin,limits=new Map()){
@@ -48,7 +52,7 @@ export function trafficPaths(paths,origin,limits=new Map()){
   const west=chain([1026858005,1026858004,1026858003]);
   const east=chain([1026858002,1026858001,1026858000]);
   const north=chain(Array.from({length:12},(_,i)=>1026858162-i));
-  const circle=paths.find(p=>p.road_type==='Rundkjøring').points.map(p=>[...local(p),0]);
+  const circle=paths.find(p=>p.road_type==='Rundkjøring').points.map(p=>[...local(p),0,null,null,'ring']);
   // Travel counterclockwise on the actual single-lane ring. Use the closest
   // entry and exit vertices on the ordered NVDB path, with space for turning.
   function through(entry,exit){
@@ -64,7 +68,7 @@ export function trafficPaths(paths,origin,limits=new Map()){
   return {driving,walking};
 }
 
-export async function traffic(scene,paths,origin,ground,fleet,personModels,limits=new Map()){
+export async function traffic(scene,paths,origin,ground,fleet,personModels,limits=new Map(),volumes=new Map()){
   const {driving}=trafficPaths(paths,origin,limits);
   const loader=new GLTFLoader();
   const shelter=(await loader.loadAsync('/assets/landmarks/BusShelter.glb')).scene;
@@ -94,9 +98,11 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   }
   const actors=[];
   driving.forEach((path,lane)=>{
-    const count=lane<2?5:9;
+    const measured=routeVolume(path.points,volumes);
+    path.volume=measured;
+    const count=dailyPopulation(measured?.aadt,path.length,lane<2?8:10.7,lane<2?5:9,lane<2);
     for(let i=0;i<count;i++){
-      const coach=lane<2&&i===(lane?3:1);
+      const coach=lane<2&&i===Math.min(count-1,lane?3:1);
       const id=coach?(lane?'electric-bus':'city-bus'):cars[actors.length%cars.length];
       const {car:model,pose:animate}=fleet.create(id,actors.length+1);
       if(personModels)addDriver(model,personModels[cast[actors.length%cast.length]],actors.length);
@@ -106,6 +112,8 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
     }
   });
   const nearbySound=[], bodies=[];
+  let pedestrians=[],wet=0,visibility=1;
+  let policy=conditions();
   function poseOf(a,m=a.m){
     return a.path.pose(m,0,a.coach?3:1.6);
   }
@@ -119,13 +127,27 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   updateBodies();
   return {
     contacts:()=>bodies,
+    setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;policy=conditions({wet,visibility});},
+    stats:()=>({actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length}),
     advance(dt,player,playerBox){
-      // Snapshot neighbours so the order of the actors cannot affect braking.
+      const occupied=actors.filter(a=>a.path.ring&&a.m>=a.path.ring.entry&&a.m<=a.path.ring.exit);
+      const approaches=actors.filter(a=>a.path.ring&&a.m<a.path.ring.entry&&a.path.ring.entry-a.m<45)
+        .sort((a,b)=>(a.path.ring.entry-a.m)-(b.path.ring.entry-b.m)||a.id.localeCompare(b.id));
+      const allowed=occupied.length?null:approaches[0];
+      const proposedBodies=[];
+      // Snapshot neighbours; accepted proposals also prevent simultaneous overlaps.
       for(let i=0;i<actors.length;i++){
         const a=actors[i],b=bodies[i],{path,coach}=a;
         const {x,z,fx:sn,fz}=b,cs=-fz;
-        const circle=Math.hypot(x-277,z+195);
-        let target=circle<28?5:coach?9:10.7;
+        const ring=path.ring,inside=ring&&a.m>=ring.entry&&a.m<=ring.exit;
+        let target=inside?5:coach?9:10.7;
+        if(ring&&a.m<ring.entry&&a!==allowed&&ring.entry-a.m<45)
+          target=Math.min(target,stoppingTarget(Math.max(0,ring.entry-a.m-b.halfLength-1),0,policy.decel));
+        // Recompute expensive route preview at 5 Hz per actor; the immediate
+        // speed rule and dynamic obstacles are checked on every physics step.
+        a.previewAge=(a.previewAge??1)+dt;
+        if(a.previewAge>=.2){a.previewTarget=routeLookahead(path,a.m,a.speed,policy);a.previewAge=0;}
+        target=Math.min(target,a.previewTarget??Infinity);
         // Registered limits cap the simulated target; they do not command
         // acceleration or replace curvature, bus stops and collision logic.
         const kmh=path.speedLimit(a.m);
@@ -142,11 +164,15 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
         const brakeFor=(other,d)=>{
           const dx=other.x-x,dz=other.z-z;
           const lead=dx*sn-dz*cs;
-          if(lead>0&&lead<d+16&&Math.abs(dx*cs+dz*sn)<1.74)
-            target=Math.min(target,Math.max(0,(lead-d)*.87));
+          if(lead>0&&lead<policy.sight&&Math.abs(dx*cs+dz*sn)<1.74){
+            const leadSpeed=(other.vx??0)*sn-(other.vz??0)*cs;
+            target=Math.min(target,followingTarget(lead-d,leadSpeed,policy));
+          }
         };
-        for(const other of bodies)if(other!==b)brakeFor(other,b.halfLength+other.halfLength+2.6);
-        if(playerBox)brakeFor(player,coach?11:7);
+        for(const other of bodies)if(other!==b)brakeFor(other,b.halfLength+other.halfLength);
+        if(playerBox)brakeFor({...playerBox,vx:Math.sin(player.yaw)*player.speed,vz:-Math.cos(player.yaw)*player.speed},b.halfLength+playerBox.halfLength);
+        for(const p of pedestrians)target=Math.min(target,pedestrianTarget(b,p,policy));
+        if(player.mode==='walk')target=Math.min(target,pedestrianTarget(b,player,policy));
         let speed=a.speed+T.MathUtils.clamp(target-a.speed,-5*dt,2.55*dt);
         let m=a.m+dt*speed;
         const wrap=m>path.length;
@@ -156,6 +182,16 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
           const proposed=overlap(bodyOf(a,poseOf(a,m)),playerBox);
           if(proposed&&(!current||proposed.depth>=current.depth-1e-6)){m=a.m;speed=0;}
         }
+        const proposal=bodyOf(a,poseOf(a,m));
+        for(const other of [...bodies,...proposedBodies]){
+          if(other.id===b.id)continue;
+          const next=overlap(proposal,other),current=overlap(b,other);
+          if(next&&(!current||next.depth>=current.depth-1e-6)){m=a.m;speed=0;break;}
+        }
+        // Prevent entry into the reserved single-lane roundabout even when
+        // a car cannot decelerate before the entry in the current tick.
+        if(ring&&a.m<ring.entry&&a!==allowed&&m>=ring.entry){m=a.m;speed=0;}
+        proposedBodies.push(bodyOf(a,poseOf(a,m)));
         a.braking=speed<a.speed-.05||target<speed-.1||a.wait>0;
         if(wrap&&m<a.m)a.wait=null;
         a.speed=speed;a.m=m;
