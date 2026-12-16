@@ -119,3 +119,11 @@ separate. CI pending.
 - Added seven renderer-neutral presets: wet-asphalt, snow-roof, moss-stone, worn-facade, seasonal-grass, snow-ground and shop-decal. All validate with zero errors and stable canonical digests; `--preset NAME` prints one and `--presets DIR` writes all. They reference verified material IDs but make no world-object claim.
 - 9/9 contract tests (7 existing + 2 new), including rejection of an unknown blend, an invalid mask source/range and a duplicate layer id.
 - Limits: these are material descriptions and fixtures, not shader code or visual evidence; LUMEN owns realization and no GPU/VRAM measurement is involved.
+
+## 2026-12-16 • FORGE failure-cause analysis
+
+- Added `forge_failure_analysis.py` (`nwe.surface.forge-failure-analysis/1`), a read-only classifier for FORGE area reports. It separates data-limited, algorithmic/complexity, conflicting-source, boundary/topology and unstable-fit cases using recorded statuses, preview reasons, coverage and fit metrics; it never re-runs FORGE or changes thresholds.
+- Result on the verified artifact, F variant (53 buildings, 14 exported, 39 not): complex-roof-or-algorithm 26, insufficient-roof-coverage 35, source-conflict 29, lidar-density 39, photogeometry-coverage 2, photogeometry-density 3, boundary-support 2, unstable-fit 2. Assessments for the 39: 22 algorithmic-or-complexity, 13 mixed, 2 algorithmic, 2 geometry-or-topology.
+- Per area: Nannestad 6/40 (21 complex, 34 roof coverage, 34 LiDAR density, 25 source conflict); Ramstad 8/13 (5 complex, 1 roof coverage, 5 LiDAR density, 4 source conflict, 2 boundary support, 2 unstable fit).
+- Each building gets a recommendation aimed at FORGE (extend piecewise roofs, temporal fusion, boundary/foundation checks); no FORGE code, branch or threshold was touched.
+- 8/8 tool tests pass. Limits: the classification follows FORGE's recorded fields, not new geospatial evidence; a category count is multi-label, not a single root cause.
