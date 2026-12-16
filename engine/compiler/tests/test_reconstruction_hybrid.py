@@ -815,6 +815,23 @@ class PiecewiseRoofAttachmentTests(unittest.TestCase):
         self.assertLessEqual(new["validation"]["all_rmse_m"],.35)
 
 class SecondaryRoofTests(unittest.TestCase):
+    def test_rank_only_strictly_older_donors(self):
+        from nwe_compiler.reconstruction_secondary_roof import rank_secondary_donors, donor_epoch_rejection
+        anchor={"start":"2022-06-01","end":"2022-08-01"}
+        older={"start":"2015-01-01","end":"2015-12-31"}
+        touching={"start":"2022-01-01","end":"2022-06-01"}
+        epochs={"photogeometry":anchor,"same":anchor,"older":older,"touching":touching,
+                "newer":{"start":"2023-01-01","end":"2023-12-31"}}
+        choices=[(.1,"same","dtm1","lidar1"),(.2,"newer","dtm2","lidar2"),
+                 (.3,"unknown","dtm3","lidar3"),(.4,"touching","dtm4","lidar4"),
+                 (1.,"older","dtm5","lidar5")]
+        self.assertEqual(rank_secondary_donors(choices,epochs),choices[-1])
+        self.assertEqual(rank_secondary_donors(list(reversed(choices)),epochs),choices[-1])
+        self.assertIsNone(rank_secondary_donors(choices[:-1],epochs))
+        self.assertEqual(donor_epoch_rejection(epochs,"same"),"donor-epoch-not-strictly-older")
+        self.assertEqual(donor_epoch_rejection(epochs,"touching"),"donor-epoch-not-strictly-older")
+        self.assertEqual(donor_epoch_rejection(epochs,"unknown"),"unknown-or-newer-donor-epoch")
+
     def test_independent_secondary_roof_and_current_photo_vetoes(self):
         from shapely.geometry import box
         from shapely import contains_xy
