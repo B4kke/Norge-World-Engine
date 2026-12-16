@@ -1488,3 +1488,6 @@ Added shared reachable destinations, group cancellation, local player dialogue a
 
 ### 2026-12-16 — NPC-FINAL-REVIEW-07
 Reviewed all five preceding candidate commits and their interactions. Corrected cache namespace/counter bounds, dialogue provider fallback/timeout and one-in-flight adapter behavior, added async test to build. 14891 pure JS assertions passed, adapter syntax parsed. Prior exact head 067a8bf: GitHub Vite build and NPC/GLB tests passed (run 49680188829), browser gate failed PROFILE_SMOKE_SHA: roads. Prior head 89eb34e: visual materialization failed TREE_STAGE_BAKE_FAILED / HTTP 403 (run 49679961648). These are not waived. Current exact head CI pending. Draft, no merge, no deployment. Remaining: real-map stress/visual acceptance, mocap/face/props, boarding/driving behavior, full household/job/property and authoritative persistence, actual local LLM provider.
+
+### 2026-12-16 — NPC-ADMISSION-STRESS-08
+Added final sequential movement admission, rotating contention priority and reusable headless stress diagnostic. Latest previous CI 7f420f4: Node dialogue-provider, Vite and five GLB rigs passed; exact-real road SHA and tree staging gates still red. 14901 source-evaluated JS assertions passed including synthetic stress; actual walkway stress added to existing GLB test, pending CI. No geometry/provenance changes, merge or deploy.

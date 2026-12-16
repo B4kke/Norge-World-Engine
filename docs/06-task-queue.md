@@ -550,3 +550,6 @@ Verify group arrival/following and dialogue UI in browser; add validated local-m
 
 ### NPC-FINAL-REVIEW-07 — not accepted for merge
 Run exact-head CI; resolve road artifact SHA provenance against approved source identity and tree source acquisition with FORGE/STRØM, then real 3×3 km traffic/crowd and visual IK/animation tests. Implement missing licensed animation/asset and boarding/persistence/provider capabilities in separate reviewed slices. Never equate finite rig poses with photorealism.
+
+### NPC-ADMISSION-STRESS-08 — candidate
+Run actual-map headless diagnostic; inspect overlap and stalls, then integrate sustained mixed traffic, scene colliders and render measurements. Resolve SHA and tree staging with artifact owners; preserve gates. No approval without real-world evidence.

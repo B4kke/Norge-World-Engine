@@ -2,7 +2,7 @@ import {dialogueContext,dialogueReply} from './citizenDialogue.mjs';
 import {updateConversations,updateGroups} from './citizenSocial.mjs';
 import {localProfileStore} from './citizenPersistence.mjs';
 import {visualContact} from './citizenSenses.mjs';
-import {crowdIndex,walkingDecision} from './crowdMotion.mjs';
+import {crowdIndex,walkingDecision,createCrowdAdmission} from './crowdMotion.mjs';
 import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './citizenLife.mjs';
 import {footPlacement} from './footPlacement.mjs';
 import * as T from 'three/webgpu';
@@ -330,7 +330,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
   const restoredProfiles=profiles?.load(people)??0;let lastSave=0,profileSaved=false;
   const reach=compact?115:185,visibleMax=compact?10:22;
   const npcIK=new URLSearchParams(globalThis.location?.search??'').get('npc-ik')==='1';
-  let simulationEnvironment={rain:0,light:'day'},socialClock=0,crowdTime=0,encounters=0;
+  let simulationEnvironment={rain:0,light:'day'},socialClock=0,crowdTime=0,encounters=0,admissionDenials=0;
   const forward=new T.Vector3();
   for(const id of cast)crowd.set(id,[]);
   let avatarId,avatar,lastMode,clock=0,visibleCount=0;
@@ -454,6 +454,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     }
     const nearby=crowdIndex(records);
     const nearCars=crowdIndex(cars,12);
+    const admission=createCrowdAdmission(records,cars,blocked,Math.min(.15,dt));
     function perceive(p,pos){
       return {neighbors:nearby(pos.x,pos.z,4),cars:nearCars(pos.x,pos.z,35),blocked};
     }
@@ -464,7 +465,10 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
       return walkingDecision(p,{...options,neighbors,cars:vehicles,blocked});
     }
     camera.getWorldDirection(forward);
-    for(const p of people){
+    // Rotate the first actor for fair deterministic contention resolution.
+    const start=Math.floor(crowdTime*60)%Math.max(1,people.length);
+    for(let i=0;i<people.length;i++){
+      const p=people[(start+i)%people.length];
       if(p.rag){
         p.rag.step(dt);p.ragT+=dt;
         p.ragStill=p.rag.maxSpeed()<.35?p.ragStill+dt:0;
@@ -480,13 +484,15 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         if(bus){p.busObserved=bus.id;p.lookYaw=Math.atan2(bus.x-pos.x,pos.z-bus.z);}
         else if(p.busObserved){p.busObserved=null;p.lookYaw=null;}
       }
-      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad,perceive,turnInPlace:true});
+      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad,perceive,turnInPlace:true,acceptMove:admission.accept});
       const pose=citizenPose(p);
+      admission.commit(p,pose);
       const distance=Math.hypot(pose.x-camera.position.x,pose.z-camera.position.z);
       if(distance>reach||blocked(pose.x,pose.z,.29))continue;
       const approach=(pose.x-camera.position.x)*forward.x+(pose.z-camera.position.z)*forward.z;
       best.push({p,pose,distance,bias:approach<distance*.25?reach:0});
     }
+    admissionDenials+=admission.denied();
     // Hysteresis prevents rapidly swapping equally distant characters.
     best.sort((a,b)=>(a.distance+a.bias-(previouslyVisible.has(a.p.style)?5:0))-(b.distance+b.bias-(previouslyVisible.has(b.p.style)?5:0)));
     visibleCount=Math.min(visibleMax,best.length);
@@ -560,6 +566,6 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     finally{dialogueBusy=false;}
   }
   return {trafficContacts,activePlayer,cycleAvatar,interact,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,restoredProfiles,profileSaved,
-    ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,activeGroups:new Set(people.filter(p=>p.group).map(p=>p.group.id)).size,busObservers:people.filter(p=>p.busObserved).length,stalledWalkers:people.filter(p=>p.stall>2).length,trafficAlert:people.filter(p=>p.brain.attention?.kind==='traffic').length,brainSamples:people.reduce((n,p)=>n+p.brain.samples,0),intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
+    ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,activeGroups:new Set(people.filter(p=>p.group).map(p=>p.group.id)).size,busObservers:people.filter(p=>p.busObserved).length,stalledWalkers:people.filter(p=>p.stall>2).length,admissionDenials,trafficAlert:people.filter(p=>p.brain.attention?.kind==='traffic').length,brainSamples:people.reduce((n,p)=>n+p.brain.samples,0),intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
     avatar:lastMode==='walk'?avatarId:'',eye:avatar?.eyeHeight??0}),bodyInView:camera=>Boolean(avatar?.bodyInView(camera)),dispose(){profiles?.save(people);portraitFill.removeFromParent();avatar?.dispose();}};
 }

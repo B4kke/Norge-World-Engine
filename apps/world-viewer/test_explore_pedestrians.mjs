@@ -58,6 +58,11 @@ assert.ok(crowd.length>Math.ceil(walking.reduce((n,p)=>n+(p.length>72?Math.ceil(
 assert.ok(crowd.length>=30&&crowd.length<=256);
 assert.equal(new Set(crowd.map(p=>p.id)).size,5);
 assert.ok(crowd.every(p=>p.m>=0&&p.m<=p.path.length&&Number.isFinite(p.path.pose(p.m).yaw)));
+const {stressCitizens}=await import('./src/explore/citizenStress.mjs');
+const stress=stressCitizens(walking,populateWalkways(walking),{seconds:30,hz:30});
+assert.ok(stress.travelled>stress.population,'crowd must make progress');
+assert.ok(stress.maxStep<=1,'bounded per-tick displacement');
+console.log('NPC_REAL_WALKWAY_STRESS',JSON.stringify(stress));
 console.log('PEDESTRIANS_PASS: all 5 checksummed GLBs and rigs, distinct avatar selection,',crowd.length,'people on mapped walkways');
 
 // Exercise the real rig without sending textures through a DOM image loader.

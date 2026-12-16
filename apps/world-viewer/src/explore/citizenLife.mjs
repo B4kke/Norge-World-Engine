@@ -166,7 +166,13 @@ function advanceCitizen(p,network,dt,context){
     else {p.goal=null;p.itinerary=[{path:p.path,end:p.dir>0?p.path.length:0,dir:p.dir}];}
   }
   let leg=p.itinerary[0];
-  if(leg.path!==p.path){p.path=leg.path;p.m=leg.dir>0?0:p.path.length;}
+  if(leg.path!==p.path){
+    const endpoint=leg.path.pose(leg.dir>0?0:leg.path.length);
+    if(context.acceptMove&&!context.acceptMove(p,before,endpoint)){
+      p.actualSpeed=0;p.activity='yield';recordStall(p,dt,0);return;
+    }
+    p.path=leg.path;p.m=leg.dir>0?0:p.path.length;
+  }
   p.dir=leg.dir;
   // Turn before starting in a substantially different direction, rather than
   // walking backwards while the body catches up. Keep obstacle guards.
@@ -199,7 +205,7 @@ function advanceCitizen(p,network,dt,context){
   // Charge patience only after measuring actual accepted movement.
   const m=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),p.actualSpeed*dt);
   const next=walkingPose(p,m);
-  if(context.blocked?.(next.x,next.z,.28)){
+  if(context.blocked?.(next.x,next.z,.28)||(context.acceptMove&&!context.acceptMove(p,before,next))){
     p.lateral=previousLateral;p.actualSpeed=0;p.activity='yield';recordStall(p,dt,0);return;
   }
   const metres=dist(before,next);

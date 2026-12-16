@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {stressCitizens} from './src/explore/citizenStress.mjs';
 import {coordinateGroup,updateGroups} from './src/explore/citizenSocial.mjs';
 import {dialogueContext,localDialogue} from './src/explore/citizenDialogue.mjs';
 import {turnToward} from './src/explore/gait.mjs';
@@ -6,7 +7,7 @@ import {completeActivity,encodeProfiles,restoreProfiles,localProfileStore,profil
 import {beginConversation,updateConversations} from './src/explore/citizenSocial.mjs';
 import {visualContact,audibleContact} from './src/explore/citizenSenses.mjs';
 import {senseCitizen,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './src/explore/citizenBrain.mjs';
-import {walkingDecision,walkingPose,crowdIndex} from './src/explore/crowdMotion.mjs';
+import {walkingDecision,walkingPose,crowdIndex,createCrowdAdmission} from './src/explore/crowdMotion.mjs';
 import {worldClock,routineIntent,trafficDemand,updateNeeds} from './src/explore/citizenRoutine.mjs';
 import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './src/explore/citizenLife.mjs';
 import {createSignClearance,solveSignPlacement,createPavementClearance} from './src/signPlacement.mjs';
@@ -247,3 +248,28 @@ assert.equal(localDialogue(dialogueContext(a,'weather',{rain:1})),'Det er godt Ã
 a.brain.attention={kind:'traffic'};assert.equal(localDialogue(dialogueContext(a,'destination')),'Pass pÃ¥ trafikken!');
 }
 console.log('NPC shared reachable destination, group cancellation and local dialogue passed');
+
+{
+  const a={style:0},b={style:1};
+  const records=[{id:0,x:-.6,z:0,radius:.55},{id:1,x:.6,z:0,radius:.55}];
+  const gate=createCrowdAdmission(records);
+  assert.ok(gate.accept(a,records[0],{x:-.05,z:0}));gate.commit(a,{x:-.05,z:0});
+  assert.equal(gate.accept(b,records[1],{x:.05,z:0}),false);
+  assert.ok(gate.accept(b,records[1],{x:.8,z:0}));
+  assert.equal(gate.denied(),1);
+  const overlap=[{id:0,x:0,z:0},{id:1,x:.3,z:0}];
+  const recovery=createCrowdAdmission(overlap);
+  assert.ok(recovery.accept(a,overlap[0],{x:-.1,z:0}));
+  assert.equal(recovery.accept(a,overlap[0],{x:.1,z:0}),false);
+  const obstacle=createCrowdAdmission([],[],(x,z)=>x>.15&&x<.25);
+  assert.equal(obstacle.accept(a,{x:0,z:0},{x:.4,z:0}),false);
+}
+console.log('NPC final admission: conflicting plans, overlap recovery and swept obstruction passed');
+
+{
+  const wide=line([0,0],[100,0]);wide.walkWidth=3;
+  const actors=Array.from({length:8},(_,i)=>({path:wide,m:8+i*10,style:i,dir:i%2?1:-1,offset:.4,speed:1.3}));
+  const result=stressCitizens([wide],actors,{seconds:30,hz:30});
+  assert.equal(result.newOverlaps,0);assert.ok(result.travelled>100);assert.ok(result.maxStep<1);
+  console.log('NPC_SYNTHETIC_STRESS',JSON.stringify(result));
+}

@@ -74,3 +74,42 @@ export function walkingDecision(p,{end,desired,preferred,neighbors=[],cars=[],bl
     neighbors.some(n=>n.id!==p.style&&Math.hypot(proposed.x-n.x,proposed.z-n.z)<.5&&Math.hypot(proposed.x-n.x,proposed.z-n.z)<Math.hypot(origin.x-n.x,origin.z-n.z)-.005);
   return {...best,reason:best.speed<desired*.99?'yield':'clear',emergency};
 }
+
+// Sequential final admission is independent of the predictive candidate
+// ranking. Records describe the latest accepted position in this tick.
+// Reject new/worsening overlaps, but allow escape from existing overlap.
+// A 2.5 m query covers the hard radius plus bounded sub-metre tick movement.
+export function createCrowdAdmission(records,cars=[],blocked=()=>false,dt=1/60){
+  const nearby=crowdIndex(records),byId=new Map(records.map(r=>[r.id,r]));
+  let denied=0;
+  function accept(p,from,to){
+    const dx=to.x-from.x,dz=to.z-from.z,span=Math.hypot(dx,dz);
+    if(!Number.isFinite(span)||span>1){denied++;return false;}
+    if(span<1e-8)return true;
+    const neighbors=nearby(from.x,from.z,2.5);
+    const steps=Math.max(1,Math.ceil(span/.08));
+    for(let i=1;i<=steps;i++){
+      const t=i/steps,point={x:from.x+dx*t,z:from.z+dz*t};
+      if(blocked(point.x,point.z,.28)){denied++;return false;}
+      for(const n of neighbors){
+        if(n.id===p.style)continue;
+        const initial=Math.hypot(from.x-n.x,from.z-n.z);
+        const gap=Math.hypot(point.x-n.x,point.z-n.z);
+        if(gap<Math.min(initial,n.radius??.55)-1e-6){denied++;return false;}
+      }
+      for(const car of cars){
+        const initial=vehicleGap(from,car,0);
+        const gap=vehicleGap(point,car,dt*t);
+        // A car that advances into a stationary actor is not a pedestrian
+        // admission failure; never allow movement that worsens that contact.
+        const stationary=vehicleGap(from,car,dt*t);
+        if(gap<Math.min(.48,initial,stationary)-1e-6){denied++;return false;}
+      }
+    }
+    return true;
+  }
+  function commit(p,pose){
+    const r=byId.get(p.style);if(r){r.x=pose.x;r.z=pose.z;r.vx=p.vx;r.vz=p.vz;}
+  }
+  return {accept,commit,denied:()=>denied};
+}
