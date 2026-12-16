@@ -289,6 +289,21 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                     summary["secondary_dom_totals"]={"outcomes":dict(Counter(a.get("reason",a["status"]) for a in attempts)),
                         "accepted":sum(a["status"]=="preview-candidate" for a in attempts)}
                     print("SECONDARY_DOM_ROOFS",json.dumps({"archive":archive.name,"photo":photo,**summary["secondary_dom_totals"]}),flush=True)
+                    # Per-building rejection traces distinguish lack of control
+                    # support from measured disagreement, and preserve the
+                    # earliest photo/structural failure without re-fitting.
+                    for b in summary["buildings"]:
+                        if b["exported"]:continue
+                        control=(b.get("temporal_selection") or {}).get("ground_control",{})
+                        print("ROOF_REJECTION_TRACE",json.dumps({
+                            "archive":archive.name,"photo":photo,"source_id":b["source_id"],
+                            "status":b["status"],"fit_quality":b["fit_quality"],
+                            "shell_reason":b["shell_reason"],"preview_reason":b["preview_reason"],
+                            "segmented_failure":b["segmented_failure"],"multisource_failure":b["multisource_failure"],
+                            "structural_reason":b["structural_evidence"].get("reason"),
+                            "native_photo_reason":b["native_photo_evidence"].get("reason"),
+                            "secondary_reason":b["secondary_dom_roof_evidence"].get("reason"),
+                            "ground_control":control},allow_nan=False),flush=True)
                 (target/(variant+"-manifest.json")).write_bytes(canonical_bytes(manifest))
                 (target/(variant+"-candidate.json")).write_bytes(canonical_bytes(candidate))
                 if blob is not None:
