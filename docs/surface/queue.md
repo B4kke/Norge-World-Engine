@@ -11,12 +11,15 @@ Base: PR #92, branch `agent/forge-polyhaven-library`, initial verified head `117
 | SURFACE-05 | Verified with limits: seam/lookalike/variant policy in [quality.md](quality.md); runtime audit in [nannestad-materials.md](nannestad-materials.md); non-destructive GLB repair pipeline (32 repairs in 17 copies, sources unchanged); independent review pending (SURFACE-07) | Finish model texture provenance and semantics; add perceptual dedupe, seam detection and variant/packing policy; record limitations on corpus and thresholds. |
 | SURFACE-06 | Ready after 05: resolver reports 4 missing families (glass, water, road marking paint, natural gravel) plus roof felt; needs evidence review and a download preflight | Propose only verified gaps; quote source, rights and actual expected source/peak disk bytes before incremental fetch. |
 | SURFACE-07 | Review gate | SENTINEL independently checks provenance, rejected fixtures, visual and timing evidence. Frank coordinates documented handoff and next queue item; no automatic merge/deploy. |
+| SURFACE-08 | Experimental FORGE binding verified: artifact 16942933422, 18/18 GLB and canonical hashes, 6 bound models, 12 illustrative materials, 6 unknown floors, 0 errors; no promotion | Consume verified FORGE material-ready GLBs through a versioned adapter; verify hashes, CRS, datum, origin and geometry; bind materials without claiming observed evidence. |
 
 Current blockers (2026-12-16): SURFACE-02 has an implemented contract but
 needs actual FORGE/LUMEN/STRØM acceptance; SURFACE-03 needs a KTX2 encoder and
 matched-backend capture, GPU timing and VRAM evidence from LUMEN/STRØM;
 SURFACE-04 and SURFACE-07 need independent review. SURFACE-05 evidence is
 complete; SURFACE-06 is ready but no download happens without a preflight.
+SURFACE-08 is structurally verified but has no visual/GPU validation and no
+observed material evidence from FORGE.
 
 
 FORGE/Frank review: family/role-safe resolver implemented; targeted CI and refreshed 229-material coverage pending. Previous coverage counts are historical. Consumer artifact acceptance and LUMEN scale changes remain separate.

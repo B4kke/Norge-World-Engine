@@ -136,7 +136,8 @@ def load_json(path):
 
 
 def normalize(text):
-    return " ".join(re.findall(r"[^\W\d_]+|\d+", str(text).casefold()))
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", str(text))
+    return " ".join(re.findall(r"[^\W\d_]+|\d+", spaced.casefold()))
 
 
 MATERIAL_FIELDS = {"surface", "material", "material_type", "roof_material",
@@ -193,11 +194,27 @@ def candidates(contract, domain, role=None):
 def family_matches(entry, rule):
     if entry["semantics"]["class"] != rule.get("category"):
         return False
-    # Match complete provider-name tokens or explicitly named compounds,
-    # never merely a shared broad category. Numeric variant IDs are allowed.
-    name = normalize(entry["source_id"])
-    return any((" " + normalize(hint) + " ") in (" " + name + " ")
-               for hint in rule.get("hints", ()))
+    # Match complete provider-name tokens or explicitly named compounds
+    # (RoofingTiles = roofing + tiles), never merely a shared broad category.
+    tokens = normalize(entry["source_id"]).split()
+    for hint in rule.get("hints", ()):
+        wanted = normalize(hint).split()
+        if not wanted:
+            continue
+        for start in range(len(tokens) - len(wanted) + 1):
+            if tokens[start:start + len(wanted)] == wanted:
+                return True
+        if len(wanted) == 1:
+            target = wanted[0]
+            for start in range(len(tokens)):
+                joined = ""
+                for end in range(start, len(tokens)):
+                    joined += tokens[end]
+                    if joined == target:
+                        return True
+                    if len(joined) >= len(target):
+                        break
+    return False
 
 
 def score_material(entry, text, rule):

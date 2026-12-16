@@ -129,6 +129,31 @@ class ResolverTest(unittest.TestCase):
         req["object"]["role"]="building.roof"
         self.assertIsNone(sr.resolve(lib,req)["material_id"])
 
+    def test_camel_case_provider_names_match_their_family(self):
+        lib=contract([material("surface:ambientcg:paintedplaster001","facade","PaintedPlaster001"),
+                      material("surface:ambientcg:corrugatedsteel005","roof","CorrugatedSteel005")])
+        row=sr.resolve(lib,request("building","plaster"))
+        self.assertEqual((row["level"],row["material_id"]),
+                         ("documented","surface:ambientcg:paintedplaster001"))
+        row=sr.resolve(lib,request("building","roof_metal"))
+        self.assertEqual((row["level"],row["material_id"]),
+                         ("documented","surface:ambientcg:corrugatedsteel005"))
+
+    def test_normalization_splits_camel_case(self):
+        self.assertEqual(sr.normalize("PaintedPlaster001"),"painted plaster 001")
+        self.assertEqual(sr.normalize("CorrugatedSteel005"),"corrugated steel 005")
+
+    def test_roof_role_without_evidence_never_gets_a_facade(self):
+        lib=contract([*LIBRARY["materials"].values(),
+                      material("surface:test:roofingtiles001","roof","RoofingTiles001")])
+        req=request("building","gable")
+        req["object"]["role"]="building.roof"
+        row=sr.resolve(lib,req)
+        self.assertIsNone(row["material_id"])
+        self.assertEqual(row["level"],"missing")
+        req["object"]["role"]="building.floor"
+        self.assertEqual(sr.resolve(lib,req)["gap"],"unassigned shell underside")
+
     def test_newer_material_overrides_old_hint(self):
         req=request("road","asphalt",{"surface":"asphalt"},[
             {"field":"surface","value":"grus","source":"NVDB","observed_at":"2026-12-16"}])
