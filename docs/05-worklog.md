@@ -1503,3 +1503,6 @@ Fixed emergency lateral drift and mutable-bucket admission lookup; separated con
 
 ### 2026-12-16 — NPC-VEHICLE-ADMISSION-12
 Added final sampled oriented vehicle/pedestrian clearance gate on actual route movement, checking observed and predicted pedestrian positions, allowing non-worsening escape from existing overlap. Exposed pedestrian stop counter and fallen actor radius; matched padded pedestrian query in runtime. 643 pure driving assertions passed; adapter syntax parsed. Real GLB lamp test and full CI pending. No claim of collision-free physics; sampled horizontal approximation, stale snapshots and player-controlled impacts remain limitations.
+
+### 2026-12-16 — NPC-MAPPED-RETREAT-13
+Prior 525da29 actual walkway CI: 256 citizens, 0 new overlaps, 8 waiting at end, 516 pedestrian denials, longest wait 14.47 s, 4 replans; paired waits on paths 337/212/246/79. Added bounded opposing-pedestrian retreat candidate using mapped adjacent route behind actor, deterministic tie break, no vehicle/static override. 14931 source assertions pass including denied retreat movement, no alternate path and vehicle exclusion. Real-map before/after not yet verified; no claim of deadlock elimination.

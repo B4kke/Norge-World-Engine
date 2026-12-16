@@ -26,12 +26,12 @@ export function stressCitizens(routes,people,{seconds=30,hz=30,blocked=()=>false
     const time=k*dt;
     updateConversations(people,time,citizenPose,blocked);
     if(k%hz===0){updateGroups(people,time);encounters+=socialEncounters(people,time,blocked,network);}
-    const records=people.map(p=>({id:p.style,...citizenPose(p),vx:p.vx,vz:p.vz,radius:.55}));
+    const records=people.map(p=>({id:p.style,...citizenPose(p),vx:p.vx,vz:p.vz,radius:.55,path:p.path,m:p.m,dir:p.dir,waitSeconds:p.waitSeconds,waitReason:p.waitReason,retreat:p.retreat}));
     const cars=carsAt(time),near=crowdIndex(records),gate=createCrowdAdmission(records,cars,blocked,dt);
     const goalLoad=new Map();for(const p of people)if(p.goal)goalLoad.set(p.goal.id,(goalLoad.get(p.goal.id)??0)+1);
     for(let j=0;j<people.length;j++){
       const p=people[(j+k)%people.length],before=citizenPose(p);
-      stepCitizen(p,network,dt,{hour,rain:0,blocked,turnInPlace:true,goalLoad,acceptMove:gate.accept,admissionReason:gate.lastReason,
+      stepCitizen(p,network,dt,{hour,rain:0,blocked,turnInPlace:true,goalLoad,acceptMove:gate.accept,admissionReason:gate.lastReason,peers:pos=>near(pos.x,pos.z,4,1),
         perceive:(_,pos)=>({neighbors:near(pos.x,pos.z,4,1),cars,blocked}),
         motion:(p,o)=>walkingDecision(p,{...o,neighbors:near(before.x,before.z,7,1),cars,blocked})});
       const after=citizenPose(p),step=Math.hypot(after.x-before.x,after.z-before.z);
@@ -50,7 +50,7 @@ export function stressCitizens(routes,people,{seconds=30,hz=30,blocked=()=>false
   visits=people.reduce((n,p)=>n+p.livelihood.visits,0);
   return {population:people.length,seconds,hz,ticks:Math.round(seconds*hz),minGap:Number.isFinite(minGap)?minGap:null,maxStep,denied,overlapPairs,newOverlaps,visits,encounters,
     travelled:people.reduce((n,p)=>n+p.travelled,0),stalledAtEnd:people.filter(p=>p.waitSeconds>=2).length,
-    longestWait:Math.max(0,...people.map(p=>p.maxWaitSeconds)),replans:people.reduce((n,p)=>n+p.replans,0),admissionCauses:causes,waitByCause,
+    longestWait:Math.max(0,...people.map(p=>p.maxWaitSeconds)),replans:people.reduce((n,p)=>n+p.replans,0),retreats:people.reduce((n,p)=>n+p.retreats,0),admissionCauses:causes,waitByCause,
     vehicleContactTicks,vehicleContactActors:vehicleContactActors.size,
     waitingActors:people.filter(p=>p.waitSeconds>=2).sort((a,b)=>b.waitSeconds-a.waitSeconds).slice(0,20).map(p=>({id:p.style,path:network.links.get(p.path)?.id,m:p.m,seconds:p.waitSeconds,reason:p.waitReason,replans:p.replans}))};
 }

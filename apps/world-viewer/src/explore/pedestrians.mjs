@@ -443,7 +443,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     if(socialClock>=1){socialClock%=1;updateGroups(people,crowdTime);encounters+=socialEncounters(people,crowdTime,blocked,network);}
     const records=people.map(p=>{
       if(p.rag){const pos=p.rag.positions().pelvis;return {id:p.style,x:pos[0],z:pos[2],vx:0,vz:0,radius:.8};}
-      return {id:p.style,...citizenPose(p),vx:p.vx,vz:p.vz,radius:.55};
+      return {id:p.style,...citizenPose(p),vx:p.vx,vz:p.vz,radius:.55,path:p.path,m:p.m,dir:p.dir,waitSeconds:p.waitSeconds,waitReason:p.waitReason,retreat:p.retreat};
     });
     // Include the player as a normal pedestrian or a moving vehicle.
     if(player?.mode==='walk')records.push({id:'player',x:player.x,z:player.z,vx:player.walkVX??0,vz:player.walkVZ??0,radius:.62});
@@ -484,7 +484,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         if(bus){p.busObserved=bus.id;p.lookYaw=Math.atan2(bus.x-pos.x,pos.z-bus.z);}
         else if(p.busObserved){p.busObserved=null;p.lookYaw=null;}
       }
-      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad,perceive,turnInPlace:true,acceptMove:admission.accept,admissionReason:admission.lastReason});
+      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad,perceive,turnInPlace:true,acceptMove:admission.accept,admissionReason:admission.lastReason,peers:pos=>nearby(pos.x,pos.z,4,1)});
       const pose=citizenPose(p);
       admission.commit(p,pose);
       const distance=Math.hypot(pose.x-camera.position.x,pose.z-camera.position.z);

@@ -166,3 +166,5 @@ Review fix: goal-less fallback on an outward endpoint of an isolated short walkw
 Continuous physical wait now survives retry cooldowns, with reason, maximum duration and replan counts. Emergency stop freezes lateral offset. Admission buckets scan an additional metre for moved records; optional scripted car fixtures expose oriented contact samples and detailed waiting actors in stress diagnostics.
 
 Vehicle admission: independent sampled route-pose clearance against pedestrian discs and predicted positions after normal braking/vehicle collision checks. Counts emergency pedestrian stops; not continuous 3D collision proof. Fallen contacts have larger radius. No player-control change.
+
+Mapped retreat candidate: only mutually waiting opposing pedestrians on the same path, only a verified connected side route behind within 24 m; one actor yields via deterministic priority and reduced speed. No invented path, no vehicle/static escape, normal admission checks remain. Real-map effectiveness unverified.

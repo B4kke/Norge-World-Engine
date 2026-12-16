@@ -103,11 +103,22 @@ export function createCitizenNetwork(routes,places=[]){
     }
     return null;
   }
-  return {nodes,links,anchors,choose,plan};
+  // A retreat uses only a mapped connected route behind the actor. Never
+  // invent a sidestep into a road or a building to break a deadlock.
+  function escape(p){
+    const edge=links.get(p.path);if(!edge)return null;
+    const node=p.dir>0?edge.a:edge.b,end=p.dir>0?0:p.path.length;
+    if(Math.abs(p.m-end)>24)return null;
+    const choices=node.edges.filter(e=>e!==edge&&e.path.length>=6&&e.a!==e.b).sort((a,b)=>a.id-b.id);
+    if(!choices.length)return null;
+    const next=choices[0],dir=next.a===node?1:-1,m=dir>0?Math.min(8,next.path.length):Math.max(0,next.path.length-8);
+    return {goal:{edge:next,m,id:'escape:'+next.id,kind:'walk'},itinerary:[{path:p.path,end,dir:-p.dir},{path:next.path,end:m,dir}]};
+  }
+  return {nodes,links,anchors,choose,plan,escape};
 }
 export function initCitizen(p){
   p.role=roles[p.style%roles.length];p.serial=0;p.activity='walk';p.timer=p.style===0?0:hash(p.style)*2;
-  p.stall=0;p.waitSeconds=0;p.maxWaitSeconds=0;p.replans=0;p.waitReason=null;p.socialPartner=null;p.busObserved=null;
+  p.stall=0;p.waitSeconds=0;p.maxWaitSeconds=0;p.replans=0;p.waitReason=null;p.retreat=false;p.retreats=0;p.socialPartner=null;p.busObserved=null;
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.runBlend=0;p.gaitStrength=0;p.vx=0;p.vz=0;p.lookYaw=null;p.goal=null;p.itinerary=[];p.face=null;
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
@@ -122,7 +133,7 @@ export function citizenPose(p,useFace=true){
 }
 function arrive(p){
   const kind=p.goal?.kind;
-  recordVisit(p,p.goal);p.busObserved=null;
+  recordVisit(p,p.goal);p.busObserved=null;p.retreat=false;
   if(p.group&&p.goal?.id===p.group.goalId)p.group.arrived=true;
   p.activity=kind==='home'?'rest-home':kind==='transit'?'wait-bus':kind==='retail'?'browse':p.intent==='work'&&kind==='public'?'work-break':p.role==='social'?'social-pause':p.role==='jogger'?'recover':'look-around';
   p.timer=(kind==='home'?25:kind==='transit'?18:kind==='retail'?8:p.activity==='work-break'?20:3)+hash(p.style*31+p.serial)*12;
@@ -155,7 +166,7 @@ function advanceCitizen(p,network,dt,context){
     if(intent!==p.intent){
       p.intent=intent;
       // Replan at the current position; never discard an active social encounter.
-      if(p.timer<=0)p.itinerary=[];
+      if(p.timer<=0&&!p.retreat)p.itinerary=[];
       else if(p.activity==='rest-home'&&intent!=='home')p.timer=Math.min(p.timer,2);
     }
   }
@@ -166,6 +177,20 @@ function advanceCitizen(p,network,dt,context){
     if(Number.isFinite(look)){const old=p.face??before.yaw;p.face=old+clamp(angle(look,old),-dt*2.4,dt*2.4);}
     if(p.timer===0){completeActivity(p);endConversation(p);p.activity='walk';p.busObserved=null;p.lookYaw=null;}
     return;
+  }
+  // Resolve a confirmed opposing pedestrian conflict by yielding onto an
+  // existing adjacent path. Only one actor may initiate: stable ID breaks
+  // ties if both have an exit. Vehicle/static obstruction never qualifies.
+  if(!p.retreat&&p.waitSeconds>=3&&p.waitReason==='pedestrian'&&p.brain.attention?.kind!=='traffic'){
+    const self=network.escape(p);
+    if(self){
+      const peer=(context.peers?.(before)??[]).filter(n=>n.id!==p.style&&Number.isInteger(n.id)&&n.path===p.path&&n.dir===-p.dir&&
+        (n.m-p.m)*p.dir>0&&Math.abs(n.m-p.m)<2.5&&n.waitSeconds>=2&&n.waitReason==='pedestrian'&&!n.retreat)
+        .sort((a,b)=>Math.abs(a.m-p.m)-Math.abs(b.m-p.m)||a.id-b.id)[0];
+      if(peer&&(!network.escape(peer)||p.style>peer.id)){
+        rememberBlockedGoal(p,p.goal?.id);p.goal=self.goal;p.itinerary=self.itinerary;p.retreat=true;p.retreats++;p.stall=0;
+      }
+    }
   }
   if(!p.itinerary.length){
     p.serial++;const plan=network.choose(p,context);
@@ -205,7 +230,7 @@ function advanceCitizen(p,network,dt,context){
   const previousLateral=p.lateral;
   // Do not walk backward on a path to avoid a car; wait for the gap.
   const jog=p.role==='jogger'&&(context.rain??0)<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
-  const desired=p.speed*(jog?1.85:p.intent==='transit'?1.16:1)*(.78+.22*p.needs.energy)*(context.rain>.65?1.08:1)*brainSpeed(p);
+  const desired=p.speed*(p.retreat?.72:jog?1.85:p.intent==='transit'?1.16:1)*(.78+.22*p.needs.energy)*(context.rain>.65?1.08:1)*brainSpeed(p);
   const aheadM=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),Math.max(.65,p.actualSpeed*dt+.35));
   const fade=clamp(Math.min(aheadM,p.path.length-aheadM)/2,0,1);
   const ahead=p.path.pose(aheadM,p.lateral*fade,.42);
@@ -259,14 +284,14 @@ function recordStall(p,dt,metres){
   p.stall+=dt;
   if(p.stall>8*p.profile.patience){
     rememberBlockedGoal(p,p.goal?.id);
-    p.itinerary=[];p.timer=1+hash(p.style+p.serial)*2;p.replans++;p.stall=0;p.actualSpeed=0;
+    p.itinerary=[];p.retreat=false;p.timer=1+hash(p.style+p.serial)*2;p.replans++;p.stall=0;p.actualSpeed=0;
   }
 }
 export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
     destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,conversation:p.conversation?{...p.conversation}:null,household:p.social.household,group:p.group?{...p.group}:null,livelihood:{...p.livelihood},path:network.links.get(p.path)?.id??null,
-    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.waitSeconds,retrySeconds:p.stall,maxWaitSeconds:p.maxWaitSeconds,replans:p.replans,waitReason:p.waitReason,turnStrength:p.turnStrength,brain:brainSnapshot(p)};
+    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.waitSeconds,retrySeconds:p.stall,maxWaitSeconds:p.maxWaitSeconds,replans:p.replans,retreats:p.retreats,retreat:p.retreat,waitReason:p.waitReason,turnStrength:p.turnStrength,brain:brainSnapshot(p)};
 }
 
 // Pair already stationary citizens only, never teleport a character to a

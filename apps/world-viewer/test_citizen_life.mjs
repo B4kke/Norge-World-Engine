@@ -322,3 +322,26 @@ console.log('NPC isolated outward endpoint recovery passed');
  assert.equal(result.vehicleContactTicks,0);assert.ok(result.longestWait>1,'wait '+result.longestWait);assert.ok(result.travelled>5,'travel '+result.travelled);
 }
 console.log('NPC continuous wait, emergency lateral stop and vehicle obstruction regressions passed');
+
+{
+ // Two opposing blocked actors, only one has a verified exit behind.
+ const corridor=line([0,0],[18,0]),exit=line([0,0],[0,12]);corridor.walkWidth=1.4;exit.walkWidth=2;
+ const net=createCitizenNetwork([corridor,exit]);
+ const a={path:corridor,m:5,style:0,dir:1,offset:0,speed:1.4},b={path:corridor,m:5.8,style:1,dir:-1,offset:0,speed:1.4};
+ initCitizen(a);initCitizen(b);a.timer=b.timer=0;
+ a.waitSeconds=b.waitSeconds=4;a.waitReason=b.waitReason='pedestrian';
+ a.itinerary=[{path:corridor,end:18,dir:1}];b.itinerary=[{path:corridor,end:0,dir:-1}];
+ const peer={id:1,path:corridor,m:b.m,dir:b.dir,waitSeconds:4,waitReason:'pedestrian',retreat:false};
+ assert.ok(net.escape(a));assert.equal(net.escape(b),null);
+ assert.equal(createCitizenNetwork([corridor]).escape(a),null);
+ stepCitizen(a,net,1/30,{peers:()=>[peer],acceptMove:()=>false});
+ assert.equal(a.retreat,true);assert.equal(a.retreats,1);assert.equal(a.m,5);
+ for(let i=0;i<500;i++)stepCitizen(a,net,1/30,{});
+ assert.ok(a.travelled>5);assert.ok(a.retreats===1);
+ // A vehicle wait must never trigger the retreat.
+ const vehicleWait={path:corridor,m:5,style:2,dir:1,offset:0,speed:1.4};
+ initCitizen(vehicleWait);vehicleWait.timer=0;vehicleWait.waitSeconds=5;vehicleWait.waitReason='vehicle';
+ stepCitizen(vehicleWait,net,1/30,{peers:()=>[peer],motion:()=>({speed:0,offset:0,emergency:true,reason:'vehicle'})});
+ assert.equal(vehicleWait.retreats,0);
+}
+console.log('NPC mapped escape route, single-party retreat and vehicle exclusion passed');

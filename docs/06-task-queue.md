@@ -565,3 +565,6 @@ Inspect actual-map waiting actor IDs/causes on next CI; target dominant blockage
 
 ### NPC-VEHICLE-ADMISSION-12 — candidate
 Verify exact-head driving/GLB and map stress diagnostics; build full coupled headless traffic+pedestrian run before changing junction policy. Preserve clearance and provenance guards.
+
+### NPC-MAPPED-RETREAT-13 — candidate
+Compare real-map 256 actor waiting metrics/retreats on exact head with 525da29 baseline. Investigate remaining narrow/end-point conflicts; retain all admission guards. Full coupled mixed traffic and visual acceptance pending.
