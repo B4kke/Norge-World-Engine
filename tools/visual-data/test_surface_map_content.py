@@ -54,6 +54,21 @@ class MapContentTest(unittest.TestCase):
         self.assertEqual(report["reviews"], 1)
         self.assertIn("no variation", report["flags"][0]["reason"])
 
+    def test_alpha_only_variation_is_not_constant(self):
+        path=self.root/"tex/alpha.png"
+        im=Image.new("RGBA",(8,8),(255,255,255,255))
+        im.putpixel((0,0),(255,255,255,0))
+        im.save(path)
+        v={"role":"opacity","path":"tex/alpha.png","pixels":[8,8]}
+        row=mc.analyze_variant(self.root,v)
+        self.assertEqual(row["stats"]["alpha"]["min"],0)
+        self.assertNotIn("opacity map has no variation",{f["reason"] for f in row["flags"]})
+        self.assertIn("opacity red and alpha differ; confirm provider channel",{f["reason"] for f in row["flags"]})
+
+    def test_actual_decoded_aspect_ratio(self):
+        row=mc.analyze_variant(self.root,self.variant("normal_gl","wide.png",(128,128,255),size=(512,128)),max_side=128)
+        self.assertEqual(row["decoded_pixels"],[128,32])
+
     def test_largest_variant_is_analyzed_once(self):
         small = self.variant("roughness", "small.png", (10, 10, 10), size=(8, 8))
         large = self.variant("roughness", "large.png", (200, 200, 200), size=(32, 32))

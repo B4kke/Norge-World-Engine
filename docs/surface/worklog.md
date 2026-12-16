@@ -170,3 +170,6 @@ At `af5620d`; the adapter was revised by the independent integration review abov
 ## 2026-12-16 — Review follow-up
 
 Frank P2: explicitly require RGB/RGBA normal vectors; CMYK is not a normal map. Apply same normal-mode gate at export. Select the first role-compatible material with known provider scale AND required variants within budget; if none exists leave neutral. Actual digest/decode failures still reject the model, not silently select another asset. Added positive/negative fixtures and map semantics CI. Prior library reports and Blender captures remain historical evidence, not rerun here. No renderer promotion.
+
+
+Independent content review: opacity audit previously converted RGBA to RGB and could falsely flag a varying alpha-only map as constant. Now preserve separate alpha statistics and flag ambiguous red/alpha semantics; report actual decoded dimensions, validate source dimensions and refuse unsupported vector/scalar conversion. Added alpha/aspect fixtures and CI. Header/content heuristics do not establish provider channel truth or calibrated quality.

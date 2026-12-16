@@ -47,13 +47,26 @@ def safe_path(root, relative):
 def load_pixels(root, variant, max_side=MAX_SIDE):
     with Image.open(safe_path(root, variant["path"])) as image:
         original = list(image.size)
-        image.draft("RGB", (max_side, max_side))
-        image = image.convert("RGB")
-        image.thumbnail((max_side, max_side), Image.Resampling.BOX)
-        width, height = image.size
+        mode=image.mode
+        role=variant["role"]
+        if original!=list(variant["pixels"]):
+            raise ValueError("recorded pixels do not match source")
+        if role in NORMAL_ROLES and mode not in ("RGB","RGBA"):
+            raise ValueError("normal map requires RGB/RGBA vector storage")
+        if role in SCALAR_ROLES | {"opacity"} and mode not in ("L","LA","RGB","RGBA","1"):
+            raise ValueError("unsupported content audit mode; no implicit scalar conversion")
+        # Decode alpha separately before RGB conversion. Do not assume alpha
+        # or red is authoritative when the provider has not specified a channel.
+        alpha=image.getchannel("A") if role=="opacity" and mode in ("LA","RGBA") else None
+        image=image.convert("RGB")
+        image.thumbnail((max_side,max_side),Image.Resampling.BOX)
+        if alpha is not None:
+            alpha=alpha.resize(image.size,Image.Resampling.BOX)
+            alpha=list(alpha.getdata())
         getter = getattr(image, "get_flattened_data", None)
         pixels = list(getter()) if getter else list(image.getdata())
-    return pixels, original
+        decoded=list(image.size)
+    return pixels,original,decoded,alpha,mode
 
 
 def normal_stats(pixels):
@@ -94,30 +107,35 @@ def scalar_stats(pixels):
     return stats, flags
 
 
-def opacity_stats(pixels):
+def opacity_stats(pixels,alpha=None):
     values = [p[0] for p in pixels]
-    stats = {"min": min(values), "max": max(values),
-             "mean": round(sum(values) / len(values), 1)}
-    flags = []
-    if stats["min"] == stats["max"]:
-        flags.append({"level": "review", "reason": "opacity map has no variation"})
-    return stats, flags
+    def summary(v):
+        return {"min":min(v),"max":max(v),"mean":round(sum(v)/len(v),1)}
+    stats=summary(values)
+    flags=[]
+    if alpha is not None:
+        stats["alpha"]=summary(alpha)
+        stats["channel_authority"]="ambiguous-red-versus-alpha"
+        if values!=alpha:
+            flags.append({"level":"review","reason":"opacity red and alpha differ; confirm provider channel"})
+    if stats["min"]==stats["max"] and (alpha is None or stats["alpha"]["min"]==stats["alpha"]["max"]):
+        flags.append({"level":"review","reason":"opacity map has no variation"})
+    return stats,flags
 
 
 def analyze_variant(root, variant, max_side=MAX_SIDE):
-    role = variant["role"]
-    pixels, original = load_pixels(root, variant, max_side)
-    if role in NORMAL_ROLES:
-        stats, flags = normal_stats(pixels)
-    elif role in SCALAR_ROLES:
-        stats, flags = scalar_stats(pixels)
-    elif role == "opacity":
-        stats, flags = opacity_stats(pixels)
-    else:
+    role=variant["role"]
+    if role not in NORMAL_ROLES | SCALAR_ROLES | {"opacity"}:
         return None
-    return {"role": role, "path": variant["path"], "source_pixels": original,
-            "decoded_pixels": [min(original[0], max_side), min(original[1], max_side)],
-            "stats": stats, "flags": flags}
+    pixels,original,decoded,alpha,mode=load_pixels(root,variant,max_side)
+    if role in NORMAL_ROLES:
+        stats,flags=normal_stats(pixels)
+    elif role in SCALAR_ROLES:
+        stats,flags=scalar_stats(pixels)
+    else:
+        stats,flags=opacity_stats(pixels,alpha)
+    return {"role":role,"path":variant["path"],"source_pixels":original,
+            "decoded_pixels":decoded,"source_mode":mode,"stats":stats,"flags":flags}
 
 
 def analyze(registry, root, max_side=MAX_SIDE):
