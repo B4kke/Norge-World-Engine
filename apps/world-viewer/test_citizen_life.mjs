@@ -219,6 +219,8 @@ assert.equal(restoreProfiles([b],'{'),0);assert.equal(restoreProfiles([b],JSON.s
 const mem=new Map(),store=localProfileStore([broad],{getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)});
 assert.equal(store.save([a]),true);assert.equal(store.load([b]),1);
 assert.notEqual(profileScope([broad]),profileScope([narrow]));
+assert.notEqual(profileScope([broad],'origin-a'),profileScope([broad],'origin-b'));
+a.serial=200000;a.lastVisits={'walk:0':199999};assert.equal(restoreProfiles([b],encodeProfiles([a])),1);assert.equal(b.lastVisits['walk:0'],199999);
 assert.equal(localProfileStore([broad],{getItem(){throw Error('denied')},setItem(){throw Error('denied')}}).save([a]),false);
 }
 console.log('NPC synthetic economy, bounded profile persistence and failure handling passed');

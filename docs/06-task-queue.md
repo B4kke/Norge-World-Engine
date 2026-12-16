@@ -547,3 +547,6 @@ Run exact-head GLB tests and browser gait/turn/IK A/B; measure actual sole gap, 
 
 ### NPC-GROUP-DIALOG-06 — candidate
 Verify group arrival/following and dialogue UI in browser; add validated local-model provider only when available. Still open: authoritative households, jobs/ownership, boarding, body/face/prop assets, mocap, full-map performance and collision evidence.
+
+### NPC-FINAL-REVIEW-07 — not accepted for merge
+Run exact-head CI; resolve road artifact SHA provenance against approved source identity and tree source acquisition with FORGE/STRØM, then real 3×3 km traffic/crowd and visual IK/animation tests. Implement missing licensed animation/asset and boarding/persistence/provider capabilities in separate reviewed slices. Never equate finite rig poses with photorealism.

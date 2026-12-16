@@ -1,4 +1,4 @@
-import {dialogueContext,localDialogue} from './citizenDialogue.mjs';
+import {dialogueContext,dialogueReply} from './citizenDialogue.mjs';
 import {updateConversations,updateGroups} from './citizenSocial.mjs';
 import {localProfileStore} from './citizenPersistence.mjs';
 import {visualContact} from './citizenSenses.mjs';
@@ -321,12 +321,12 @@ export function addDriver(car,source,index=0){
   interior.add(driver.root);
 }
 
-export function createPedestrians({scene,models,routes,ground,blocked,compact=false,getPerspective,getCars=null,random=Math.random,places=[],profileStorage=null}){
+export function createPedestrians({scene,models,routes,ground,blocked,compact=false,getPerspective,getCars=null,random=Math.random,places=[],profileStorage=null,profileNamespace='',dialogueProvider=null}){
   const people=populateWalkways(routes),crowd=new Map();
   const network=createCitizenNetwork(routes,places);people.forEach(initCitizen);
   // Opt-in until the world identity and persistence UX are accepted.
   if(!profileStorage){try{if(new URLSearchParams(globalThis.location?.search??'').get('npc-persist')==='1')profileStorage=globalThis.localStorage;}catch{}}
-  const profiles=profileStorage?localProfileStore(routes,profileStorage):null;
+  const profiles=profileStorage?localProfileStore(routes,profileStorage,profileNamespace):null;
   const restoredProfiles=profiles?.load(people)??0;let lastSave=0,profileSaved=false;
   const reach=compact?115:185,visibleMax=compact?10:22;
   const npcIK=new URLSearchParams(globalThis.location?.search??'').get('npc-ik')==='1';
@@ -547,13 +547,17 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
       return {...pose,vx:p.vx,vz:p.vz};
     }).filter(p=>!blocked(p.x,p.z,.29));
   }
-  function interact(player,topic='greeting'){
+  let dialogueBusy=false;
+  async function interact(player,topic='greeting'){
+    if(dialogueBusy)return null;
     if(player?.mode!=='walk')return null;
     const candidates=people.filter(p=>!p.rag&&!p.getup&&p.actualSpeed<.2).map(p=>({p,pos:citizenPose(p)}))
       .filter(({pos})=>visualContact(player,pos,blocked,3,Math.PI*2))
       .sort((a,b)=>Math.hypot(a.pos.x-player.x,a.pos.z-player.z)-Math.hypot(b.pos.x-player.x,b.pos.z-player.z)||a.p.style-b.p.style);
     const chosen=candidates[0];if(!chosen)return null;
-    return {id:'citizen:'+chosen.p.style,text:localDialogue(dialogueContext(chosen.p,topic,simulationEnvironment))};
+    dialogueBusy=true;
+    try{return {id:'citizen:'+chosen.p.style,text:await dialogueReply(dialogueContext(chosen.p,topic,simulationEnvironment),dialogueProvider)};}
+    finally{dialogueBusy=false;}
   }
   return {trafficContacts,activePlayer,cycleAvatar,interact,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,restoredProfiles,profileSaved,
     ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,activeGroups:new Set(people.filter(p=>p.group).map(p=>p.group.id)).size,busObservers:people.filter(p=>p.busObserved).length,stalledWalkers:people.filter(p=>p.stall>2).length,trafficAlert:people.filter(p=>p.brain.attention?.kind==='traffic').length,brainSamples:people.reduce((n,p)=>n+p.brain.samples,0),intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),

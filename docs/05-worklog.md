@@ -1485,3 +1485,6 @@ Added stationary turn and phase, near-only opt-in NPC terrain IK and actual cast
 
 ### 2026-12-16 — NPC-GROUP-DIALOG-06
 Added shared reachable destinations, group cancellation, local player dialogue and diagnostic export; reviewed decision cadence and lazy IK construction. 14888 JS assertions passed; pedestrian adapter syntax passed. Viewer UI, provider integration, full CI and real-rig/browser verification outstanding. No LLM connected.
+
+### 2026-12-16 — NPC-FINAL-REVIEW-07
+Reviewed all five preceding candidate commits and their interactions. Corrected cache namespace/counter bounds, dialogue provider fallback/timeout and one-in-flight adapter behavior, added async test to build. 14891 pure JS assertions passed, adapter syntax parsed. Prior exact head 067a8bf: GitHub Vite build and NPC/GLB tests passed (run 49680188829), browser gate failed PROFILE_SMOKE_SHA: roads. Prior head 89eb34e: visual materialization failed TREE_STAGE_BAKE_FAILED / HTTP 403 (run 49679961648). These are not waived. Current exact head CI pending. Draft, no merge, no deployment. Remaining: real-map stress/visual acceptance, mocap/face/props, boarding/driving behavior, full household/job/property and authoritative persistence, actual local LLM provider.

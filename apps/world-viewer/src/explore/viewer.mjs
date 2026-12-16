@@ -295,14 +295,14 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       const place=landmarks.places[id];return place?[{id,kind,x:place[4],z:place[5]}]:[];
     });
     const people=createPedestrians({scene,models:personModels,routes:walking,ground,blocked,compact:profile.compact,
-      getCars:()=>roadTraffic.contacts(),places:activityPlaces,
+      getCars:()=>roadTraffic.contacts(),places:activityPlaces,profileNamespace:origin.join(':'),
       getPerspective:()=>ui.get('[data-action=perspective]').dataset.perspective});
     travel.mode(params.get("mode"));
     if(params.get('npc-dialog')==='1'&&!params.has('bench')){
       const button=document.createElement('button'),message=document.createElement('div');
       button.textContent='Snakk med NPC';button.style.cssText='position:absolute;right:12px;bottom:24%;z-index:6;background:#172526;color:white;border:1px solid #fff5;border-radius:10px;padding:10px';
       message.setAttribute('role','status');message.style.cssText='position:absolute;right:12px;bottom:30%;max-width:220px;z-index:6;background:#172526;color:white;padding:10px;border-radius:10px';message.hidden=true;
-      let topic=0;button.onclick=()=>{const reply=people.interact(travel.state,['greeting','destination','weather'][topic%3]);if(reply)topic++;message.textContent=reply?.text??'Ingen tilgjengelig NPC innen 3 meter.';message.hidden=false;};
+      let topic=0;button.onclick=async()=>{button.disabled=true;try{const reply=await people.interact(travel.state,['greeting','destination','weather'][topic%3]);if(reply)topic++;message.textContent=reply?.text??'Ingen tilgjengelig NPC innen 3 meter.';message.hidden=false;}finally{button.disabled=false;}};
       app.append(button,message);
     }
     places.onchange=()=>{

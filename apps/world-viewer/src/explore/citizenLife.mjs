@@ -144,7 +144,7 @@ function advanceCitizen(p,network,dt,context){
   p.vx=0;p.vz=0;
   {
     const scheduled=Number.isFinite(context.hour)?routineIntent(p,context.hour,context.rain??0):null;
-    const intent=chooseIntent(p,{...context,scheduled});
+    const intent=chooseIntent(p,{hour:context.hour,rain:context.rain,scheduled});
     if(intent!==p.intent){
       p.intent=intent;
       // Replan at the current position; never discard an active social encounter.
