@@ -26,3 +26,6 @@ FORGE/Frank review: family/role-safe resolver implemented; targeted CI and refre
 
 
 Independent review: adapter fail-closed identity/topology/material fixes and multi-campaign diagnostic counting implemented; CI and actual artifact rerun pending. No production admission.
+
+
+Review follow-up: normal-mode and budget-aware selection fixes implemented; CI and actual library rerun pending.

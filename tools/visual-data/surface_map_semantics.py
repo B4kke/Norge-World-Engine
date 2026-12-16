@@ -4,7 +4,7 @@ The v1 registry records a role, a color space and pixel dimensions per variant.
 This check opens each file header and compares the actual storage mode with the
 role's semantics:
 
-* normal maps need at least three channels;
+* normal maps require RGB or RGBA vector storage;
 * base color is normally RGB/RGBA (a single-channel image is a review item);
 * roughness/metallic/AO/height are scalar maps (alpha is a review item);
 * opacity needs a single channel or alpha;
@@ -62,8 +62,8 @@ def check_variant(root, variant):
     if variant["color_space"] != expected:
         flags.append({"level": "error",
                       "reason": f"color space {variant['color_space']} != {expected}"})
-    if role in NORMAL_ROLES and count < 3:
-        flags.append({"level": "error", "reason": "normal map has fewer than three channels"})
+    if role in NORMAL_ROLES and mode not in ("RGB","RGBA"):
+        flags.append({"level":"error","reason":f"normal map requires RGB/RGBA vector storage, got {mode}"})
     if role == "base_color" and count < 3:
         flags.append({"level": "review", "reason": "single-channel base color"})
     if role in SCALAR_ROLES and count >= 4:

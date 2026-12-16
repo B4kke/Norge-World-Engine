@@ -51,7 +51,14 @@ class MapSemanticsTest(unittest.TestCase):
     def test_single_channel_normal_is_an_error(self):
         report = self.analyze([self.variant("normal_gl", "normal.png", "L")])
         self.assertEqual(report["errors"], 1)
-        self.assertIn("fewer than three channels", report["flags"][0]["reason"])
+        self.assertIn("requires RGB/RGBA", report["flags"][0]["reason"])
+
+    def test_cmyk_normal_is_rejected_and_rgb_rgba_pass(self):
+        report=self.analyze([self.variant("normal_gl","cmyk.jpg","CMYK"),
+                             self.variant("normal_gl","rgb.png","RGB"),
+                             self.variant("normal_dx","rgba.png","RGBA")])
+        self.assertEqual(report["errors"],1)
+        self.assertIn("CMYK",report["flags"][0]["reason"])
 
     def test_single_channel_base_color_is_reviewed(self):
         report = self.analyze([self.variant("base_color", "base.png", "L")])

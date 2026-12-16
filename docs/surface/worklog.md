@@ -165,3 +165,8 @@ At `af5620d`; the adapter was revised by the independent integration review abov
 - Added `surface_map_content.py` (`nwe.surface.map-content/1`): bounded 256 px RGB decode of the largest variant per material and role, then role-specific statistics (normal vector length, blue channel, scalar RGB channel agreement, opacity variation). Review-only; no map is changed or rejected.
 - Result: 1,143 variants analyzed, 0 errors, 19 reviews in 11 materials. 16 reviews are grass/moss normal maps with mostly non-unit encoded vectors (mean length 0.653, blue mean 209 - not a color image used as a normal). 3 roof opacity maps are constant 255 and carry no information. No normal map has a low blue mean, and no scalar map shows conflicting RGB channels.
 - 7/7 new tests; all `test_surface*.py` pass. Limits: content heuristics need visual confirmation; a non-unit vector can come from authoring or JPEG compression, and a constant opacity map is useless rather than harmful.
+
+
+## 2026-12-16 — Review follow-up
+
+Frank P2: explicitly require RGB/RGBA normal vectors; CMYK is not a normal map. Apply same normal-mode gate at export. Select the first role-compatible material with known provider scale AND required variants within budget; if none exists leave neutral. Actual digest/decode failures still reject the model, not silently select another asset. Added positive/negative fixtures and map semantics CI. Prior library reports and Blender captures remain historical evidence, not rerun here. No renderer promotion.

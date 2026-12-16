@@ -193,11 +193,12 @@ def illustrative_choice(contract, role):
     policy = ROLE_POLICY[role]
     rows = role_family(contract, policy["family"])
     rows = [e for e in rows if e["physical"].get("basis")=="provider-declared" and isinstance(e["physical"].get("extent_m"),list) and len(e["physical"]["extent_m"])==2 and all(isinstance(v,(int,float)) and math.isfinite(v) and v>0 for v in e["physical"]["extent_m"])]
+    rows = [e for e in rows if all(pick_variant(e["maps"].get(role) or {}) is not None for role in ("base_color","normal_gl","roughness")) and all(not e["maps"].get(role) or pick_variant(e["maps"][role]) is not None for role in ("metallic","ao"))]
     if not rows:
         return None
     chosen = rows[0]
     return {"material_id": chosen["id"],
-            "rule": "lowest id with a provider-declared extent in the role family",
+            "rule": "lowest role-compatible id with provider-declared extent and complete budget-compatible maps",
             "extent_m": chosen["physical"]["extent_m"],
             "extent_basis": chosen["physical"]["basis"]}
 
@@ -221,7 +222,7 @@ def pick_variant(map_record, max_side=MAX_SIDE):
     return None
 
 
-def read_variant(variant, assets):
+def read_variant(variant, assets, *, role=None):
     path = (assets / variant["path"]).resolve(strict=True)
     if not path.is_relative_to(assets):
         raise ValueError("variant escapes the asset root")
@@ -231,6 +232,8 @@ def read_variant(variant, assets):
     source_hash=variant["sha256"]
     with Image.open(io.BytesIO(data)) as image:
         pixels = list(image.size)
+        if role=="normal_gl" and image.mode not in ("RGB","RGBA"):
+            raise ValueError("normal map requires RGB/RGBA vector storage")
         if pixels!=variant["pixels"] or len(data)!=variant["bytes"] or max(pixels)>MAX_SIDE:
             raise ValueError("variant dimensions/size mismatch or budget exceeded")
         if image.format=="WEBP":
@@ -277,7 +280,7 @@ def material_payloads(entry, assets):
     for role in ("base_color", "normal_gl", "ao"):
         variant = pick_variant(entry["maps"].get(role) or {})
         if variant:
-            record = read_variant(variant, assets)
+            record = read_variant(variant, assets, role=role)
             record["role"] = role
             payloads[role] = record
     packed = pack_metallic_roughness(entry, assets)
@@ -342,7 +345,7 @@ def bind_glb(doc, binary, extras, contract, assets, model_id):
             record["binding"] = {"kind": "unknown", "material_id": None,
                                  "reason": policy["reason"]}
         if record["binding"] is None:
-            record["binding"]={"kind":"unknown","material_id":None,"reason":"no role-compatible provider-declared extent"}
+            record["binding"]={"kind":"unknown","material_id":None,"reason":"no role-compatible provider-declared extent and complete budget-compatible maps"}
         report["materials"].append(record)
 
     # Append image buffer views, samplers, textures and texture infos.

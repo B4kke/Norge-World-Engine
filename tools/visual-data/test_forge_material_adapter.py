@@ -243,6 +243,29 @@ class AdapterTest(unittest.TestCase):
         self.assertEqual(code,1)
         self.assertFalse(output.exists())
 
+    def test_ineligible_first_material_skipped_not_integrity_failure(self):
+        import copy
+        roof=self.contract["materials"]["surface:test:roof"]
+        first=copy.deepcopy(roof)
+        first["id"]="surface:test:aaa"
+        first["maps"]["normal_gl"]["variants"][0]["pixels"]=[2048,2048]
+        self.contract["materials"][first["id"]]=first
+        code,report,_=self.run_adapter("skip")
+        self.assertEqual(code,0)
+        bound=next(m for m in report["models"][0]["materials"] if m["role"]=="building.roof")
+        self.assertEqual(bound["binding"]["material_id"],roof["id"])
+        roof["maps"]["normal_gl"]["variants"][0]["pixels"]=[2048,2048]
+        code,report,_=self.run_adapter("none")
+        self.assertEqual(code,0)
+        bound=next(m for m in report["models"][0]["materials"] if m["role"]=="building.roof")
+        self.assertEqual(bound["binding"]["kind"],"unknown")
+
+    def test_selected_integrity_error_is_not_silently_skipped(self):
+        self.contract["materials"]["surface:test:roof"]["maps"]["normal_gl"]["variants"][0]["sha256"]="0"*64
+        code,report,output=self.run_adapter("bad-digest")
+        self.assertEqual(code,1)
+        self.assertFalse(output.exists())
+
     def test_unknown_extent_is_unassigned(self):
         self.contract["materials"]["surface:test:roof"]["physical"]={"basis":"unknown","extent_m":None}
         code,report,_=self.run_adapter()
