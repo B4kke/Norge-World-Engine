@@ -77,6 +77,14 @@ class FailureAnalysisTest(unittest.TestCase):
         self.assertEqual(document["totals"]["not_exported"], 2)
         self.assertIn("complex-roof-or-algorithm", document["recommendations"])
 
+    def test_all_campaign_samples_are_counted(self):
+        report={"samples":[{"photo":"photo-a","variants":{"F":{"buildings":[building()]}}},
+                           {"photo":"photo-b","variants":{"F":{"buildings":[building(exported=True)]}}}]}
+        result=fa.analyze_report(report)
+        self.assertEqual(result["buildings"],2)
+        self.assertEqual(result["exported"],1)
+        self.assertEqual([r["photo"] for r in result["rows"]],["photo-a","photo-b"])
+
     def test_missing_variant_is_rejected(self):
         with self.assertRaises(ValueError):
             fa.analyze_report({"samples": [{"variants": {}}]}, "area", "F")

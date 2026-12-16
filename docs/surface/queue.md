@@ -23,3 +23,6 @@ observed material evidence from FORGE.
 
 
 FORGE/Frank review: family/role-safe resolver implemented; targeted CI and refreshed 229-material coverage pending. Previous coverage counts are historical. Consumer artifact acceptance and LUMEN scale changes remain separate.
+
+
+Independent review: adapter fail-closed identity/topology/material fixes and multi-campaign diagnostic counting implemented; CI and actual artifact rerun pending. No production admission.

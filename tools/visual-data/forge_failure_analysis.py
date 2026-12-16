@@ -111,7 +111,7 @@ def classify(building):
 
 
 def evidence_quality(building):
-    """Whether the data exists, based only on recorded coverage."""
+    """Heuristic fit coverage, not proof of physical data availability."""
     values = [value for value in (coverage(building, "dom"),
                                  coverage(building, "photogeometry")) if value is not None]
     if not values:
@@ -162,10 +162,10 @@ def analyze_report(report, area=None, variant="F"):
     samples = [sample for sample in report.get("samples", []) if "variants" in sample]
     if not samples:
         raise ValueError("area report has no reconstructed variant")
-    if variant not in samples[0]["variants"]:
-        raise ValueError(f"variant {variant} not present")
-    buildings = samples[0]["variants"][variant]["buildings"]
-    rows = [analyze_building(area, building) for building in buildings]
+    if any(variant not in sample["variants"] for sample in samples):
+        raise ValueError(f"variant {variant} not present in every reconstructed sample")
+    rows = [{**analyze_building(area, building),"photo":sample.get("photo")}
+            for sample in samples for building in sample["variants"][variant]["buildings"]]
     exported = [row for row in rows if row["exported"]]
     not_exported = [row for row in rows if not row["exported"]]
     categories, assessments = {}, {}
@@ -177,6 +177,7 @@ def analyze_report(report, area=None, variant="F"):
         "area": area,
         "archive_sha256": report.get("archive_sha256"),
         "variant": variant,
+        "count_basis": "object-campaign observations, not unique buildings across campaigns",
         "buildings": len(rows),
         "exported": len(exported),
         "not_exported": len(not_exported),
@@ -199,6 +200,8 @@ def aggregate(areas):
             assessments[key] = assessments.get(key, 0) + value
     return {
         "schema": SCHEMA,
+        "authority": "recorded diagnostic flags and heuristic priorities, not established root causes",
+        "count_basis": "object-campaign observations, not unique buildings across campaigns",
         "areas": [{key: area[key] for key in
                    ("area", "archive_sha256", "variant", "buildings", "exported",
                     "not_exported", "categories", "assessments")} for area in areas],

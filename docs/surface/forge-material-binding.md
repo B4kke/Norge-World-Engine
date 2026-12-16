@@ -108,3 +108,20 @@ python3 -m unittest tools/visual-data/test_forge_material_adapter.py
 - FORGE: material evidence per building (facade/roof observations) so the
   resolver can return something better than `missing`.
 - SURFACE: bind only after the acceptance area and GPU budgets are measured.
+
+
+## 2026-12-16 — independent integration review
+
+At Savant head af5620d the adapter accepted hashes from arbitrary report fields,
+never recomputed candidate identity and emitted GLBs even after geometry/CRS
+errors. Sorted vertex multisets did not prove topology. The fix binds exact
+area/photo/variant hashes and byte sizes for both input GLBs, checks RFC 8785
+candidate identity with the compiler's pinned rfc8785==0.1.4, refuses invalid
+models before output and compares oriented triangle connectivity per mesh.
+Missing expected models and absent reports fail. Metric UVs are checked, known
+scale required for illustrative texture binding, texture byte/dimension budgets
+verified, WebP decoded to core glTF PNG, packed metallic/roughness factors set
+to 1, source hashes retained, KHR_texture_transform required. Diagnostic counts
+include all campaign samples and explicitly are not causal or unique-object
+counts. Added CI and negative fixtures. Prior local integration results remain
+historical; rerun with actual artifact and local material library required.

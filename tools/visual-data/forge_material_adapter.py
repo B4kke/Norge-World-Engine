@@ -44,6 +44,8 @@ import struct
 import sys
 
 from PIL import Image
+import rfc8785
+import math
 
 from surface_model_repair import encode_glb, parse_glb
 from surface_resolver import REQUEST_SCHEMA, resolve
@@ -82,17 +84,28 @@ def read_accessor(doc, binary, index):
 
 
 def position_summary(doc, binary):
-    positions, triangles = [], 0
+    # Compare actual oriented triangles per mesh in exporter order, not a
+    # rounded multiset of vertices (which loses connectivity and winding).
+    meshes, triangles = [], 0
     for mesh in doc.get("meshes", []):
+        faces = []
         for primitive in mesh.get("primitives", []):
+            if primitive.get("mode", 4) != 4:
+                raise ValueError("expected triangle primitive")
             values = read_accessor(doc, binary, primitive["attributes"]["POSITION"])
-            positions.extend(tuple(round(v, 6) for v in point) for point in values)
             if "indices" in primitive:
-                triangles += len(read_accessor(doc, binary, primitive["indices"])) // 3
+                indices = [v[0] for v in read_accessor(doc, binary, primitive["indices"])]
             else:
-                triangles += len(values) // 3
-    positions.sort()
-    return positions, triangles
+                indices = list(range(len(values)))
+            if len(indices) % 3 or any(type(i) is not int or not 0 <= i < len(values) for i in indices):
+                raise ValueError("invalid triangle indices")
+            if any(not math.isfinite(v) for point in values for v in point):
+                raise ValueError("nonfinite position")
+            faces.extend(tuple(values[i] for i in indices[j:j+3])
+                         for j in range(0,len(indices),3))
+        meshes.append((mesh.get("name"),mesh.get("extras",{}).get("source_id"),faces))
+        triangles += len(faces)
+    return meshes, triangles
 
 
 def bounding_box(doc, binary):
@@ -107,20 +120,40 @@ def bounding_box(doc, binary):
     return [round(v, 3) for v in low], [round(v, 3) for v in high]
 
 
-def recorded_hashes(artifact):
-    values = set()
-    for path in list(artifact.rglob("report.json")) + list(artifact.rglob("area-report.json")):
-        text = path.read_text(encoding="utf-8")
-        for token in text.replace('"', " ").replace(",", " ").split():
-            token = token.strip("{}[]: ")
-            if len(token) == 64 and all(c in "0123456789abcdef" for c in token):
-                values.add(token)
-    return values
+def expected_models(area_report):
+    if area_report.get("status")!="EXPERIMENT_ONLY" or area_report.get("execution_status")!="complete":
+        raise ValueError("expected completed experimental area report")
+    expected={}
+    for sample in area_report["samples"]:
+        photo=sample["photo"]
+        if not isinstance(photo,str) or pathlib.PurePath(photo).name!=photo or photo in (".",".."):
+            raise ValueError("invalid photo identifier")
+        for variant,row in sample.get("variants",{}).items():
+            if "material_ready_glb_sha256" not in row:
+                continue
+            if variant not in ("A","B","C","D","E","F"):
+                raise ValueError("unsupported variant")
+            key=f"{photo}/{variant}-material-ready.glb"
+            if key in expected:
+                raise ValueError("duplicate model record")
+            expected[key]=row
+    return expected
+
+
+def checked_bytes(path, row, prefix):
+    data=path.read_bytes()
+    if sha256(data)!=row.get(prefix+"_sha256") or len(data)!=row.get(prefix+"_bytes"):
+        raise ValueError("GLB hash/size not recorded for exact sample and variant")
+    return data
 
 
 def verify_coordinate_contract(doc, candidate):
     extras = doc.get("extras", {})
     problems = []
+    if extras.get("status")!="EXPERIMENT_ONLY" or candidate.get("status")!="EXPERIMENT_ONLY":
+        problems.append("expected experimental source")
+    if candidate.get("horizontal_crs")!="EPSG:25832" or candidate.get("vertical_datum")!="NN2000":
+        problems.append("invalid candidate CRS/datum")
     if extras.get("horizontal_crs") != "EPSG:25832":
         problems.append("horizontal CRS is not EPSG:25832")
     if extras.get("vertical_datum") != "NN2000":
@@ -129,7 +162,7 @@ def verify_coordinate_contract(doc, candidate):
         problems.append("axes are not " + AXES)
     origin = extras.get("origin_enu_m")
     grid = candidate.get("grid", {})
-    if not (isinstance(origin, list) and len(origin) == 3):
+    if not (isinstance(origin, list) and len(origin) == 3 and all(isinstance(v,(int,float)) and math.isfinite(v) for v in origin) and all(k in grid and isinstance(grid[k],(int,float)) and math.isfinite(grid[k]) for k in ("west","north"))):
         problems.append("invalid origin_enu_m")
     else:
         if abs(origin[0] - grid.get("west", 0)) > 1e-6 or abs(origin[1] - grid.get("north", 0)) > 1e-6:
@@ -159,12 +192,12 @@ def role_family(contract, family):
 def illustrative_choice(contract, role):
     policy = ROLE_POLICY[role]
     rows = role_family(contract, policy["family"])
+    rows = [e for e in rows if e["physical"].get("basis")=="provider-declared" and isinstance(e["physical"].get("extent_m"),list) and len(e["physical"]["extent_m"])==2 and all(isinstance(v,(int,float)) and math.isfinite(v) and v>0 for v in e["physical"]["extent_m"])]
     if not rows:
         return None
     chosen = rows[0]
     return {"material_id": chosen["id"],
-            "rule": "lowest id with a provider-declared extent in the role family, "
-                    "else lowest id",
+            "rule": "lowest id with a provider-declared extent in the role family",
             "extent_m": chosen["physical"]["extent_m"],
             "extent_basis": chosen["physical"]["basis"]}
 
@@ -185,7 +218,7 @@ def pick_variant(map_record, max_side=MAX_SIDE):
     eligible = [v for v in variants if max(v["pixels"]) <= max_side]
     if eligible:
         return max(eligible, key=lambda v: (v["pixels"][0] * v["pixels"][1], v["path"]))
-    return min(variants, key=lambda v: (max(v["pixels"]), v["path"]))
+    return None
 
 
 def read_variant(variant, assets):
@@ -195,10 +228,20 @@ def read_variant(variant, assets):
     data = path.read_bytes()
     if sha256(data) != variant["sha256"]:
         raise ValueError("variant digest mismatch: " + variant["path"])
+    source_hash=variant["sha256"]
     with Image.open(io.BytesIO(data)) as image:
-        mime = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}[image.format]
         pixels = list(image.size)
-    return {"role": None, "path": variant["path"], "sha256": variant["sha256"],
+        if pixels!=variant["pixels"] or len(data)!=variant["bytes"] or max(pixels)>MAX_SIDE:
+            raise ValueError("variant dimensions/size mismatch or budget exceeded")
+        if image.format=="WEBP":
+            # Core glTF accepts PNG/JPEG; decode WebP without further loss.
+            buf=io.BytesIO()
+            image.save(buf,format="PNG")
+            data=buf.getvalue();mime="image/png"
+        else:
+            mime = {"JPEG": "image/jpeg", "PNG": "image/png"}[image.format]
+    return {"role": None, "path": variant["path"], "sha256": sha256(data),
+            "source_sha256": source_hash,
             "bytes": len(data), "pixels": pixels, "mime": mime, "payload": data}
 
 
@@ -210,7 +253,7 @@ def pack_metallic_roughness(entry, assets):
     rough = read_variant(roughness, assets) if roughness else None
     metal = read_variant(metallic, assets) if metallic else None
     size = rough["pixels"] if rough else metal["pixels"]
-    rough_image = Image.open(io.BytesIO(rough["payload"])).convert("L")
+    rough_image = Image.open(io.BytesIO(rough["payload"])).convert("L") if rough else Image.new("L",tuple(size),255)
     if rough_image.size != tuple(size):
         rough_image = rough_image.resize(tuple(size), Image.Resampling.BOX)
     if metal:
@@ -225,7 +268,8 @@ def pack_metallic_roughness(entry, assets):
     payload = buffer.getvalue()
     return {"role": "metallic_roughness", "path": (rough or metal)["path"] + " (packed G/B)",
             "sha256": sha256(payload), "bytes": len(payload), "pixels": size,
-            "mime": "image/png", "payload": payload}
+            "mime": "image/png", "payload": payload,
+            "source_sha256s": {k:v["source_sha256"] for k,v in (("roughness",rough),("metallic",metal)) if v}}
 
 
 def material_payloads(entry, assets):
@@ -272,6 +316,8 @@ def bind_glb(doc, binary, extras, contract, assets, model_id):
             if choice:
                 entry = contract["materials"][choice["material_id"]]
                 maps = material_payloads(entry, assets)
+                if not {"base_color","normal_gl","metallic_roughness"} <= maps.keys():
+                    raise ValueError("required material maps absent within texture budget")
                 for key, value in maps.items():
                     payloads[(choice["material_id"], key)] = value
                 extent = choice["extent_m"]
@@ -287,13 +333,16 @@ def bind_glb(doc, binary, extras, contract, assets, model_id):
                     "evidence": "none in the FORGE artifact; presentation choice only",
                     "maps": {key: {"role": value["role"], "path": value["path"],
                                    "sha256": value["sha256"], "pixels": value["pixels"],
-                                   "bytes": value["bytes"]}
+                                   "bytes": value["bytes"],
+                                   **{k:value[k] for k in ("source_sha256","source_sha256s") if k in value}}
                              for key, value in sorted(maps.items())},
                 }
                 material_payloads_by_index[index] = (choice["material_id"], maps)
         else:
             record["binding"] = {"kind": "unknown", "material_id": None,
                                  "reason": policy["reason"]}
+        if record["binding"] is None:
+            record["binding"]={"kind":"unknown","material_id":None,"reason":"no role-compatible provider-declared extent"}
         report["materials"].append(record)
 
     # Append image buffer views, samplers, textures and texture infos.
@@ -324,6 +373,9 @@ def bind_glb(doc, binary, extras, contract, assets, model_id):
         material = doc["materials"][index]
         pbr = material.setdefault("pbrMetallicRoughness", {})
         pbr["baseColorFactor"] = [1, 1, 1, 1]
+        # Packed texture values are multiplied by these factors in glTF.
+        pbr["metallicFactor"] = 1.0
+        pbr["roughnessFactor"] = 1.0
         extent = next(row["binding"]["physical_extent_m"] for row in report["materials"]
                       if row["index"] == index)
         if "base_color" in maps:
@@ -340,13 +392,19 @@ def bind_glb(doc, binary, extras, contract, assets, model_id):
                 texture_index[(material_id, "ao")], extent)
         material["extras"]["material_assignment"] = "illustrative-presentation"
         material["extras"]["evidence_authority"] = "none"
-    extras["textures_embedded"] = True
+        material["extras"]["surface_material_id"] = material_id
+    if payloads:
+        doc.setdefault("extensionsRequired",[])
+        if "KHR_texture_transform" not in doc["extensionsRequired"]:
+            doc["extensionsRequired"].append("KHR_texture_transform")
+    extras["textures_embedded"] = bool(payloads)
     extras["surface_binding"] = {
         "schema": SCHEMA,
         "illustrative_only": True,
         "observed_material_evidence": False,
         "physical_scale": "per bound material; unknown where no provider extent",
     }
+    binary += b"\0" * ((-len(binary)) % 4)
     if doc.get("buffers"):
         doc["buffers"][0]["byteLength"] = len(binary)
     validate_binding(doc, binary)
@@ -376,79 +434,87 @@ def validate_binding(doc, binary):
 
 
 def process_artifact(artifact, contract, assets, output, report_path):
-    recorded = recorded_hashes(artifact)
-    areas = sorted({path.parent.parent for path in artifact.rglob("*-material-ready.glb")})
+    areas = sorted(artifact.rglob("area-report.json"))
     report = {"schema": SCHEMA, "artifact": str(artifact), "status": "EXPERIMENT_ONLY",
               "coordinate_contract": {"horizontal_crs": "EPSG:25832",
-                                      "vertical_datum": "NN2000", "axes": AXES,
-                                      "unit": "metre"},
+                                      "vertical_datum": "NN2000", "axes": AXES, "unit": "metre"},
               "material_contract": MATERIAL_CONTRACT,
-              "policy": {role: {key: value for key, value in policy.items()
-                                 if key != "family"} for role, policy in ROLE_POLICY.items()},
+              "policy": {role: {key: value for key, value in policy.items() if key!="family"}
+                         for role,policy in ROLE_POLICY.items()},
               "areas": [], "models": [], "errors": []}
-    for area in areas:
-        area_report = json.loads((area / "area-report.json").read_text(encoding="utf-8"))
-        report["areas"].append({"area": area.name,
-                                "archive_sha256": area_report.get("archive_sha256"),
-                                "status": area_report.get("status"),
-                                "execution_status": area_report.get("execution_status")})
-        for ready in sorted(area.rglob("*-material-ready.glb")):
-            entry = {"path": str(ready.relative_to(artifact)), "sha256": sha256(ready.read_bytes())}
-            if entry["sha256"] not in recorded:
-                report["errors"].append({"path": entry["path"], "reason": "GLB hash not recorded"})
-                report["models"].append(entry)
-                continue
-            entry["recorded"] = True
-            doc, binary, extra_chunks = parse_glb(ready.read_bytes())
-            base_path = ready.with_name(ready.name.replace("-material-ready", ""))
-            if not base_path.is_file():
-                report["errors"].append({"path": entry["path"], "reason": "base GLB missing"})
-                continue
-            base_doc, base_binary, _ = parse_glb(base_path.read_bytes())
-            candidate_path = ready.with_name(
-                ready.name.split("-")[0] + "-candidate.json")
-            candidate = json.loads(candidate_path.read_text(encoding="utf-8"))
-            entry.update({
-                "candidate": candidate_path.name,
-                "candidate_canonical_sha256": doc.get("extras", {}).get(
-                    "candidate_canonical_sha256"),
-                "canonical_hash_check": "recorded-only; RFC 8785 recomputation needs the "
-                                        "pinned rfc8785/canonicalize dependency",
-                "extras": {key: doc.get("extras", {}).get(key) for key in
-                           ("horizontal_crs", "vertical_datum", "axes", "origin_enu_m",
-                            "material_contract", "uv_projection", "textures_embedded",
-                            "status", "triangle_count")},
-                "bbox_m": bounding_box(doc, binary),
-            })
-            problems = verify_coordinate_contract(doc, candidate)
-            entry["coordinate_contract"] = "PASS" if not problems else "FAIL"
-            if problems:
-                report["errors"].append({"path": entry["path"], "reason": "; ".join(problems)})
-            if doc.get("extras", {}).get("material_contract") != MATERIAL_CONTRACT:
-                report["errors"].append({"path": entry["path"], "reason": "material contract mismatch"})
-            if doc.get("extras", {}).get("textures_embedded") is not False:
-                report["errors"].append({"path": entry["path"], "reason": "input already has textures"})
-            base_positions, base_triangles = position_summary(base_doc, base_binary)
-            ready_positions, ready_triangles = position_summary(doc, binary)
-            entry["geometry"] = {"base_triangles": base_triangles,
-                                 "material_ready_triangles": ready_triangles,
-                                 "triangle_count_matches": base_triangles == ready_triangles,
-                                 "vertex_payload_matches": base_positions == ready_positions,
-                                 "vertex_count": len(ready_positions)}
-            if base_positions != ready_positions or base_triangles != ready_triangles:
-                report["errors"].append({"path": entry["path"], "reason": "geometry changed"})
-            model_id = ready.relative_to(artifact).as_posix()
-            binding, binary = bind_glb(doc, binary, doc["extras"], contract, assets, model_id)
-            entry["materials"] = binding["materials"]
-            entry["embedded_maps"] = binding["embedded_maps"]
-            payload = encode_glb(doc, binary, extra_chunks)
-            target = output / ready.relative_to(artifact)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(payload)
-            entry["output"] = str(target)
-            entry["output_sha256"] = sha256(payload)
-            entry["textures_embedded"] = True
+    if not areas:
+        report["errors"].append({"path":str(artifact),"reason":"no area reports"})
+    for area_path in areas:
+        area=area_path.parent
+        area_report=json.loads(area_path.read_text(encoding="utf-8"))
+        report["areas"].append({"area":area.name,"archive_sha256":area_report.get("archive_sha256"),
+                                "status":area_report.get("status"),"execution_status":area_report.get("execution_status")})
+        try:
+            expected=expected_models(area_report)
+            present={p.relative_to(area).as_posix() for p in area.rglob("*-material-ready.glb")}
+            if present!=set(expected):
+                raise ValueError("missing or unexpected material-ready model paths")
+        except (ValueError,KeyError,TypeError) as error:
+            report["errors"].append({"path":str(area_path),"reason":str(error)})
+            continue
+        for key,row in sorted(expected.items()):
+            ready=area/key
+            entry={"path":ready.relative_to(artifact).as_posix()}
             report["models"].append(entry)
+            try:
+                data=checked_bytes(ready,row,"material_ready_glb")
+                base_path=ready.with_name(ready.name.replace("-material-ready",""))
+                base_data=checked_bytes(base_path,row,"glb")
+                entry.update(sha256=sha256(data),recorded=True)
+                doc,binary,extra_chunks=parse_glb(data)
+                base_doc,base_binary,_=parse_glb(base_data)
+                candidate_path=ready.with_name(ready.name.split("-")[0]+"-candidate.json")
+                candidate=json.loads(candidate_path.read_text(encoding="utf-8"))
+                digest=sha256(rfc8785.dumps(candidate))
+                for d in (doc,base_doc):
+                    if d.get("extras",{}).get("candidate_canonical_sha256")!=digest:
+                        raise ValueError("candidate canonical hash mismatch")
+                    problems=verify_coordinate_contract(d,candidate)
+                    if problems:
+                        raise ValueError("; ".join(problems))
+                entry.update(candidate=candidate_path.name,candidate_canonical_sha256=digest,
+                             canonical_hash_check="PASS",coordinate_contract="PASS",
+                             bbox_m=bounding_box(doc,binary))
+                if doc.get("extras",{}).get("material_contract")!=MATERIAL_CONTRACT:
+                    raise ValueError("material contract mismatch")
+                if doc.get("extras",{}).get("textures_embedded") is not False or any(doc.get(k) for k in ("images","textures","samplers")):
+                    raise ValueError("input already has textures")
+                for mesh in doc["meshes"]:
+                    for prim in mesh["primitives"]:
+                        attrs=prim["attributes"]
+                        uv=read_accessor(doc,binary,attrs["TEXCOORD_0"])
+                        if len(uv)!=len(read_accessor(doc,binary,attrs["POSITION"])) or any(len(p)!=2 or not all(math.isfinite(v) for v in p) for p in uv):
+                            raise ValueError("invalid metric UV accessor")
+                base_positions,base_triangles=position_summary(base_doc,base_binary)
+                ready_positions,ready_triangles=position_summary(doc,binary)
+                if (base_positions!=ready_positions or base_triangles!=ready_triangles
+                    or base_doc.get("nodes")!=doc.get("nodes") or base_doc.get("scenes")!=doc.get("scenes")
+                    or base_doc.get("scene")!=doc.get("scene")):
+                    raise ValueError("geometry changed")
+                entry["geometry"]={"base_triangles":base_triangles,"material_ready_triangles":ready_triangles,
+                                   "triangle_count_matches":True,"vertex_payload_matches":True,
+                                   "oriented_faces_match":True,"vertex_count":ready_triangles*3}
+                binding,bound_binary=bind_glb(doc,binary,doc["extras"],contract,assets,entry["path"])
+                if position_summary(doc,bound_binary)!=(ready_positions,ready_triangles):
+                    raise ValueError("binding changed geometry")
+                payload=encode_glb(doc,bound_binary,extra_chunks)
+                target=output/ready.relative_to(artifact)
+                target.parent.mkdir(parents=True,exist_ok=True)
+                with target.open("xb") as stream:
+                    stream.write(payload)
+                entry.update(materials=binding["materials"],embedded_maps=binding["embedded_maps"],
+                             output=str(target),output_sha256=sha256(payload),
+                             textures_embedded=doc["extras"]["textures_embedded"])
+            except (ValueError,KeyError,TypeError,IndexError,OSError,struct.error) as error:
+                report["errors"].append({"path":entry["path"],"reason":str(error)})
+    if not report["models"] and not report["errors"]:
+        report["errors"].append({"path":str(artifact),"reason":"no material-ready models"})
+
     report["summary"] = {
         "areas": len(report["areas"]),
         "material_ready_models": sum(1 for model in report["models"] if model.get("recorded")),

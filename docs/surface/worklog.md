@@ -127,3 +127,20 @@ separate. CI pending.
 - Per area: Nannestad 6/40 (21 complex, 34 roof coverage, 34 LiDAR density, 25 source conflict); Ramstad 8/13 (5 complex, 1 roof coverage, 5 LiDAR density, 4 source conflict, 2 boundary support, 2 unstable fit).
 - Each building gets a recommendation aimed at FORGE (extend piecewise roofs, temporal fusion, boundary/foundation checks); no FORGE code, branch or threshold was touched.
 - 8/8 tool tests pass. Limits: the classification follows FORGE's recorded fields, not new geospatial evidence; a category count is multi-label, not a single root cause.
+
+
+## 2026-12-16 — independent integration review
+
+At Savant head af5620d the adapter accepted hashes from arbitrary report fields,
+never recomputed candidate identity and emitted GLBs even after geometry/CRS
+errors. Sorted vertex multisets did not prove topology. The fix binds exact
+area/photo/variant hashes and byte sizes for both input GLBs, checks RFC 8785
+candidate identity with the compiler's pinned rfc8785==0.1.4, refuses invalid
+models before output and compares oriented triangle connectivity per mesh.
+Missing expected models and absent reports fail. Metric UVs are checked, known
+scale required for illustrative texture binding, texture byte/dimension budgets
+verified, WebP decoded to core glTF PNG, packed metallic/roughness factors set
+to 1, source hashes retained, KHR_texture_transform required. Diagnostic counts
+include all campaign samples and explicitly are not causal or unique-object
+counts. Added CI and negative fixtures. Prior local integration results remain
+historical; rerun with actual artifact and local material library required.

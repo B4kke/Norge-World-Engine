@@ -7,6 +7,7 @@ import unittest
 from unittest import mock
 
 from PIL import Image
+import rfc8785
 
 import forge_material_adapter as fma
 
@@ -85,7 +86,7 @@ def glb_bytes(roles, with_uv):
            "meshes": [{"primitives": primitives}], "materials": materials,
            "accessors": accessors, "bufferViews": views,
            "buffers": [{"byteLength": len(binary)}]}
-    if with_uv:
+    if True:
         doc["extras"] = {"status": "EXPERIMENT_ONLY", "horizontal_crs": "EPSG:25832",
                          "vertical_datum": "NN2000", "axes": fma.AXES,
                          "origin_enu_m": [1000.0, 2000.0, 0],
@@ -124,21 +125,27 @@ class AdapterTest(unittest.TestCase):
         }}
         self.contract_path = self.root / "contract.json"
         self.contract_path.write_text(json.dumps(self.contract))
-        self.candidate = {"grid": {"west": 1000.0, "north": 2000.0, "cell": 0.2,
+        self.candidate = {"status":"EXPERIMENT_ONLY","horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid": {"west": 1000.0, "north": 2000.0, "cell": 0.2,
                                    "width": 10, "height": 10}}
         (self.photo / "F-candidate.json").write_text(json.dumps(self.candidate))
-        (self.photo / "F.glb").write_bytes(glb_bytes(
-            [("building.roof", [0, 1]), ("building.facade", [2, 3])], with_uv=False))
-        ready = glb_bytes([("building.roof", [0, 1]), ("building.floor", [2]),
-                           ("building.facade", [3])], with_uv=True)
-        (self.photo / "F-material-ready.glb").write_bytes(ready)
-        import hashlib
-        self.ready_hash = hashlib.sha256(ready).hexdigest()
-        (self.artifact / "report.json").write_text(json.dumps(
-            {"status": "EXPERIMENT_ONLY", "hashes": [self.ready_hash]}))
-        (self.area / "area-report.json").write_text(json.dumps(
-            {"archive_sha256": "b" * 64, "status": "EXPERIMENT_ONLY",
-             "execution_status": "complete"}))
+        self.base=glb_bytes([("building.roof",[0,1]),("building.facade",[2,3])],with_uv=False)
+        self.ready=glb_bytes([("building.roof",[0,1]),("building.floor",[2]),("building.facade",[3])],with_uv=True)
+        self.write_inputs(self.base,self.ready)
+
+    def write_inputs(self,base,ready):
+        def fix(data):
+            doc,binary,extra=fma.parse_glb(data)
+            doc["extras"]["candidate_canonical_sha256"]=fma.sha256(rfc8785.dumps(self.candidate))
+            return fma.encode_glb(doc,binary,extra)
+        base,ready=fix(base),fix(ready)
+        (self.photo/"F.glb").write_bytes(base)
+        (self.photo/"F-material-ready.glb").write_bytes(ready)
+        self.ready_hash=fma.sha256(ready)
+        (self.area/"area-report.json").write_text(json.dumps({
+            "archive_sha256":"b"*64,"status":"EXPERIMENT_ONLY","execution_status":"complete",
+            "samples":[{"photo":"photo-1","variants":{"F":{
+                "glb_sha256":fma.sha256(base),"glb_bytes":len(base),
+                "material_ready_glb_sha256":self.ready_hash,"material_ready_glb_bytes":len(ready)}}}]}))
 
     def run_adapter(self, name="out"):
         output = self.root / name
@@ -182,6 +189,9 @@ class AdapterTest(unittest.TestCase):
         transform = roof_material["pbrMetallicRoughness"]["baseColorTexture"]["extensions"]["KHR_texture_transform"]
         self.assertEqual(transform["scale"], [0.5, 0.5])
         self.assertIn("KHR_texture_transform", doc["extensionsUsed"])
+        self.assertIn("KHR_texture_transform", doc["extensionsRequired"])
+        self.assertEqual(roof_material["pbrMetallicRoughness"]["metallicFactor"],1.)
+        self.assertEqual(roof_material["pbrMetallicRoughness"]["roughnessFactor"],1.)
 
     def test_output_is_deterministic(self):
         _, _, first = self.run_adapter("one")
@@ -198,17 +208,48 @@ class AdapterTest(unittest.TestCase):
         self.assertTrue(any("not recorded" in error["reason"] for error in report["errors"]))
 
     def test_geometry_change_is_rejected(self):
-        original = glb_bytes([("building.roof", [0, 1]), ("building.floor", [2]),
-                              ("building.facade", [3])], with_uv=True)
-        import hashlib
-        changed = glb_bytes([("building.roof", [0, 1]), ("building.floor", [2, 3]),
-                             ("building.facade", [3])], with_uv=True)
-        (self.photo / "F-material-ready.glb").write_bytes(changed)
-        (self.artifact / "report.json").write_text(json.dumps(
-            {"status": "EXPERIMENT_ONLY", "hashes": [hashlib.sha256(changed).hexdigest()]}))
-        code, report, _ = self.run_adapter()
-        self.assertEqual(code, 1)
-        self.assertTrue(any("geometry changed" in error["reason"] for error in report["errors"]))
+        # Same vertex multiset and face count, but one face reversed.
+        doc,binary,extra=fma.parse_glb(self.ready)
+        primitive=doc["meshes"][0]["primitives"][0]
+        acc=doc["accessors"][primitive["attributes"]["POSITION"]]
+        offset=doc["bufferViews"][acc["bufferView"]].get("byteOffset",0)
+        binary=bytearray(binary)
+        binary[offset:offset+24]=binary[offset+12:offset+24]+binary[offset:offset+12]
+        changed=fma.encode_glb(doc,bytes(binary),extra)
+        self.write_inputs(self.base,changed)
+        code,report,output=self.run_adapter()
+        self.assertEqual(code,1)
+        self.assertTrue(any("geometry changed" in e["reason"] for e in report["errors"]))
+        self.assertFalse(output.exists())
+
+    def test_candidate_tampering_is_rejected_before_output(self):
+        self.candidate["grid"]["cell"]=.4
+        (self.photo/"F-candidate.json").write_text(json.dumps(self.candidate))
+        code,report,output=self.run_adapter()
+        self.assertEqual(code,1)
+        self.assertIn("candidate canonical hash mismatch",report["errors"][0]["reason"])
+        self.assertFalse(output.exists())
+
+    def test_base_hash_is_required(self):
+        path=self.photo/"F.glb"
+        path.write_bytes(path.read_bytes()+b"\\0")
+        code,report,output=self.run_adapter()
+        self.assertEqual(code,1)
+        self.assertFalse(output.exists())
+
+    def test_missing_ready_model_is_rejected(self):
+        (self.photo/"F-material-ready.glb").unlink()
+        code,report,output=self.run_adapter()
+        self.assertEqual(code,1)
+        self.assertFalse(output.exists())
+
+    def test_unknown_extent_is_unassigned(self):
+        self.contract["materials"]["surface:test:roof"]["physical"]={"basis":"unknown","extent_m":None}
+        code,report,_=self.run_adapter()
+        self.assertEqual(code,0)
+        roof=next(m for m in report["models"][0]["materials"] if m["role"]=="building.roof")
+        self.assertEqual(roof["binding"]["kind"],"unknown")
+
 
     def test_output_inside_artifact_is_refused(self):
         argv = ["forge_material_adapter.py", "--artifact", str(self.artifact),
