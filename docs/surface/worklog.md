@@ -186,3 +186,11 @@ Independent content review: opacity audit previously converted RGBA to RGB and c
 - Rewrote `forge-material-binding.md` so the body matches the reviewed adapter at `39daf19` instead of contradicting its appendix: exact area/photo/variant identity and byte sizes, fail-closed on missing models or reports, oriented topology comparison, RFC 8785 candidate identity with the pinned `rfc8785==0.1.4`, known-scale requirement for illustrative binding, texture byte/dimension budgets, WebP to core glTF PNG, packed metallic/roughness factors set to 1, retained source hashes and required `KHR_texture_transform`.
 - Recorded the corrected rerun counts (6 bound models, 12 illustrative materials, 6 unknown floors, 48 maps, 0 errors) and kept a short review history rather than a contradictory appendix. Added the headless Blender presentation evidence as explicitly non-LUMEN.
 - Docs only; no code or runtime behavior changed.
+
+## 2026-12-16 • Browser rendering check of the Nannestad explore viewer
+
+- Ran the current stacked branch in the in-app browser through Vite 8.2.0 on 127.0.0.1:5173. A temporary `node_modules` symlink pointed at the main checkout's pinned three 0.187.0; it was removed afterwards. The snapshot was already staged and verified by `stage-world.mjs`.
+- Backend: WebGL2. The console warns `No available adapters.` (no WebGPU adapter in this Chrome) and then logs `Nannestad WebGL2 ...` from `viewer.mjs:461`. No console errors.
+- Rendered `?place=torg&graphics=high` and `?place=teievegen&graphics=high`: both show terrain, roads, buildings, vegetation and the full UI. The UI lists all places and controls. Waiting for document load is not enough because the app runs its own 15-step loader; wait for `Laster spillkoden` to disappear.
+- Screenshots are in `/tmp/opencode-browser-*` and stay outside Git.
+- Limits: WebGL2 only in this environment, no WebGPU comparison, no frame-time or GPU-memory capture, and the screenshots are 960 px at JPEG quality 60. No code was changed.
