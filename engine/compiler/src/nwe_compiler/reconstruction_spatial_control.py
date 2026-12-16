@@ -142,3 +142,40 @@ class SpatialGroundControl:
         rec["status"]="inconsistent" if failed else "consistent"
         if failed:rec.update(reason="cross-source-residual-failed",failed_checks=failed)
         return rec
+
+    def vertical_calibration_at(self,x,y):
+        """Ground-only translation, fitted and tested on disjoint spatial blocks."""
+        original=self.at(x,y)
+        report={"status":"unresolved","authority":"ground-only-local-translation-hypothesis","uncorrected":original}
+        if original["status"]!="inconsistent":
+            return {**report,"reason":"not-an-inconsistent-supported-control"}
+        q=np.array([x,y],float)
+        ids=self.tree.query_ball_point(q,35.,return_sorted=True)
+        points=np.asarray([self.blocks[i][0] for i in ids])
+        values=[self.blocks[i][1] for i in ids]
+        delta=points-q
+        quadrants=(delta[:,0]>=0).astype(int)+2*(delta[:,1]>=0)
+        train=(np.floor(points/self.block_m).astype(np.int64).sum(axis=1)%2)==0
+        test=~train
+        def pooled(mask):
+            return np.concatenate([v for v,k in zip(values,mask) if k])
+        groups=np.unique(quadrants)
+        if min(train.sum(),test.sum())<8 or len(groups)<3 or any(min((train&(quadrants==g)).sum(),(test&(quadrants==g)).sum())<2 for g in groups):
+            return {**report,"reason":"insufficient-independent-control-blocks"}
+        offset=float(np.median([np.median(v) for v,k in zip(values,train) if k]))
+        report.update(proposed_photo_minus_ground_m=offset,train_blocks=int(train.sum()),test_blocks=int(test.sum()))
+        if not .05<=abs(offset)<=.5:
+            return {**report,"reason":"translation-outside-experiment-budget"}
+        before=_stats(pooled(test));after=_stats(pooled(test)-offset)
+        training=_stats(pooled(train)-offset)
+        near=_stats(values[int(np.argmin(np.linalg.norm(delta,axis=1)))]-offset)
+        heldout={str(int(g)):_stats(pooled(test&(quadrants==g))-offset) for g in groups}
+        block_medians=np.array([np.median(v)-offset for v,k in zip(values,test) if k])
+        report.update(heldout_before=before,heldout_after=after,training_after=training,
+                      nearest_after=near,heldout_quadrants=heldout,
+                      heldout_block_median_p90_m=float(np.quantile(np.abs(block_medians),.9)))
+        if (not all(_consistent(s) for s in (after,training,near,*heldout.values()))
+            or report["heldout_block_median_p90_m"]>.15
+            or before["absolute_p90_m"]-after["absolute_p90_m"]<.05):
+            return {**report,"reason":"independent-translation-validation-failed"}
+        return {**report,"status":"validated-offset","photo_minus_ground_m":offset}

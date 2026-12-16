@@ -65,7 +65,7 @@ jobs:
           gh run download "$REPLAY_RUN_ID" --repo "$GITHUB_REPOSITORY" --name real-building-reconstruction-evidence --dir "$RUNNER_TEMP/nwe-baseline-evidence"
       - name: Compile source-backed closed building previews
         run: |
-          replay=(--extended --control-halo 40)
+          replay=(--extended --recovery --control-halo 40)
           if [[ -d "$RUNNER_TEMP/nwe-baseline-evidence" ]]; then
             halo=$(python - "$RUNNER_TEMP/nwe-baseline-evidence" <<'PY'
           import json,sys
@@ -77,7 +77,19 @@ jobs:
           print(halos.pop())
           PY
             )
-            replay=(--extended --control-halo "$halo" --osm-replay "$RUNNER_TEMP/nwe-baseline-evidence")
+            last=$(python - "$RUNNER_TEMP/nwe-baseline-evidence" <<'PY'
+          import json,sys
+          from pathlib import Path
+          reports=[json.loads(p.read_text()) for p in Path(sys.argv[1]).glob("*/area-report.json")]
+          sets={tuple(sorted(s["variants"])) for r in reports for s in r["samples"] if s.get("variants")}
+          if len(sets)!=1:raise ValueError("inconsistent or missing baseline variant sets")
+          variants=sets.pop()
+          if variants not in {tuple("ABCDEFGHIJKLM"[:n]) for n in (3,10,11,12,13)}:
+              raise ValueError("unsupported baseline variant set")
+          print(variants[-1])
+          PY
+            )
+            replay=(--last-variant "$last" --control-halo "$halo" --osm-replay "$RUNNER_TEMP/nwe-baseline-evidence")
           fi
           python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/nannestad-sentrum-kartverket-1km.zip" "$RUNNER_TEMP/nwe-releases/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence" "${replay[@]}"
       - name: Verify unchanged geometry and report measured timing

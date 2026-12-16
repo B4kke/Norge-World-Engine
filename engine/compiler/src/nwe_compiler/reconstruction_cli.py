@@ -613,12 +613,22 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 raw_lidar=np.empty((0,3))
                 if lidar in supplemental_indices and provenance[lidar]["dataset"]==provenance[name]["dataset"] and epochs.get(lidar)==epochs.get(name):
                     raw_lidar=supplemental_indices[lidar].query(geom,grid,ground["height"])
-                alternative=secondary_roof_preview(lg,geom,base,roof_sources["photogeometry"][sl],
-                    supplemental_roofs[name][sl],supplemental_ground[dtm][sl],
-                    native_photo_index.query(geom,grid,ground["height"]),raw_lidar,
-                    photo_scale=photo_support,donor_scale=scale,lidar_scale=source_scales.get(lidar,.5),
-                    epochs=epochs,donor_name=name,
-                    ground_control=record.get("temporal_selection",{}).get("ground_control",{}))
+                raw_photo=native_photo_index.query(geom,grid,ground["height"])
+                def attempt_secondary(**kwargs):
+                    return secondary_roof_preview(lg,geom,base,roof_sources["photogeometry"][sl],
+                        supplemental_roofs[name][sl],supplemental_ground[dtm][sl],
+                        raw_photo,raw_lidar,photo_scale=photo_support,donor_scale=scale,
+                        lidar_scale=source_scales.get(lidar,.5),epochs=epochs,donor_name=name,
+                        ground_control=record.get("temporal_selection",{}).get("ground_control",{}),**kwargs)
+                alternative=attempt_secondary()
+                if (manifest.get("local_vertical_roof_recovery") is True and spatial_control is not None
+                        and alternative.get("reason")=="unverified-photo-ground-alignment"):
+                    calibration=spatial_control.vertical_calibration_at(geom.centroid.x,geom.centroid.y)
+                    recovered=attempt_secondary(vertical_calibration=calibration)
+                    record["vertical_roof_attempt"]={k:v for k,v in recovered.items() if k!="shell"}
+                    if recovered["status"]=="preview-candidate":
+                        record["secondary_dom_roof_attempt"]=alternative
+                        alternative=recovered
                 alternative["source_contributions"]={**alternative.get("source_contributions",{}),
                     "secondary_dtm":dtm,"secondary_lidar_source":lidar if len(raw_lidar) else None}
                 if alternative["status"]=="preview-candidate":
@@ -630,6 +640,22 @@ def compile_candidate(manifest, root, *, grid_output=None):
                         "secondary-donor-not-independent-of-photogeometry" if dependent_donor else "no-paired-secondary-dom-dtm")
                 record["secondary_dom_roof_attempt"]={"status":"unresolved","reason":reason,
                     "epoch_rejections":{name:donor_epoch_rejection(epochs,name) for _,name,_,_ in candidates}}
+        # M: native XYZ piecewise planar proposal after all earlier arms.
+        if (manifest.get("native_segmented_roof_recovery") is True
+                and manifest.get("complete_building_previews") is True
+                and native_photo_index is not None and "photogeometry" in roof_sources
+                and record["status"]!="historical-roof-withheld"
+                and record.get("shell",{}).get("status")!="candidate"
+                and record.get("preview_completion",{}).get("status")!="preview-candidate"):
+            raw=native_photo_index.query(geom,grid,ground["height"])
+            alternative=segmented_roof_preview(grid,geom,roof_sources["photogeometry"],ground["height"],
+                                               support_cell=photo_support,native_xyz=raw)
+            alternative.update(method="native-xyz-piecewise-planar",source="photogeometry")
+            if alternative["status"]=="preview-candidate":
+                alternative.update(original_status=record["status"],prior_completion_failure=record.get("preview_completion",{}),
+                                   source_normalization=provenance["photogeometry"].get("normalization",{}))
+                record["preview_completion"]=alternative
+            else:record["native_segmented_roof_attempt"]=alternative
         if manifest.get("measure_completed_facades") is True:
             from .reconstruction_completed_facade import completed_facade_evidence
             record["completed_facade_evidence"]=completed_facade_evidence(
@@ -778,7 +804,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
     grid_artifacts=write_grid_artifacts(grid_output,grids) if grid_output is not None else {}
     return {"schema":"nwe.multisource-reconstruction/0.1-experiment","status":"EXPERIMENT_ONLY",
             "horizontal_crs":"EPSG:25832","vertical_datum":"NN2000","grid":manifest["grid"],"sources":provenance,
-            "grid_artifacts":grid_artifacts,"temporal_fusion":temporal_report,"multisource_ground_fusion":ground_report,"multisource_roof_fusion":{"enabled":multisource_enabled,"source_codes":roof_source_codes(donor_roles),"supplemental_roles":extra_roles,"historical_roof_previews":manifest.get("historical_roof_previews") is True,"source_support_m":source_scales if multisource_enabled else {},"authority":"diagnostic-only"},"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{**({"secondary_dom_roof_previews":True} if manifest.get("secondary_dom_roof_previews") is True else {}),"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"adaptive_building_foundations":manifest.get("adaptive_building_foundations") is True,"adaptive_roof_edges":manifest.get("adaptive_roof_edges") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
+            "grid_artifacts":grid_artifacts,"temporal_fusion":temporal_report,"multisource_ground_fusion":ground_report,"multisource_roof_fusion":{"enabled":multisource_enabled,"source_codes":roof_source_codes(donor_roles),"supplemental_roles":extra_roles,"historical_roof_previews":manifest.get("historical_roof_previews") is True,"source_support_m":source_scales if multisource_enabled else {},"authority":"diagnostic-only"},"hybrid_assets":hybrid,"resolution":resolution,"crown_resolution":crown_resolution,"tree_diagnostics":tree_diagnostics,"lidar_min_returns_per_cell":min_count,"surface_cover":cover_report,"grid_source_codes":{"missing":0,"conflict":-1,"ground_priority":ground["priority"],"surface_priority":top["priority"],"positive_codes":"1-based priority index","inferred_ground":"separate mask; source code remains missing"},"settings":{**({k:True for k in ("local_vertical_roof_recovery","native_segmented_roof_recovery") if manifest.get(k) is True}),**({"secondary_dom_roof_previews":True} if manifest.get("secondary_dom_roof_previews") is True else {}),"profile_trees_3d":(manifest.get("profile_trees_3d") is True or manifest.get("hybrid_asset_fitting") is True),"measure_facades":(manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True),"retain_facade_patches":manifest.get("retain_facade_patches") is True,"retain_roof_detail":manifest.get("retain_roof_detail") is True,"complete_building_previews":manifest.get("complete_building_previews") is True,"adaptive_building_foundations":manifest.get("adaptive_building_foundations") is True,"adaptive_roof_edges":manifest.get("adaptive_roof_edges") is True,"infer_local_ground":manifest.get("infer_local_ground") is True,"infer_unclassified_canopy":manifest.get("infer_unclassified_canopy") is True,"ground_tolerance_m":.35,"surface_tolerance_m":.8,"roof_disagreement_rmse_m":.55,"roof_cell_conflict_m":.8,"roof_cell_conflict_fraction":.25},
             "metrics":{"ground_observed_cells":finite_count(observed_ground),"ground_inferred_cells":int(inferred_mask.sum()),"ground_cells":finite_count(ground["height"]),"surface_cells":finite_count(top["height"]),
                        "relative_height_cells":finite_count(nhm),"ground_conflicts":int(ground["conflict"].sum()),
                        "surface_conflicts":int(top["conflict"].sum()),"negative_height_conflicts":int(negative.sum())},

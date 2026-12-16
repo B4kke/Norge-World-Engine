@@ -43,14 +43,23 @@ def rank_secondary_donors(candidates, epochs):
 
 def secondary_roof_preview(grid, footprint, ground, photo, donor, donor_ground,
                            photo_xyz, lidar_xyz, *, photo_scale, donor_scale,
-                           lidar_scale, epochs, donor_name, ground_control):
+                           lidar_scale, epochs, donor_name, ground_control, vertical_calibration=None):
     report={"status":"unresolved","method":"secondary-dom-photo-validated",
             "authority":"dated-secondary-surface-hypothesis-not-surveyed",
             "donor":donor_name,"ground_control":ground_control}
     def reject(reason):return {**report,"reason":reason}
     epoch_failure=donor_epoch_rejection(epochs,donor_name)
     if epoch_failure is not None:return reject(epoch_failure)
-    if ground_control.get("status")!="consistent":
+    offset=0.
+    if vertical_calibration is not None:
+        report["vertical_calibration"]=vertical_calibration
+        if vertical_calibration.get("status")!="validated-offset":
+            return reject("unverified-local-vertical-calibration")
+        offset=vertical_calibration.get("photo_minus_ground_m")
+        if (ground_control.get("status")!="inconsistent" or not isinstance(offset,(float,int))
+            or not np.isfinite(offset) or not .05<=abs(offset)<=.5):
+            return reject("invalid-local-vertical-calibration")
+    elif ground_control.get("status")!="consistent":
         return reject("unverified-photo-ground-alignment")
     ground,photo,donor,donor_ground=map(lambda a:np.asarray(a,float),(ground,photo,donor,donor_ground))
     if any(a.shape!=grid.shape for a in (ground,photo,donor,donor_ground)):
@@ -80,6 +89,11 @@ def secondary_roof_preview(grid, footprint, ground, photo, donor, donor_ground,
             raise ValueError("secondary roof observations outside footprint")
     if not 20<=len(photo_xyz)<=50_000 or len(lidar_xyz)>50_000:
         return reject("secondary-native-point-budget")
+    # Only temporary validation observations are corrected.
+    if vertical_calibration is not None:
+        photo=photo-offset
+        photo_xyz=photo_xyz.astype(float,copy=True)
+        photo_xyz[:,2]-=offset
     observed=inside&np.isfinite(photo)&np.isfinite(ground)
     elevated=observed&(photo-ground>1.8)&(photo-ground<100.)
     if not observed.any() or (observed&~elevated).sum()/observed.sum()>.10:

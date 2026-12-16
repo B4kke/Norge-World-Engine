@@ -870,6 +870,16 @@ class SecondaryRoofTests(unittest.TestCase):
         shifted=raw.copy();shifted[:,2]+=2.
         self.assertEqual(check(photo=photo+2.,raw=shifted)["reason"],"current-photo-model-disagreement")
         self.assertEqual(check(lidar=shifted)["reason"],"secondary-lidar-model-disagreement")
+        offset_raw=raw.copy();offset_raw[:,2]+=.24
+        calibration={"status":"validated-offset","photo_minus_ground_m":.24}
+        corrected=check(photo=photo+.24,raw=offset_raw,ground_control={"status":"inconsistent"},
+                        vertical_calibration=calibration)
+        self.assertEqual(corrected["status"],"preview-candidate",corrected)
+        self.assertAlmostEqual(offset_raw[0,2],raw[0,2]+.24)
+        self.assertEqual(check(photo=photo+2.,raw=shifted,ground_control={"status":"inconsistent"},
+                               vertical_calibration=calibration)["reason"],"current-photo-model-disagreement")
+        self.assertEqual(check(photo=photo+.24,raw=offset_raw,ground_control={"status":"inconsistent"},
+                               vertical_calibration={"status":"unresolved"})["reason"],"unverified-local-vertical-calibration")
         self.assertEqual(check(photo=np.where(observed,100.,np.nan))["reason"],"current-photo-nonroof-veto")
         subset=raw[raw[:,0]<4.]
         self.assertEqual(check(raw=subset)["reason"],"insufficient-current-photo-spatial-support")
@@ -877,6 +887,43 @@ class SecondaryRoofTests(unittest.TestCase):
         self.assertEqual(check(epochs={"photogeometry":older,"roof_dom_secondary":older})["reason"],"donor-epoch-not-strictly-older")
         np.testing.assert_array_equal(ground,np.full(g.shape,100.))
         self.assertEqual(check(lidar=np.empty((0,3)))["secondary_lidar"]["status"],"insufficient-support-not-corroborated")
+
+    def test_ground_only_vertical_calibration(self):
+        from scipy.spatial import cKDTree
+        from nwe_compiler.reconstruction_spatial_control import SpatialGroundControl
+        control=SpatialGroundControl.__new__(SpatialGroundControl)
+        control.support_m=1.;control.block_m=5.
+        control.report={"authority":"test-control"}
+        control.blocks=[(np.array([5*i+2.5,5*j+2.5]),np.full(12,.24))
+                        for i in range(-3,3) for j in range(-3,3)]
+        control.tree=cKDTree([p for p,_ in control.blocks])
+        result=control.vertical_calibration_at(0,0)
+        self.assertEqual(result["status"],"validated-offset",result)
+        self.assertAlmostEqual(result["photo_minus_ground_m"],.24)
+        control.blocks=[(p,np.full(12,.24 if p[0]>=0 else -.24)) for p,_ in control.blocks]
+        self.assertNotEqual(control.vertical_calibration_at(0,0)["status"],"validated-offset")
+        control.blocks=[(p,np.full(12,.8)) for p,_ in control.blocks]
+        self.assertEqual(control.vertical_calibration_at(0,0)["reason"],"translation-outside-experiment-budget")
+
+    def test_native_segmented_roof_with_full_dense_evidence(self):
+        from shapely.geometry import box
+        from shapely import contains_xy
+        from nwe_compiler.reconstruction_segmented_roof import segmented_roof_preview
+        g=Grid(0,14,.25,56,56);x,y=g.xy();p=box(2,2,12,12)
+        inside=contains_xy(p,x,y);ground=np.full(g.shape,100.)
+        surface=np.where(inside,106.+.1*x+.05*y,np.nan)
+        xx,yy=np.meshgrid(np.arange(2.025,12,.05),np.arange(2.025,12,.05))
+        raw=np.column_stack((xx.ravel(),yy.ravel(),(106.+.1*xx+.05*yy).ravel()))
+        raw=np.repeat(raw,2,axis=0)
+        self.assertGreater(len(raw),50_000)
+        a=segmented_roof_preview(g,p,surface,ground,support_cell=.5,native_xyz=raw)
+        self.assertEqual(a["status"],"preview-candidate",a)
+        self.assertEqual(a["native_samples"],len(raw))
+        self.assertLess(a["native_bin_residual_p90_m"],.05)
+        self.assertEqual(segmented_roof_preview(g,p,surface+1.,ground,support_cell=.5,native_xyz=raw)["reason"],
+                         "native-segmented-observation-disagreement")
+        self.assertEqual(segmented_roof_preview(g,p,np.where(inside&(x<5),100.,surface),ground,
+                         support_cell=.5,native_xyz=raw)["reason"],"native-segmented-nonroof-veto")
 
     def test_donor_provenance_must_be_separate_artifact(self):
         from nwe_compiler.reconstruction_secondary_roof import donor_provenance_independent

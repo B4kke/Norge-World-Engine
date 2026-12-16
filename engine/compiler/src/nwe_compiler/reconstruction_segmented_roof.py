@@ -36,7 +36,7 @@ def _facets(poly,hinges,origin,coef,z0):
             roof.append(np.column_stack((xy+origin,_design(xy,hinges)@coef+z0)).tolist())
     return roof
 
-def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max_samples=3000,max_hinges=3):
+def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max_samples=3000,max_hinges=3,native_xyz=None):
     report={"status":"unresolved","authority":"validated-piecewise-roof-hypothesis-inferred-walls-not-surveyed"}
     def reject(reason,**extra):return {**report,"reason":reason,**extra}
     z=np.asarray(surface,float);g=np.asarray(ground,float)
@@ -55,11 +55,30 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
     valid=inside&np.isfinite(zz)&np.isfinite(gg)&(zz-gg>1.8)&(zz-gg<100)
     if valid.sum()<40:return reject("insufficient-roof-observations")
     p=np.column_stack((x[valid],y[valid]));h=zz[valid]
+    native=None
+    if native_xyz is not None:
+        native=np.asarray(native_xyz,float)
+        if native.ndim!=2 or native.shape[1]!=3 or not np.isfinite(native).all():
+            raise ValueError("invalid native segmented observations")
+        if not 40<=len(native)<=250_000:return reject("native-segmented-point-budget")
+        if not contains_xy(footprint,native[:,0],native[:,1]).all():
+            raise ValueError("native segmented points outside footprint")
+        observed=inside&np.isfinite(zz)&np.isfinite(gg)
+        if not observed.any() or (observed&~valid).sum()/observed.sum()>.10:
+            return reject("native-segmented-nonroof-veto")
+        if not np.isfinite(gg[inside]).all():return reject("native-segmented-ground-gap")
+        p=native[:,:2]-origin;h=native[:,2]
+        report.update(native_samples=len(native),native_support="original-xyz-not-classified-roof")
     # Equal-area source support; keep separate from raw fine-cell coverage.
     bins=np.floor(p/cell).astype(np.int64);order=np.lexsort((bins[:,1],bins[:,0]));p,h,bins=p[order],h[order],bins[order]
     keys,starts,counts=np.unique(bins,axis=0,return_index=True,return_counts=True)
     full_bins=np.unique(np.floor(np.column_stack((x[inside],y[inside]))/cell).astype(np.int64),axis=0)
     coverage=len(keys)/max(1,len(full_bins))
+    if native is not None:
+        coverage=min(1.,coverage)
+        if len(keys)>100_000:return reject("native-segmented-cell-budget")
+        raw_starts=starts.copy();raw_counts=counts.copy()
+        native_p,native_h=p.copy(),h.copy()
     report.update(raw_coverage=float(valid.sum()/max(1,inside.sum())),support_coverage=float(coverage),support_cell_m=cell,support_bins=len(keys))
     if coverage<.75 or len(keys)<40:return reject("insufficient-roof-support")
     p=np.array([np.median(p[i:i+k],axis=0) for i,k in zip(starts,counts)])
@@ -130,7 +149,7 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
             count=max(1,int(np.ceil(np.linalg.norm(b-a)/cell)))
             boundary.extend(a+(b-a)*t/count for t in range(count))
     boundary=np.asarray(boundary)
-    tree=cKDTree(all_p);gap=tree.query(boundary)[0]
+    tree=cKDTree(all_p if native is None else native_p);gap=tree.query(boundary)[0]
     interior=np.column_stack((x[inside],y[inside]))
     # Check every interior grid centre in bounded batches, not a subset.
     worst=float(gap.max())
@@ -160,6 +179,34 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
     report["all_support_p90_m"]=float(np.quantile(residual,.9))
     report["all_support_outlier_fraction"]=float(np.mean(residual>.35))
     if report["all_support_p90_m"]>.35:return reject("final-fit-residual")
+    if native is not None:
+        # All original returns audited; raster is same-source corroboration.
+        raw_error=np.concatenate([np.abs(_design(native_p[i:i+20000],hinges)@coef+z0-native_h[i:i+20000])
+                                  for i in range(0,len(native_p),20000)])
+        by_bin=np.array([np.quantile(raw_error[i:i+k],.9) for i,k in zip(raw_starts,raw_counts)])
+        raster_p=np.column_stack((x[valid],y[valid]))
+        raster_error=np.abs(_design(raster_p,hinges)@coef+z0-zz[valid])
+        report.update(native_bin_residual_p90_m=float(np.quantile(by_bin,.9)),
+                      native_return_residual_p90_m=float(np.quantile(raw_error,.9)),
+                      raster_residual_p90_m=float(np.quantile(raster_error,.9)))
+        if max(report[k] for k in ("native_bin_residual_p90_m","native_return_residual_p90_m","raster_residual_p90_m"))>.35:
+            return reject("native-segmented-observation-disagreement")
+        interior_p=np.column_stack((x[inside],y[inside]))
+        predicted=_design(interior_p,hinges)@coef+z0
+        if not np.isfinite(predicted).all() or np.any(predicted-gg[inside]<1.):
+            return reject("native-segmented-ground-intersection")
+        def region_ids(q):
+            ids=np.zeros(len(q),int)
+            for i,(normal,offset) in enumerate(hinges):ids|=((q@normal)>offset).astype(int)<<i
+            return ids
+        bin_regions=region_ids(all_p);raster_regions=region_ids(raster_p)
+        raw_regions=region_ids(native_p)
+        for region in np.unique(region_ids(interior_p)):
+            bm=bin_regions==region;rm=raster_regions==region;nm=raw_regions==region
+            if bm.sum()<8 or rm.sum()<3 or nm.sum()<8:
+                return reject("native-segmented-unobserved-region")
+            if max(np.quantile(raw_error[nm],.9),np.quantile(raster_error[rm],.9))>.35:
+                return reject("native-segmented-local-disagreement")
     # Bound gradients on every possible active-plane combination.
     for region in range(1<<len(hinges)):
         gradient=coef[1:3].copy()
