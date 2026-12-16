@@ -193,7 +193,7 @@ def detail_geometry(shell,details):
             triangles.extend([[j+a,j+b,j+b+4],[j+a,j+b+4,j+a+4]])
     return {"vertices":vertices,"triangles":triangles}
 
-def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_cell,ground_at,oriented=False):
+def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_cell,ground_at,oriented=False,piecewise=False):
     report={"status":"unresolved","method":"compound-roof-upstand",
             "authority":"single-campaign-inferred-main-roof-and-unclassified-upstand"}
     def reject(reason):return {**report,"reason":reason}
@@ -226,13 +226,18 @@ def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_ce
         support_cell=support_cell,ground_at=ground_at,native_xyz=raw,detail_boxes=details)
     if result["status"]!="preview-candidate":return {**result,**report,"reason":result.get("reason")}
     geo=detail_geometry(result["shell"],details)
+    attachment="planar"
+    if geo is None and piecewise:
+        from .reconstruction_roof_attachment import piecewise_upstand_geometry
+        geo=piecewise_upstand_geometry(result["shell"],details)
+        attachment="piecewise-roof"
     if geo is None:return reject("detail-base-not-planar-or-supported")
     return {**result,**report,"status":"preview-candidate","details":{
         "status":"candidate","authority":"inferred-compact-upstand-not-classified-chimney",
         "collision_policy":"presentation-only","components":details,"geometry":geo,
-        "validation":validation}}
+        "validation":validation,**({"attachment":attachment} if piecewise else {})}}
 
-def existing_shell_upstands(shell,footprint,raw,*,support_cell,oriented=False):
+def existing_shell_upstands(shell,footprint,raw,*,support_cell,oriented=False,piecewise=False):
     """Do not change an already exported shell. Detail-only holdout."""
     from .reconstruction_completed_facade import ShellHeightSampler
     raw=np.asarray(raw,float)
@@ -248,7 +253,13 @@ def existing_shell_upstands(shell,footprint,raw,*,support_cell,oriented=False):
     validation=validate_compound(raw[holdout],sampler.roof_at,details,origin,support_cell)
     if validation is None:return {"status":"unresolved","reason":"compound-spatial-holdout-failed"}
     geo=detail_geometry(shell,details)
+    attachment="planar"
+    if geo is None and piecewise:
+        from .reconstruction_roof_attachment import piecewise_upstand_geometry
+        geo=piecewise_upstand_geometry(shell,details)
+        attachment="piecewise-roof"
     if geo is None:return {"status":"unresolved","reason":"detail-base-not-planar-or-supported"}
     return {"status":"candidate","authority":"inferred-compact-upstand-not-classified-chimney",
             "collision_policy":"presentation-only","components":details,"geometry":geo,
-            "validation":validation,"validation_limit":"existing-base-shell-fit-not-independent-of-holdout"}
+            "validation":validation,"validation_limit":"existing-base-shell-fit-not-independent-of-holdout",
+            **({"attachment":attachment} if piecewise else {})}

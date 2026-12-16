@@ -397,3 +397,6 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 
 
 **NWE-RECON-32 (experiment, CI pending):** I footprint-relative rotated compact upstands, H-preserving fallback; world-coordinate holdout, compound raster validation, exact prior shell hashes and ground. Inspect G/H/I real results and rejection breakdown before promotion.
+
+
+**NWE-RECON-33 (experiment, CI pending):** J retries only failed planar attachment with piecewise roof clipping and ridge/valley perimeter segmentation. Preserve prior I geometry, verify actual G/H/I/J evidence before further production claims.

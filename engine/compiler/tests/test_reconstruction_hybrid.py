@@ -734,4 +734,55 @@ class OrientedRoofUpstandTests(unittest.TestCase):
         wrong[detail_membership(wrong[:,:2],details)>=0,2]+=1.
         self.assertIsNone(validate_compound(wrong,base,details,origin,cell))
 
+
+class PiecewiseRoofAttachmentTests(unittest.TestCase):
+    def test_ridge_and_valley_attachment_and_clearance(self):
+        from collections import Counter
+        from nwe_compiler.reconstruction_roof import closed_building_shell
+        from nwe_compiler.reconstruction_roof_upstands import detail_geometry
+        from nwe_compiler.reconstruction_roof_attachment import piecewise_upstand_geometry
+        import copy
+        def roof(ridge):
+            a,b,c,d=[0,0,106],[4,0,ridge],[4,6,ridge],[0,6,106]
+            e,f=[8,0,106],[8,6,106]
+            return closed_building_shell([[a,b,c],[a,c,d],[b,e,f],[b,f,c]],lambda x,y:100.)
+        for ridge in (108.,104.):
+            shell=roof(ridge);before=copy.deepcopy(shell)
+            details=[{"bounds_xy_m":[3.,2.,5.,4.],"top_z_m":110.}]
+            self.assertIsNone(detail_geometry(shell,details))
+            geo=piecewise_upstand_geometry(shell,details)
+            self.assertIsNotNone(geo)
+            self.assertEqual(shell,before)
+            v=np.asarray(geo["vertices"]);t=np.asarray(geo["triangles"])
+            n=(len(v)-1)//2
+            self.assertGreater(n,4)
+            np.testing.assert_allclose(v[:n,2],106.+(ridge-106.)*(1.-abs(v[:n,0]-4.)/4))
+            self.assertTrue(np.any(np.isclose(v[:n,0],4.)))
+            self.assertTrue(np.all(v[n:,2]==110.))
+            counts=Counter(tuple(sorted((int(a),int(b)))) for tri in t for a,b in zip(tri,np.roll(tri,-1)))
+            boundary={e for e,cnt in counts.items() if cnt==1}
+            self.assertEqual(boundary,{tuple(sorted((i,(i+1)%n))) for i in range(n)})
+            self.assertTrue(all(cnt in (1,2) for cnt in counts.values()))
+        self.assertIsNone(piecewise_upstand_geometry(roof(108.),[{"bounds_xy_m":[3.,2.,5.,4.],"top_z_m":108.2}]))
+        self.assertIsNone(piecewise_upstand_geometry(roof(108.),[{"bounds_xy_m":[-1.,2.,1.,4.],"top_z_m":110.}]))
+
+    def test_existing_shell_ridge_upstand_recovery(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_roof import closed_building_shell
+        from nwe_compiler.reconstruction_roof_upstands import existing_shell_upstands
+        p=box(0,0,8,6)
+        a,b,c,d=[0,0,106],[4,0,108],[4,6,108],[0,6,106]
+        e,f=[8,0,106],[8,6,106]
+        shell=closed_building_shell([[a,b,c],[a,c,d],[b,e,f],[b,f,c]],lambda x,y:100.)
+        x,y=np.meshgrid(np.arange(.125,8,.25),np.arange(.125,6,.25))
+        z=106.+2.*(1.-abs(x-4.)/4.)
+        raised=(x>=3.5)&(x<4.5)&(y>=2)&(y<3.5)
+        raw=np.column_stack((x.ravel(),y.ravel(),np.where(raised,110.,z).ravel()))
+        old=existing_shell_upstands(shell,p,raw,support_cell=.25)
+        self.assertEqual(old["reason"],"detail-base-not-planar-or-supported",old)
+        new=existing_shell_upstands(shell,p,raw,support_cell=.25,piecewise=True)
+        self.assertEqual(new["status"],"candidate",new)
+        self.assertEqual(new["attachment"],"piecewise-roof")
+        self.assertLessEqual(new["validation"]["all_rmse_m"],.35)
+
 if __name__=="__main__": unittest.main()

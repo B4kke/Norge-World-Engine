@@ -557,6 +557,13 @@ def compile_candidate(manifest, root, *, grid_output=None):
                         oriented=existing_shell_upstands(shell,geom,raw,support_cell=photo_support,oriented=True)
                         if oriented["status"]=="candidate":record["roof_upstands"]=oriented
                         else:record["oriented_upstand_attempt"]=oriented
+                    if manifest.get("piecewise_roof_upstands") is True and record["roof_upstands"]["status"]!="candidate":
+                        for rotated,prior in ((False,record["roof_upstands"]),(True,record.get("oriented_upstand_attempt",{}))):
+                            if prior.get("reason")!="detail-base-not-planar-or-supported":continue
+                            attached=existing_shell_upstands(shell,geom,raw,support_cell=photo_support,oriented=rotated,piecewise=True)
+                            if attached["status"]=="candidate":
+                                record["roof_upstands"]=attached;break
+                            record["piecewise_upstand_attempt"]=attached
             else:
                 attempt=compact_upstand_preview(x,y,inside,roof_sources["photogeometry"][r0:r1,c0:c1],
                     ground["height"][r0:r1,c0:c1],geom,raw,support_cell=photo_support,ground_at=ground_at)
@@ -565,6 +572,14 @@ def compile_candidate(manifest, root, *, grid_output=None):
                         ground["height"][r0:r1,c0:c1],geom,raw,support_cell=photo_support,ground_at=ground_at,oriented=True)
                     if oriented["status"]=="preview-candidate":attempt=oriented
                     else:record["oriented_upstand_attempt"]=oriented
+                if manifest.get("piecewise_roof_upstands") is True and attempt["status"]!="preview-candidate":
+                    for rotated,prior in ((False,attempt),(True,record.get("oriented_upstand_attempt",{}))):
+                        if prior.get("reason")!="detail-base-not-planar-or-supported":continue
+                        attached=compact_upstand_preview(x,y,inside,roof_sources["photogeometry"][r0:r1,c0:c1],
+                            ground["height"][r0:r1,c0:c1],geom,raw,support_cell=photo_support,ground_at=ground_at,oriented=rotated,piecewise=True)
+                        if attached["status"]=="preview-candidate":
+                            attempt=attached;break
+                        record["piecewise_upstand_attempt"]=attached
                 if attempt["status"]=="preview-candidate":
                     record["roof_upstands"]=attempt.pop("details")
                     attempt.update(original_status=record["status"],source_normalization=provenance["photogeometry"].get("normalization",{}),prior_completion_failure=record.get("preview_completion",{}))
