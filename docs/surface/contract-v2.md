@@ -135,6 +135,17 @@ single-channel except 4 RGB files and AO is single-channel except 2 RGB files
 recorded pixel size, and no material shares one payload between base color and
 normal. This checks storage semantics, not visual quality or mipmaps.
 
+### Map content (1,143 variants)
+
+`surface_map_content.py` decodes the largest variant per material and role at
+most 256 px and checks role-specific content: encoded normal-vector length and
+blue channel, scalar RGB channel agreement, opacity variation. Result: 0 errors
+and 19 review items in 11 materials. All 16 normal-map reviews are grass/moss
+maps whose encoded vectors are mostly non-unit (mean length 0.653 with a high
+blue mean, so not a color image used as a normal); 3 roof opacity maps are
+constant 255 (fully opaque, therefore uninformative). These are QA leads, not
+rejections; no map was changed.
+
 ### Physical scale calibration (174 undeclared)
 
 Provider metadata was exhausted first: 55 declared sizes match the provider

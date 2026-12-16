@@ -159,3 +159,9 @@ At `af5620d`; the adapter was revised by the independent integration review abov
 - Added `surface_map_semantics.py` (`nwe.surface.map-semantics/1`): it opens every registry variant header and checks the actual storage mode and channel count against the role, plus the recorded color space, recorded pixel dimensions, and whether one material shares a payload between base color and normal.
 - Result on the verified library: 2,515 variants, 0 errors, 0 reviews. Base color is RGB in all 458 variants; normal GL 458 RGB and normal DX 229 RGB; height 458 L, metallic 64 L, opacity 28 L; roughness 454 L + 4 RGB; AO 360 L + 2 RGB. No shared base/normal payload, no color-space mismatch and no pixel mismatch.
 - 8/8 new tests pass. Limits: header mode only - this does not prove sRGB encoding, mipmap chains, channel *content* (for example whether roughness really sits in R), visual quality or GPU cost.
+
+## 2026-12-16 • Decoded map-content checks
+
+- Added `surface_map_content.py` (`nwe.surface.map-content/1`): bounded 256 px RGB decode of the largest variant per material and role, then role-specific statistics (normal vector length, blue channel, scalar RGB channel agreement, opacity variation). Review-only; no map is changed or rejected.
+- Result: 1,143 variants analyzed, 0 errors, 19 reviews in 11 materials. 16 reviews are grass/moss normal maps with mostly non-unit encoded vectors (mean length 0.653, blue mean 209 - not a color image used as a normal). 3 roof opacity maps are constant 255 and carry no information. No normal map has a low blue mean, and no scalar map shows conflicting RGB channels.
+- 7/7 new tests; all `test_surface*.py` pass. Limits: content heuristics need visual confirmation; a non-unit vector can come from authoring or JPEG compression, and a constant opacity map is useless rather than harmful.
