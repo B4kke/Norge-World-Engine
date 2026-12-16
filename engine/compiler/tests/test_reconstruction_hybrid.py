@@ -649,4 +649,47 @@ class RoofConstructionTests(unittest.TestCase):
         r=recover_boundary_roof({"expanded_model":model},RoofPointIndex(raw),g,ground,p,x,y,np.ones(g.shape,bool),z,ground,support_cell=.5,ground_at=lambda a,b:100.)
         self.assertEqual(r["reason"],"structural-interior-gap")
 
+
+class RoofUpstandTests(unittest.TestCase):
+    def test_compound_holdout_and_geometry(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_roof import closed_building_shell
+        from nwe_compiler.reconstruction_roof_upstands import propose_details,validate_compound,detail_geometry
+        p=box(0,0,12,10);origin=np.array([6.,5.]);cell=.25
+        x,y=np.meshgrid(np.arange(.125,12,.25),np.arange(.125,10,.25))
+        raised=(x>=4)&(x<5.5)&(y>=4)&(y<5.5)
+        z=np.where(raised,108.,106.)
+        raw=np.column_stack((x.ravel(),y.ravel(),z.ravel()))
+        keys=np.floor((raw[:,:2]-origin)/cell).astype(int)
+        test=(keys[:,0]+3*keys[:,1])%5==0
+        base=lambda a,b:106.
+        details=propose_details(raw[~test],p,base,origin,cell)
+        self.assertEqual(len(details),1,details)
+        self.assertIsNotNone(validate_compound(raw[test],base,details,origin,cell))
+        wrong=raw[test].copy();wrong[(wrong[:,0]>=4)&(wrong[:,0]<5.5)&(wrong[:,1]>=4)&(wrong[:,1]<5.5),2]+=1.
+        self.assertIsNone(validate_compound(wrong,base,details,origin,cell))
+        shell=closed_building_shell([[[0,0,106],[12,0,106],[12,10,106]],[[0,0,106],[12,10,106],[0,10,106]]],lambda a,b:100.)
+        geo=detail_geometry(shell,details)
+        self.assertEqual(len(geo["triangles"]),10)
+        self.assertEqual(len(geo["vertices"]),8)
+        # Wide raised annex is not a compact upstand.
+        wide=raw.copy();wide[:,2]=np.where((wide[:,0]>=3)&(wide[:,0]<8)&(wide[:,1]>=3)&(wide[:,1]<7),108.,106.)
+        self.assertEqual(propose_details(wide[~test],p,base,origin,cell),[])
+        # No geometry without a positive return cluster.
+        clean=raw.copy();clean[:,2]=106.
+        self.assertEqual(propose_details(clean[~test],p,base,origin,cell),[])
+
+    def test_compound_recovery_integration(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_roof_upstands import compact_upstand_preview
+        p=box(0,0,12,10);g=Grid(0,10,.25,48,40);x,y=g.xy()
+        ground=np.full(g.shape,100.)
+        z=np.where((x>=4)&(x<5.5)&(y>=4)&(y<5.5),108.,106.)
+        raw=np.column_stack((x.ravel(),y.ravel(),z.ravel()))
+        r=compact_upstand_preview(x,y,np.ones(g.shape,bool),z,ground,p,raw,support_cell=.25,ground_at=lambda a,b:100.)
+        self.assertEqual(r["status"],"preview-candidate",r)
+        self.assertEqual(r["shell"]["status"],"candidate")
+        self.assertEqual(r["details"]["status"],"candidate")
+        self.assertLessEqual(r["detail_holdout"]["all_rmse_m"],.35)
+
 if __name__=="__main__": unittest.main()

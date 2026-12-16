@@ -543,6 +543,27 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 if shell.get("status")=="candidate" and selected=="photogeometry" and diagnostic.get("status")=="diagnostic-only":
                     raw=native_photo_index.query(geom.buffer(1.),grid,ground["height"])
                     record["roof_construction"]=roof_edge_strips(shell,geom,raw,support_cell=photo_support,neighbours=boundary_context.neighbours(geom.buffer(1.),ident))
+        if (manifest.get("roof_upstand_previews") is True and native_photo_index is not None
+                and "photogeometry" in roof_sources and record["status"]!="historical-roof-withheld"):
+            from .reconstruction_roof_upstands import compact_upstand_preview,existing_shell_upstands
+            raw=native_photo_index.query(geom,grid,ground["height"])
+            shell=record.get("shell",{});selected=record.get("selected_source")
+            if record.get("status")!="inferred" or shell.get("status")!="candidate":
+                completion=record.get("preview_completion",{});shell=completion.get("shell",{});selected=completion.get("source")
+            if shell.get("status")=="candidate":
+                if selected=="photogeometry":
+                    record["roof_upstands"]=existing_shell_upstands(shell,geom,raw,support_cell=photo_support)
+            else:
+                attempt=compact_upstand_preview(x,y,inside,roof_sources["photogeometry"][r0:r1,c0:c1],
+                    ground["height"][r0:r1,c0:c1],geom,raw,support_cell=photo_support,ground_at=ground_at)
+                if attempt["status"]=="preview-candidate":
+                    record["roof_upstands"]=attempt.pop("details")
+                    attempt.update(original_status=record["status"],source_normalization=provenance["photogeometry"].get("normalization",{}),prior_completion_failure=record.get("preview_completion",{}))
+                    record["preview_completion"]=attempt
+                    if boundary_context is not None and record.get("roof_boundary_diagnostic",{}).get("status")=="diagnostic-only":
+                        from .reconstruction_roof_construction import roof_edge_strips
+                        record["roof_construction"]=roof_edge_strips(attempt["shell"],geom,native_photo_index.query(geom.buffer(1.),grid,ground["height"]),support_cell=photo_support,neighbours=boundary_context.neighbours(geom.buffer(1.),ident))
+                else:record["roof_upstand_attempt"]=attempt
         if manifest.get("measure_completed_facades") is True:
             from .reconstruction_completed_facade import completed_facade_evidence
             record["completed_facade_evidence"]=completed_facade_evidence(

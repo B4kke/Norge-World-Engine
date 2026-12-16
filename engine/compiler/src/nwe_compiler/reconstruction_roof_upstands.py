@@ -1,0 +1,185 @@
+"""Experimental compact roof-upstand hypotheses; no chimney classification.
+
+Train-only positive residual components propose bounded rectangular top
+surfaces. A disjoint spatial holdout evaluates the entire compound surface,
+including both the primary roof and each upstand. Original samples are not
+deleted from evidence, and no source grid is changed.
+"""
+from __future__ import annotations
+import numpy as np
+from scipy.spatial import cKDTree
+from shapely.geometry import box, Polygon
+from .reconstruction_roof import fit_roof, height_at
+from .reconstruction_structural_roof import structural_roof_preview
+
+def spatial_bins(raw,origin,cell):
+    keys=np.floor((raw[:,:2]-origin)/cell+1e-9).astype(np.int64)
+    order=np.lexsort((raw[:,2],keys[:,1],keys[:,0]))
+    _,starts,counts=np.unique(keys[order],axis=0,return_index=True,return_counts=True)
+    return keys,np.array([np.median(raw[order[i:i+n]],axis=0) for i,n in zip(starts,counts)]),keys[order[starts]]
+
+def detail_membership(xy,details):
+    ids=np.full(len(xy),-1,dtype=int)
+    for i,d in enumerate(details):
+        w,s,e,n=d["bounds_xy_m"]
+        take=(xy[:,0]>=w)&(xy[:,0]<e)&(xy[:,1]>=s)&(xy[:,1]<n)
+        if np.any(take&(ids>=0)):raise ValueError("overlapping detail hypotheses")
+        ids[take]=i
+    return ids
+
+def compound_heights(base,xy,details):
+    z=np.array([base(x,y) for x,y in xy],float)
+    ids=detail_membership(xy,details)
+    for i,d in enumerate(details):z[ids==i]=d["top_z_m"]
+    return z
+
+def propose_details(train,footprint,base,origin,cell):
+    _,samples,keys=spatial_bins(train,origin,cell)
+    z=np.array([base(x,y) for x,y in samples[:,:2]],float)
+    high=np.isfinite(z)&(samples[:,2]-z>=.55)&(samples[:,2]-z<=4.)
+    points={tuple(k):p for k,p in zip(keys[high],samples[high])}
+    remaining=set(points);details=[]
+    if len(remaining)>2000:return []
+    while remaining:
+        root=min(remaining);remaining.remove(root);stack=[root];group=[root]
+        while stack:
+            x,y=stack.pop()
+            for dx in (-1,0,1):
+                for dy in (-1,0,1):
+                    k=(x+dx,y+dy)
+                    if k in remaining:
+                        remaining.remove(k);stack.append(k);group.append(k)
+        if len(group)<4:continue
+        k=np.array(group);lo=k.min(axis=0);hi=k.max(axis=0)+1
+        span=(hi-lo)*cell;area=float(np.prod(span))
+        if np.min(span)<.3 or np.max(span)>2. or area>4. or area>.08*footprint.area:continue
+        if len(group)/np.prod(hi-lo)<.55:continue
+        bounds=[*(origin+lo*cell),*(origin+hi*cell)]
+        poly=box(*bounds)
+        if not footprint.buffer(-.15).covers(poly):continue
+        top=float(np.median([points[a][2] for a in group]))
+        p90=float(np.quantile([abs(points[a][2]-top) for a in group],.9))
+        if p90>.25:continue
+        corners=list(poly.exterior.coords)[:-1]
+        bases=np.array([base(x,y) for x,y in corners],float)
+        if not np.isfinite(bases).all() or np.min(top-bases)<.5 or np.max(top-bases)>4.:continue
+        # Surrounding main-roof observations must exist on each side.
+        w,s,e,n=bounds
+        side=np.array([[(w+e)/2,s-cell],[(w+e)/2,n+cell],[w-cell,(s+n)/2],[e+cell,(s+n)/2]])
+        low=samples[np.isfinite(z)&(np.abs(samples[:,2]-z)<=.35)]
+        if len(low)<12 or np.any(cKDTree(low[:,:2]).query(side)[0]>max(.5,1.5*cell)):continue
+        if any(poly.intersects(box(*d["bounds_xy_m"])) for d in details):continue
+        details.append({"bounds_xy_m":[float(v) for v in bounds],"top_z_m":top,
+                        "training_support_bins":len(group),"training_top_p90_m":p90,
+                        "class":"unknown-compact-roof-upstand"})
+        if len(details)>8:return []
+    if sum(box(*d["bounds_xy_m"]).area for d in details)>.12*footprint.area:return []
+    return details
+
+def validate_compound(test,base,details,origin,cell):
+    _,samples,keys=spatial_bins(test,origin,cell)
+    ids=detail_membership(samples[:,:2],details)
+    error=samples[:,2]-compound_heights(base,samples[:,:2],details)
+    if not np.isfinite(error).all():return None
+    def score(mask):
+        return {"bins":int(mask.sum()),"rmse_m":float(np.sqrt(np.mean(error[mask]**2)))} if mask.any() else {"bins":0,"rmse_m":None}
+    roof=score(ids<0);parts=[score(ids==i) for i in range(len(details))]
+    if roof["bins"]<5 or roof["rmse_m"]>.35:return None
+    if any(p["bins"]<2 or p["rmse_m"]>.35 for p in parts):return None
+    if np.sqrt(np.mean(error**2))>.35:return None
+    return {"roof":roof,"details":parts,"all_rmse_m":float(np.sqrt(np.mean(error**2))),
+            "split":"spatial-bin-mod5-held-out-before-proposal"}
+
+def detail_geometry(shell,details):
+    """Top and vertical sides, with base attached to one planar roof patch.
+
+    Refuse a box crossing a nonplanar roof junction. No bottom faces,
+    thickness, or collision admission. Geometry is an inferred envelope.
+    """
+    from .reconstruction_completed_facade import ShellHeightSampler
+    try:sampler=ShellHeightSampler(shell)
+    except (ValueError,np.linalg.LinAlgError):return None
+    vertices=[];triangles=[]
+    for d in details:
+        w,s,e,n=d["bounds_xy_m"];poly=box(w,s,e,n)
+        corners=np.array([[w,s],[e,s],[e,n],[w,n]])
+        z=np.array([sampler.roof_at(x,y) for x,y in corners],float)
+        if not np.isfinite(z).all() or np.min(d["top_z_m"]-z)<.5:return None
+        slope=np.array([(z[1]-z[0])/(e-w),(z[3]-z[0])/(n-s)])
+        # Inspect intersections with every roof triangle in local coordinates.
+        from shapely.affinity import translate
+        local=translate(poly,xoff=-sampler.origin[0],yoff=-sampler.origin[1])
+        covered=0.
+        for i in sampler.tree.query(local):
+            part=local.intersection(sampler.polygons[i])
+            if part.area<=1e-10:continue
+            if not isinstance(part,Polygon):return None
+            covered+=part.area
+            for a,b in part.exterior.coords:
+                q=np.array([a,b])+sampler.origin
+                height=sampler.roof_at(*q)
+                if height is None or abs(height-(z[0]+(q-corners[0])@slope))>1e-4:return None
+        if abs(covered-poly.area)>1e-5*max(1.,poly.area):return None
+        j=len(vertices)
+        vertices.extend(np.column_stack((corners,z)).tolist())
+        vertices.extend(np.column_stack((corners,np.full(4,d["top_z_m"]))).tolist())
+        triangles.extend([[j+4,j+5,j+6],[j+4,j+6,j+7]])
+        for a in range(4):
+            b=(a+1)%4
+            triangles.extend([[j+a,j+b,j+b+4],[j+a,j+b+4,j+a+4]])
+    return {"vertices":vertices,"triangles":triangles}
+
+def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_cell,ground_at):
+    report={"status":"unresolved","method":"compound-roof-upstand",
+            "authority":"single-campaign-inferred-main-roof-and-unclassified-upstand"}
+    def reject(reason):return {**report,"reason":reason}
+    raw=np.asarray(raw,float)
+    if raw.ndim!=2 or raw.shape[1]!=3 or not np.isfinite(raw).all():raise ValueError("invalid roof detail points")
+    if len(raw)<50 or len(raw)>50_000:return reject("detail-point-budget")
+    if not np.isfinite(support_cell) or support_cell<=0:raise ValueError("invalid detail support scale")
+    origin=np.array([footprint.centroid.x,footprint.centroid.y])
+    keys=np.floor((raw[:,:2]-origin)/support_cell+1e-9).astype(np.int64)
+    holdout=(keys[:,0]+3*keys[:,1])%5==0
+    train,test=raw[~holdout],raw[holdout]
+    # Relaxed seed is a proposal ONLY. It is never exported or used as
+    # the acceptance metric. Final base refit uses original thresholds.
+    seed=fit_roof(train,footprint,cell=support_cell,max_rmse=.9,min_coverage=.4)
+    if seed.get("status")!="inferred":return reject("no-detail-seed")
+    details=propose_details(train,footprint,lambda a,b:height_at(seed,a,b),origin,support_cell)
+    if not details:return reject("no-compact-positive-component")
+    main=train[detail_membership(train[:,:2],details)<0]
+    model=fit_roof(main,footprint,cell=support_cell)
+    if model.get("status")!="inferred":return reject("detail-separated-main-fit-failed")
+    base=lambda a,b:height_at(model,a,b)
+    validation=validate_compound(test,base,details,origin,support_cell)
+    if validation is None:return reject("compound-spatial-holdout-failed")
+    report.update(detail_holdout=validation,detail_count=len(details))
+    result=structural_roof_preview(x,y,inside,surface,ground,footprint,model,
+        support_cell=support_cell,ground_at=ground_at,native_xyz=raw,detail_boxes=details)
+    if result["status"]!="preview-candidate":return {**result,**report,"reason":result.get("reason")}
+    geo=detail_geometry(result["shell"],details)
+    if geo is None:return reject("detail-base-not-planar-or-supported")
+    return {**result,**report,"status":"preview-candidate","details":{
+        "status":"candidate","authority":"inferred-compact-upstand-not-classified-chimney",
+        "collision_policy":"presentation-only","components":details,"geometry":geo,
+        "validation":validation}}
+
+def existing_shell_upstands(shell,footprint,raw,*,support_cell):
+    """Do not change an already exported shell. Detail-only holdout."""
+    from .reconstruction_completed_facade import ShellHeightSampler
+    raw=np.asarray(raw,float)
+    if len(raw)<50 or len(raw)>50_000:return {"status":"unresolved","reason":"detail-point-budget"}
+    try:sampler=ShellHeightSampler(shell)
+    except (ValueError,np.linalg.LinAlgError):return {"status":"unresolved","reason":"invalid-detail-shell"}
+    origin=np.array([footprint.centroid.x,footprint.centroid.y])
+    keys=np.floor((raw[:,:2]-origin)/support_cell+1e-9).astype(np.int64)
+    holdout=(keys[:,0]+3*keys[:,1])%5==0
+    details=propose_details(raw[~holdout],footprint,sampler.roof_at,origin,support_cell)
+    if not details:return {"status":"unresolved","reason":"no-compact-positive-component"}
+    validation=validate_compound(raw[holdout],sampler.roof_at,details,origin,support_cell)
+    if validation is None:return {"status":"unresolved","reason":"compound-spatial-holdout-failed"}
+    geo=detail_geometry(shell,details)
+    if geo is None:return {"status":"unresolved","reason":"detail-base-not-planar-or-supported"}
+    return {"status":"candidate","authority":"inferred-compact-upstand-not-classified-chimney",
+            "collision_policy":"presentation-only","components":details,"geometry":geo,
+            "validation":validation,"validation_limit":"existing-base-shell-fit-not-independent-of-holdout"}

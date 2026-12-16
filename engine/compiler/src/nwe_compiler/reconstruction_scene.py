@@ -179,6 +179,11 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
                 add("roof-edge:"+b["source_id"],geo,[(0,len(geo["triangles"]),rgb,authority,"building.roof")],
                     {"source_id":b["source_id"],"geometry_authority":detail["authority"],
                      "collision_policy":"presentation-only-original-shell-retained","footprint_reference":"unknown"})
+            upstand=b.get("roof_upstands",{})
+            if upstand.get("status")=="candidate":
+                geo=upstand["geometry"]
+                add("roof-upstand:"+b["source_id"],geo,[(0,len(geo["triangles"]),[145,145,145],"illustrative-neutral-upstand")],
+                    {"source_id":b["source_id"],"geometry_authority":upstand["authority"],"collision_policy":"presentation-only-original-shell-retained"})
     for p in sorted([] if (evidence_only or completed_preview) else candidate.get("tree_profiles_3d",[]),key=lambda p:p["crown_id"]):
         if p.get("temporal_check",{}).get("status") in ("potential-change","unverified"): continue
         envelope=crown_envelope(p,crown_sides)

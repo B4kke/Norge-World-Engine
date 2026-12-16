@@ -13,7 +13,7 @@ from .reconstruction_roof import fit_roof, height_at, roof_facets, closed_buildi
 
 
 def structural_roof_preview(x, y, inside, surface, ground, footprint, model, *,
-                            support_cell, ground_at, native_xyz=None):
+                            support_cell, ground_at, native_xyz=None, detail_boxes=None):
     report = {"status": "unresolved", "method": "supported-structural-roof",
               "authority": "single-source-structural-hypothesis-not-surveyed"}
     def reject(reason):
@@ -58,7 +58,14 @@ def structural_roof_preview(x, y, inside, surface, ground, footprint, model, *,
         report["support_basis"] = "native-photo-xyz-not-classified-roof"
         report["native_elevated_samples"] = len(raw)
     query = np.column_stack((x[inside], y[inside]))
-    tree = cKDTree(points)
+    support_points=points
+    if detail_boxes:
+        if native_xyz is None:raise ValueError("compound roof requires native observations")
+        from .reconstruction_roof_upstands import detail_membership,compound_heights
+        support_points=points[detail_membership(points,detail_boxes)<0]
+        if len(support_points)<20:return reject("insufficient-main-roof-support")
+        report["compound_detail_count"]=len(detail_boxes)
+    tree = cKDTree(support_points)
     distances = tree.query(query, k=1)[0]
     # A bounded structural model may bridge ordinary native spacing, never
     # arbitrary holes. Require 95% of the domain within one support cell
@@ -86,7 +93,7 @@ def structural_roof_preview(x, y, inside, surface, ground, footprint, model, *,
     # The fit's untouched spatial holdout remains the out-of-sample gate.
     # This additional residual audit is explicitly in-sample, against all
     # original occupied cells, not independent truth.
-    predicted = np.array([height_at(model, a, b) for a,b in points])
+    predicted = compound_heights(lambda a,b:height_at(model,a,b),points,detail_boxes) if detail_boxes else np.array([height_at(model, a, b) for a,b in points])
     residual = np.abs(predicted - observations)
     if not np.isfinite(residual).all():
         return reject("structural-observation-disagreement")
@@ -101,7 +108,8 @@ def structural_roof_preview(x, y, inside, surface, ground, footprint, model, *,
         report["residual_bins"] = len(bin_error)
         report["observed_residual_p90_m"] = float(np.quantile(bin_error,.9))
         # Preserve the original raster veto even when fitting native XYZ.
-        cell_pred = np.array([height_at(model,a,b) for a,b in zip(x[elevated],y[elevated])])
+        cell_xy=np.column_stack((x[elevated],y[elevated]))
+        cell_pred = compound_heights(lambda a,b:height_at(model,a,b),cell_xy,detail_boxes) if detail_boxes else np.array([height_at(model,a,b) for a,b in cell_xy])
         cell_error = np.abs(cell_pred-surface[elevated])
         if not np.isfinite(cell_error).all():
             return reject("structural-observation-disagreement")

@@ -391,3 +391,6 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 
 
 **NWE-RECON-30 (implemented experiment, CI pending):** G boundary-assisted closed-shell fallback with original interior gates; separately exported photo-supported roof edge strips; compare real G against F, unchanged primary ground and prior IDs. No assumed roof/wall reference, no invented thickness or chimney.
+
+
+**NWE-RECON-31 (implemented experiment, CI pending):** H compound compact roof upstands and recovery; compare H vs G, validate both surfaces with untouched spatial bins, preserve prior shells/ground, report unknown components and separate presentation mesh. No chimney classification without additional evidence.

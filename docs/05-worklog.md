@@ -815,3 +815,8 @@ Phase 29 all 7 workflows passed; 61 tests. Real 49744851830: 9,237 exterior retu
 Phase 30 review: require exterior-band support close to the proposed strip edge in every tangential bin; rename width as supported strip hypothesis, not a surveyed lower bound. G now also compares exact vertex/triangle hashes of all previously exported F shells. No claim of engineering/load-bearing design. CI pending.
 
 Fixture review: synthetic exterior returns now explicitly include samples near each tested strip boundary (0.5/0.75/1m), consistent with the tightened support rule. This is synthetic evidence only.
+
+
+## 2026-12-16 — FORGE phase 31: hierarchical compact roof upstands
+
+Phase 30 synthetic CI passed; real G queued at start. H uses a proposal-only relaxed seed on development spatial bins, compact positive residual components, bounded rectangle/height/area, surrounding main-roof support, strict original base refit and a separate mod-5 spatial holdout of both main roof and each top. Full raw and original raster residual gates evaluate the compound surface; distance support is from main roof points only. No removed source points, no threshold relaxation for final acceptance, no mutation of prior shells/ground. Existing photo-selected shell can receive separately validated detail hypotheses with explicit non-independent base caveat. Export top/side surfaces only if base is planar across actual shell triangles; unknown upstand, not classified chimney, no collision/structural admission. H compares exact G shell hashes and reports detail counts. Axis-aligned compact geometry and conservative limits experimental, likely sparse data rejections; no real gain claimed. New synthetic fixtures and CI pending.
