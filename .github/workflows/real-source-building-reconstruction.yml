@@ -65,8 +65,20 @@ jobs:
           gh run download "$REPLAY_RUN_ID" --repo "$GITHUB_REPOSITORY" --name real-building-reconstruction-evidence --dir "$RUNNER_TEMP/nwe-baseline-evidence"
       - name: Compile source-backed closed building previews
         run: |
-          replay=(--extended)
-          if [[ -d "$RUNNER_TEMP/nwe-baseline-evidence" ]]; then replay=(--osm-replay "$RUNNER_TEMP/nwe-baseline-evidence"); fi
+          replay=(--extended --control-halo 40)
+          if [[ -d "$RUNNER_TEMP/nwe-baseline-evidence" ]]; then
+            halo=$(python - "$RUNNER_TEMP/nwe-baseline-evidence" <<'PY'
+          import json,sys
+          from pathlib import Path
+          reports=[json.loads(p.read_text()) for p in Path(sys.argv[1]).glob("*/area-report.json")]
+          if len(reports)!=2 or any(r.get("execution_status")!="complete" for r in reports):raise ValueError("incomplete baseline")
+          halos={r.get("control_halo_m",12) for r in reports}
+          if len(halos)!=1:raise ValueError("inconsistent baseline control halo")
+          print(halos.pop())
+          PY
+            )
+            replay=(--extended --control-halo "$halo" --osm-replay "$RUNNER_TEMP/nwe-baseline-evidence")
+          fi
           python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/nannestad-sentrum-kartverket-1km.zip" "$RUNNER_TEMP/nwe-releases/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence" "${replay[@]}"
       - name: Verify unchanged geometry and report measured timing
         if: github.event_name == 'workflow_dispatch' && inputs.replay_run_id != ''
@@ -95,7 +107,7 @@ jobs:
               a,b=map(lambda p:json.loads(p.read_text()),(p,q))
               for key in ("grid","buildings","metrics"):
                   if clean(a[key])!=clean(b[key]):raise ValueError("unexpected candidate change: "+str(q)+" "+key)
-              for suffix in (".glb","-material-ready.glb"):
+              for suffix in (".glb","-material-ready.glb","-construction.glb"):
                   x=p.with_name(p.name.replace("-candidate.json",suffix))
                   y=q.with_name(q.name.replace("-candidate.json",suffix))
                   if x.exists()!=y.exists() or (x.exists() and glb(x)!=glb(y)):
