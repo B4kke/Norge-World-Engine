@@ -194,3 +194,14 @@ Independent content review: opacity audit previously converted RGBA to RGB and c
 - Rendered `?place=torg&graphics=high` and `?place=teievegen&graphics=high`: both show terrain, roads, buildings, vegetation and the full UI. The UI lists all places and controls. Waiting for document load is not enough because the app runs its own 15-step loader; wait for `Laster spillkoden` to disappear.
 - Screenshots are in `/tmp/opencode-browser-*` and stay outside Git.
 - Limits: WebGL2 only in this environment, no WebGPU comparison, no frame-time or GPU-memory capture, and the screenshots are 960 px at JPEG quality 60. No code was changed.
+
+## 2026-12-16 • WebGPU/WebGL2 rendering investigation on the RTX 2080 Super
+
+- Hardware: NVIDIA GeForce RTX 2080 Super, 8,192 MiB, driver 620.73.04; Chrome 159.0.8154.58; the in-app browser is Electron/Chrome 152.
+- In-app browser: `navigator.gpu` is absent (no WebGPU), WebGL2 works. The viewer rendered `?place=torg` and `?place=teievegen` at `graphics=high` with backend WebGL2 and no console errors.
+- Stock Chrome via CDP: WebGPU adapter and device were obtained from NVIDIA Turing (2080 Super) only with `--enable-unsafe-webgpu --enable-features=Vulkan`. Default Chrome exposes no WebGL in this setup; `--use-angle=gl` gives WebGL2 on the Intel UHD iGPU (Mesa), not the NVIDIA card.
+- With `--use-angle=gl` the viewer loads in headed Chrome: `renderer=webgl2&graphics=high` logs `Nannestad WebGL2` and renders (mean RGB 119.6/118.1/128.7).
+- WebGPU: `renderer=webgpu` logs `Nannestad WebGPU`, but `graphics=high` and `graphics=balanced` end in `THREE.WebGPURenderer: WebGPU Device Lost: vkAllocateMemory failed with VK_ERROR_OUT_OF_DEVICE_MEMORY` (Dawn/Vulkan). `graphics=low` initializes without an error, but CDP screenshots stay black (mean RGB 6.9/11.5/15.2 after 12 s) against WebGL2 low (117.0/122.5/130.9), so no visible WebGPU frame is proven.
+- Profiles: low shadow 512, anisotropy 2, DPR 1; balanced 1024/4/1.5; high 2048/8/2; ultra 4096/16/2.5. Failing already at balanced points at texture/material residency rather than the shadow map alone - this is an inference, not a per-resource measurement.
+- No repository code was changed. The Vite server was stopped and the temporary `node_modules` symlink removed; screenshots and CDP scripts are in `/tmp/opencode/render` and `/tmp/opencode`.
+- Limits: WebGPU output could not be visually verified; no per-resource VRAM measurement; the WebGL path ran on the Intel iGPU and WebGPU on the NVIDIA card; the WebGPU flags are non-default.
