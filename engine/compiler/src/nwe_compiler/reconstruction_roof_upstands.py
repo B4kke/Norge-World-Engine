@@ -38,14 +38,29 @@ def compound_heights(base,xy,details):
     for i,d in enumerate(details):z[ids==i]=d["top_z_m"]
     return z
 
-def propose_details(train,footprint,base,origin,cell):
-    _,samples,keys=spatial_bins(train,origin,cell)
-    if len(samples)<16:return []
+def propose_details(train,footprint,base,origin,cell,*,diagnostics=None):
+    raw_keys,samples,keys=spatial_bins(train,origin,cell)
+    diag=diagnostics if diagnostics is not None else {}
+    diag.update(training_points=len(train),training_bins=len(samples),rejected_components={})
+    def rejected(reason):
+        counts=diag['rejected_components'];counts[reason]=counts.get(reason,0)+1
+    if len(samples)<16:
+        diag['proposal_stop']='insufficient-training-bins';return []
     z=np.array([base(x,y) for x,y in samples[:,:2]],float)
     high=np.isfinite(z)&(samples[:,2]-z>=.55)&(samples[:,2]-z<=4.)
+    # Compare native positive returns with median-bin evidence, without
+    # changing proposals or letting training observations enter the holdout.
+    if diagnostics is not None:
+        raw_z=np.array([base(x,y) for x,y in train[:,:2]],float)
+        raw_high=np.isfinite(raw_z)&(train[:,2]-raw_z>=.55)&(train[:,2]-raw_z<=4.)
+        positive_keys={tuple(k) for k in raw_keys[raw_high]}
+        median_keys={tuple(k) for k in keys[high]}
+        diag.update(raw_positive_points=int(raw_high.sum()),raw_positive_bins=len(positive_keys),
+                    median_positive_bins=len(median_keys),positive_bins_lost_to_median=len(positive_keys-median_keys))
     points={tuple(k):p for k,p in zip(keys[high],samples[high])}
     remaining=set(points);details=[]
-    if len(remaining)>2000:return []
+    if len(remaining)>2000:
+        diag['proposal_stop']='positive-bin-budget';return []
     while remaining:
         root=min(remaining);remaining.remove(root);stack=[root];group=[root]
         while stack:
@@ -55,31 +70,34 @@ def propose_details(train,footprint,base,origin,cell):
                     k=(x+dx,y+dy)
                     if k in remaining:
                         remaining.remove(k);stack.append(k);group.append(k)
-        if len(group)<4:continue
+        if len(group)<4:rejected('too-few-component-bins');continue
         k=np.array(group);lo=k.min(axis=0);hi=k.max(axis=0)+1
         span=(hi-lo)*cell;area=float(np.prod(span))
-        if np.min(span)<.3 or np.max(span)>2. or area>4. or area>.08*footprint.area:continue
-        if len(group)/np.prod(hi-lo)<.55:continue
+        if np.min(span)<.3 or np.max(span)>2. or area>4. or area>.08*footprint.area:rejected('component-size');continue
+        if len(group)/np.prod(hi-lo)<.55:rejected('component-fill');continue
         bounds=[*(origin+lo*cell),*(origin+hi*cell)]
         poly=box(*bounds)
-        if not footprint.buffer(-.15).covers(poly):continue
+        if not footprint.buffer(-.15).covers(poly):rejected('footprint-margin');continue
         top=float(np.median([points[a][2] for a in group]))
         p90=float(np.quantile([abs(points[a][2]-top) for a in group],.9))
-        if p90>.25:continue
+        if p90>.25:rejected('top-nonplanar');continue
         corners=list(poly.exterior.coords)[:-1]
         bases=np.array([base(x,y) for x,y in corners],float)
-        if not np.isfinite(bases).all() or np.min(top-bases)<.5 or np.max(top-bases)>4.:continue
+        if not np.isfinite(bases).all() or np.min(top-bases)<.5 or np.max(top-bases)>4.:rejected('base-clearance');continue
         # Surrounding main-roof observations must exist on each side.
         w,s,e,n=bounds
         side=np.array([[(w+e)/2,s-cell],[(w+e)/2,n+cell],[w-cell,(s+n)/2],[e+cell,(s+n)/2]])
         low=samples[np.isfinite(z)&(np.abs(samples[:,2]-z)<=.35)]
-        if len(low)<12 or np.any(cKDTree(low[:,:2]).query(side)[0]>max(.5,1.5*cell)):continue
-        if any(poly.intersects(box(*d["bounds_xy_m"])) for d in details):continue
+        if len(low)<12 or np.any(cKDTree(low[:,:2]).query(side)[0]>max(.5,1.5*cell)):rejected('surrounding-roof-support');continue
+        if any(poly.intersects(box(*d["bounds_xy_m"])) for d in details):rejected('overlapping-component');continue
         details.append({"bounds_xy_m":[float(v) for v in bounds],"top_z_m":top,
                         "training_support_bins":len(group),"training_top_p90_m":p90,
                         "class":"unknown-compact-roof-upstand"})
-        if len(details)>8:return []
-    if sum(box(*d["bounds_xy_m"]).area for d in details)>.12*footprint.area:return []
+        if len(details)>8:
+            diag['proposal_stop']='component-count-budget';return []
+    if sum(box(*d["bounds_xy_m"]).area for d in details)>.12*footprint.area:
+        diag['proposal_stop']='total-component-area-budget';return []
+    diag['proposed_components']=len(details)
     return details
 
 
@@ -102,7 +120,7 @@ def footprint_frame(footprint):
     return origin,basis
 
 
-def propose_oriented_details(train,footprint,base,cell):
+def propose_oriented_details(train,footprint,base,cell,*,diagnostics=None):
     """Use the footprint-aligned frame only for proposal geometry.
 
     The original world-coordinate outer spatial split remains untouched.
@@ -110,7 +128,9 @@ def propose_oriented_details(train,footprint,base,cell):
     """
     from shapely.affinity import affine_transform
     frame=footprint_frame(footprint)
-    if frame is None:return []
+    if frame is None:
+        if diagnostics is not None:diagnostics['proposal_stop']='no-distinct-footprint-frame'
+        return []
     origin,basis=frame
     shift=-origin@basis
     local_footprint=affine_transform(footprint,[basis[0,0],basis[1,0],
@@ -119,13 +139,15 @@ def propose_oriented_details(train,footprint,base,cell):
     def local_base(x,y):
         q=np.array([x,y])@basis.T+origin
         return base(*q)
-    proposals=propose_details(local_train,local_footprint,local_base,np.zeros(2),cell)
+    proposals=propose_details(local_train,local_footprint,local_base,np.zeros(2),cell,diagnostics=diagnostics)
     details=[]
     for d in proposals:
         w,s,e,n=d["bounds_xy_m"]
         corners=np.array([[w,s],[e,s],[e,n],[w,n]])@basis.T+origin
         poly=Polygon(corners)
-        if not footprint.buffer(-.15).covers(poly):return []
+        if not footprint.buffer(-.15).covers(poly):
+            if diagnostics is not None:diagnostics['proposal_stop']='world-footprint-margin'
+            return []
         detail={k:v for k,v in d.items() if k!="bounds_xy_m"}
         detail.update(local_bounds_m=[w,s,e,n],frame_origin_xy_m=origin.tolist(),
             frame_basis=basis.tolist(),corners_xy_m=corners.tolist(),
@@ -211,8 +233,9 @@ def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_ce
     seed=fit_roof(train,footprint,cell=support_cell,max_rmse=.9,min_coverage=.4)
     if seed.get("status")!="inferred":return reject("no-detail-seed")
     seed_base=lambda a,b:height_at(seed,a,b)
-    details=(propose_oriented_details(train,footprint,seed_base,support_cell) if oriented else
-             propose_details(train,footprint,seed_base,origin,support_cell))
+    diag={};report['proposal_diagnostics']=diag
+    details=(propose_oriented_details(train,footprint,seed_base,support_cell,diagnostics=diag) if oriented else
+             propose_details(train,footprint,seed_base,origin,support_cell,diagnostics=diag))
     if not details:return reject("no-compact-positive-component")
     main=train[detail_membership(train[:,:2],details)<0]
     model=fit_roof(main,footprint,cell=support_cell)
@@ -235,7 +258,7 @@ def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_ce
     return {**result,**report,"status":"preview-candidate","details":{
         "status":"candidate","authority":"inferred-compact-upstand-not-classified-chimney",
         "collision_policy":"presentation-only","components":details,"geometry":geo,
-        "validation":validation,**({"attachment":attachment} if piecewise else {})}}
+        "validation":validation,"proposal_diagnostics":diag,**({"attachment":attachment} if piecewise else {})}}
 
 def existing_shell_upstands(shell,footprint,raw,*,support_cell,oriented=False,piecewise=False):
     """Do not change an already exported shell. Detail-only holdout."""
@@ -247,19 +270,21 @@ def existing_shell_upstands(shell,footprint,raw,*,support_cell,oriented=False,pi
     origin=np.array([footprint.centroid.x,footprint.centroid.y])
     keys=np.floor((raw[:,:2]-origin)/support_cell+1e-9).astype(np.int64)
     holdout=(keys[:,0]+3*keys[:,1])%5==0
-    details=(propose_oriented_details(raw[~holdout],footprint,sampler.roof_at,support_cell) if oriented else
-             propose_details(raw[~holdout],footprint,sampler.roof_at,origin,support_cell))
-    if not details:return {"status":"unresolved","reason":"no-compact-positive-component"}
+    diag={}
+    def reject(reason):return {"status":"unresolved","reason":reason,"proposal_diagnostics":diag}
+    details=(propose_oriented_details(raw[~holdout],footprint,sampler.roof_at,support_cell,diagnostics=diag) if oriented else
+             propose_details(raw[~holdout],footprint,sampler.roof_at,origin,support_cell,diagnostics=diag))
+    if not details:return reject("no-compact-positive-component")
     validation=validate_compound(raw[holdout],sampler.roof_at,details,origin,support_cell)
-    if validation is None:return {"status":"unresolved","reason":"compound-spatial-holdout-failed"}
+    if validation is None:return reject("compound-spatial-holdout-failed")
     geo=detail_geometry(shell,details)
     attachment="planar"
     if geo is None and piecewise:
         from .reconstruction_roof_attachment import piecewise_upstand_geometry
         geo=piecewise_upstand_geometry(shell,details)
         attachment="piecewise-roof"
-    if geo is None:return {"status":"unresolved","reason":"detail-base-not-planar-or-supported"}
+    if geo is None:return reject("detail-base-not-planar-or-supported")
     return {"status":"candidate","authority":"inferred-compact-upstand-not-classified-chimney",
             "collision_policy":"presentation-only","components":details,"geometry":geo,
-            "validation":validation,"validation_limit":"existing-base-shell-fit-not-independent-of-holdout",
+            "validation":validation,"proposal_diagnostics":diag,"validation_limit":"existing-base-shell-fit-not-independent-of-holdout",
             **({"attachment":attachment} if piecewise else {})}
