@@ -153,3 +153,9 @@ At `af5620d`; the adapter was revised by the independent integration review abov
 - Quantitative check of the central image crop (luminance stddev, bound vs unbound): close-up 12.91 vs 1.11, overview 29.87 vs 19.38. The bound brick texture is actually visible; the unbound neutral material is nearly flat.
 - Images are at `/tmp/opencode/render` and stay outside Git. This is presentation evidence from Blender, not a LUMEN/browser match, not GPU timing or VRAM, and not a photorealism claim.
 - Rerun after the independent review commit `39daf19` with the corrected adapter (head `448b6e1`; `rfc8785` 0.1.4 taken from the existing uv cache on `PYTHONPATH`, nothing installed): 6 bound models, 12 illustrative bindings, 6 unknown floors, 48 embedded maps, 0 errors. The bound Nannestad F render again shows the texture (central-crop stddev: close-up 12.89 vs 1.11 unbound; overview 30.29 vs 19.38).
+
+## 2026-12-16 • Map mode and channel semantics across the 229 materials
+
+- Added `surface_map_semantics.py` (`nwe.surface.map-semantics/1`): it opens every registry variant header and checks the actual storage mode and channel count against the role, plus the recorded color space, recorded pixel dimensions, and whether one material shares a payload between base color and normal.
+- Result on the verified library: 2,515 variants, 0 errors, 0 reviews. Base color is RGB in all 458 variants; normal GL 458 RGB and normal DX 229 RGB; height 458 L, metallic 64 L, opacity 28 L; roughness 454 L + 4 RGB; AO 360 L + 2 RGB. No shared base/normal payload, no color-space mismatch and no pixel mismatch.
+- 8/8 new tests pass. Limits: header mode only - this does not prove sRGB encoding, mipmap chains, channel *content* (for example whether roughness really sits in R), visual quality or GPU cost.

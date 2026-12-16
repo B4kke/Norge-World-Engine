@@ -124,6 +124,17 @@ geographic truth; LUMEN never receives a renderer object from the registry.
 - 33,221,683,324 B GPU-residency bound (largest variant, full mips).
 - Validator: 0 errors.
 
+### Map semantics (2,515 variants)
+
+`surface_map_semantics.py` opens every variant header and checks its storage
+mode and channel count against the role: 2,515 variants across 229 materials, 0
+errors, 0 reviews. Base color is RGB in all 458 variants; GL and DX normals are
+RGB (458 and 229); height, metallic and opacity are single-channel; roughness is
+single-channel except 4 RGB files and AO is single-channel except 2 RGB files
+(both allowed for scalar data). No variant has a mismatched color space or
+recorded pixel size, and no material shares one payload between base color and
+normal. This checks storage semantics, not visual quality or mipmaps.
+
 ### Physical scale calibration (174 undeclared)
 
 Provider metadata was exhausted first: 55 declared sizes match the provider
