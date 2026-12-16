@@ -580,3 +580,6 @@ Run junction fixture and exact-head coupled map test. Review long waits and actu
 
 ### NPC-CONTINUING-ROUTES-17 — candidate
 Compare continuing/network/fixed terminals and waits in real-map coupled CI; preserve finite-route safety and verify route-extension fixture. Investigate pedestrian wait causes separately; no claim of all deadlocks eliminated.
+
+### NPC-EXIT-SPACE-18 — candidate
+Inspect exitBlockedTicks and network/fixed terminals in mapped coupled CI; tune only with evidence. Verify long pedestrian waits separately, maintain existing integrity gates.

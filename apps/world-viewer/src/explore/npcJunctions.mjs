@@ -1,3 +1,4 @@
+import {box,overlap} from './vehicleContact.mjs';
 // Conservative conflict-zone admission for network junctions. Not a
 // right-of-way classifier: arrival order is a simulation fallback.
 export function junctionReservations(){
@@ -61,6 +62,26 @@ export function approachReady(actor,body,stop,actors,bodies){
     const lateral=Math.abs(dx*body.fz-dz*body.fx);
     if(lead>0&&lead-b.halfLength<=remaining+.5&&lateral<1.6&&
        b.fx*body.fx+b.fz*body.fz>.65)return false;
+  }
+  return true;
+}
+
+// Check that the complete body can leave the conflict zone. This is a
+// conservative simulation guard, not a classification of legal priority.
+// Use oriented rectangles on the outgoing route, not a radial exclusion.
+export function exitSpaceClear(actor,body,zoneExit,bodies,playerBox=null){
+  const path=actor.path,clearAt=zoneExit+body.halfLength+.5;
+  if(!Number.isFinite(clearAt)||clearAt>path.length)return false;
+  const end=Math.min(path.length,clearAt+2);
+  for(const m of [clearAt,(clearAt+end)/2,end]){
+    const p=path.pose(m,0,actor.coach?3:1.6);
+    if(![p.x,p.z,p.yaw].every(Number.isFinite))return false;
+    const space=box(p.x,p.z,p.yaw,body.halfLength+.75,body.halfWidth+.08);
+    if(playerBox&&overlap(space,playerBox))return false;
+    for(const other of bodies){
+      if(other.id===actor.id)continue;
+      if(overlap(space,other))return false;
+    }
   }
   return true;
 }

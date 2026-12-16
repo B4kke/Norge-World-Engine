@@ -4,6 +4,8 @@ import {createTrafficSimulation} from './src/explore/trafficSimulation.mjs';
 import {npcVehicle,npcState} from './src/explore/npcMotion.mjs';
 import {stressCitizens} from './src/explore/citizenStress.mjs';
 import {buildRoadNetwork,networkTrips} from './src/explore/roadNetwork.mjs';
+import {exitSpaceClear} from './src/explore/npcJunctions.mjs';
+import {box,overlap} from './src/explore/vehicleContact.mjs';
 function testActor(path,id,m=0,coach=false){
   path.bumps??=[];
   const vehicleId=coach?'city-bus':'hot-hatchback';
@@ -44,3 +46,28 @@ assert.ok(loopResult.traffic.routeExtensions>=1);
 assert.ok(loopResult.traffic.travelled>450,'must drive beyond one circuit');
 assert.equal(loopResult.traffic.continuingActors,1);
 console.log('NPC_COUPLED_CONTINUING_ROUTE',JSON.stringify(loopResult.traffic));
+
+// An obstructed eastbound exit must not consume the junction reservation.
+// An independently clear northbound approach can still go through.
+const eastQueue=testActor(east,4,5),northQueue=testActor(north,5,5);
+const blockedJunction=createTrafficSimulation({actors:[eastQueue,northQueue],driving:[east,north]});
+const obstruction=box(16,0,Math.PI/2,2.35,.98);
+assert.equal(exitSpaceClear(eastQueue,{id:eastQueue.id,halfLength:2.35,halfWidth:.98},52,[],obstruction),false);
+assert.equal(exitSpaceClear(northQueue,{id:northQueue.id,halfLength:2.35,halfWidth:.98},52,[],obstruction),true);
+const driver={mode:'drive',x:16,z:0,yaw:Math.PI/2,speed:0};
+let contacts=0;
+for(let i=0;i<30*20;i++){
+  blockedJunction.advance(1/30,driver,obstruction);
+  const [a,b]=blockedJunction.contacts();
+  if(overlap(a,b)||overlap(a,obstruction)||overlap(b,obstruction))contacts++;
+}
+assert.ok(eastQueue.m<45,'blocked exit must hold before junction');
+assert.ok(northQueue.m>55,'clear approach should not be starved');
+assert.ok(blockedJunction.stats().exitBlockedTicks>0);
+for(let i=0;i<30*30;i++){
+  blockedJunction.advance(1/30);
+  if(overlap(...blockedJunction.contacts()))contacts++;
+}
+assert.equal(contacts,0);
+assert.equal(blockedJunction.stats().terminal,2,'both routes finish when exit clears');
+console.log('NPC_COUPLED_EXIT_QUEUE',JSON.stringify(blockedJunction.stats()));

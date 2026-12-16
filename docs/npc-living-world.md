@@ -174,3 +174,5 @@ Side-by-side refuge candidate: bounded lateral preference away from a waiting pe
 Shared trafficSimulation/trafficRoute modules are used by viewer and headless coupled tests. Vehicle step executes before pedestrian step; sampled contact counts and queue waits exposed. Actual-map fixture uses synthetic vehicles and flat terrain, no scene colliders. Runtime rendering remains separate.
 
 Network trip planner prunes non-backtracking dead-end branches for continuing-trip selection. Directed cycle revisits are permitted within bounded route chunks. Finite routes remain supported but are lower-priority seeds; terminal reason split into network/fixed counts and route extensions. No invented U-turn or access permission.
+
+Exit-space admission tests a vehicle's oriented footprint beyond the conflict zone before granting an approach reservation, allowing an independent clear exit to proceed. Already occupying actors can clear. No invented road extension, U-turn, or legal priority claim.
