@@ -86,6 +86,15 @@ def choose_window(bounds,features,occupied):
     if not winner[0]:return None
     return winner[4],winner[5],winner[0]
 
+def expand_control_window(selection_bounds, release_bounds, control_halo):
+    """Keep the historically selected core/ownership; expand only context."""
+    if not math.isfinite(control_halo) or control_halo<HALO or control_halo>80 or control_halo%1:
+        raise ValueError("control halo must be an integer from 12 to 80 m")
+    w,s,e,n=selection_bounds;rw,rs,re,rn=release_bounds
+    extra=control_halo-HALO
+    return (max(rw,w-extra),max(rs,s-extra),min(re,e+extra),min(rn,n+extra))
+
+
 def source_record(key,layer,path):
     project=layer["project"]
     year=2015 if project in (416,417) else 2022
@@ -160,7 +169,7 @@ def replay_osm_snapshot(replay,archive_sha,request_url):
     if sha256_bytes(raw)!=prior["osm"]["raw_sha256"]:raise ValueError("replay OSM digest mismatch")
     return raw
 
-def probe(archive,output,*,osm_replay=None,extended=False):
+def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO):
     with TemporaryDirectory() as temp,zipfile.ZipFile(archive) as z:
         root=Path(temp)
         m,files=extract_release_layers(z,root)
@@ -182,7 +191,8 @@ def probe(archive,output,*,osm_replay=None,extended=False):
         report={"archive":archive.name,"archive_sha256":digest(archive),"status":"EXPERIMENT_ONLY",
             "osm":{"request_url":acquired.contract.request_url,"raw_sha256":acquired.raw_sha256,
                    "license":"ODbL-1.0","attribution":"© OpenStreetMap contributors","normalized_count":len(features),"skipped":skipped},
-            "sampling":"one preselected 200m core per available photo campaign; 12m halo; not a census",
+            "sampling":"one preselected 200m core per available photo campaign; fixed 12m selection halo; expanded analysis context; not a census",
+            "control_halo_m":control_halo,
             "samples":[],"execution_status":"in-progress","osm_replayed":replay is not None}
         (output/"osm-source.json").write_bytes(acquired.raw_bytes)
         checkpoint(output/"area-report.json",report)
@@ -193,7 +203,8 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                 report["samples"].append({"photo":photo,"status":"no-footprint-photo-support"})
                 checkpoint(output/"area-report.json",report)
                 continue
-            (w,s,e,n),owned,score=selected
+            selection_bounds,owned,score=selected
+            w,s,e,n=expand_control_window(selection_bounds,bounds,control_halo)
             grid=Grid(w,n,CELL,round((e-w)/CELL),round((n-s)/CELL))
             # Include neighboring outlines in halo to constrain context,
             # but only export/evaluate objects owned by this core.
@@ -211,7 +222,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                 "sources":source_map,"nominal_point_densities_m2":densities,
                 "complete_building_previews":True,"adaptive_building_foundations":True,
                 "adaptive_roof_edges":True,"segmented_roof_previews":True}
-            sample={"photo":photo,"grid":grid.__dict__,"photo_supported_centroids":score,"owned_count":len(owned),"variants":{}}
+            sample={"photo":photo,"grid":grid.__dict__,"selection_bounds":list(selection_bounds),"owned_ids":sorted(ownership),"photo_supported_centroids":score,"owned_count":len(owned),"variants":{}}
             report["samples"].append(sample)
             checkpoint(output/"area-report.json",report)
             target=output/photo;target.mkdir()
@@ -371,7 +382,8 @@ def main():
     p.add_argument("archives",nargs="+",type=Path);p.add_argument("--output",required=True,type=Path)
     p.add_argument("--osm-replay",type=Path,help="Prior evidence directory with exact OSM snapshot and archive binding; no map API request")
     p.add_argument("--extended",action="store_true",help="D: temporal policy; E: structural roof fallback; F: native photo XYZ fallback; K: independent secondary DOM proposal")
+    p.add_argument("--control-halo",type=int,default=int(HALO),help="Analysis context in metres; selection/ownership retain original 12 m halo")
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
-    reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay,extended=a.extended) for archive in a.archives]
+    reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay,extended=a.extended,control_halo=a.control_halo) for archive in a.archives]
     (a.output/"report.json").write_text(json.dumps({"status":"EXPERIMENT_ONLY","areas":reports},indent=2,allow_nan=False)+"\n")
 if __name__=="__main__":main()
