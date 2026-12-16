@@ -394,3 +394,6 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 
 
 **NWE-RECON-31 (implemented experiment, CI pending):** H compound compact roof upstands and recovery; compare H vs G, validate both surfaces with untouched spatial bins, preserve prior shells/ground, report unknown components and separate presentation mesh. No chimney classification without additional evidence.
+
+
+**NWE-RECON-32 (experiment, CI pending):** I footprint-relative rotated compact upstands, H-preserving fallback; world-coordinate holdout, compound raster validation, exact prior shell hashes and ground. Inspect G/H/I real results and rejection breakdown before promotion.

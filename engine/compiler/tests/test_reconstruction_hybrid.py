@@ -697,4 +697,41 @@ class RoofUpstandTests(unittest.TestCase):
         from nwe_compiler.reconstruction_roof_upstands import validate_compound
         self.assertIsNone(validate_compound(np.empty((0,3)),lambda a,b:106.,[],np.array([4.,3.]),.25))
 
+
+class OrientedRoofUpstandTests(unittest.TestCase):
+    def test_rotated_component_membership_and_sloped_attachment(self):
+        from shapely.geometry import Polygon
+        from nwe_compiler.reconstruction_roof import closed_building_shell
+        from nwe_compiler.reconstruction_roof_upstands import (
+            propose_oriented_details,detail_membership,detail_geometry,validate_compound)
+        theta=np.deg2rad(33.);u=np.array([np.cos(theta),np.sin(theta)])
+        basis=np.column_stack((u,[-u[1],u[0]]));origin=np.array([600000.,6660000.])
+        def world(q):return np.asarray(q)@basis.T+origin
+        corners=world([[-5,-4],[5,-4],[5,4],[-5,4]])
+        p=Polygon(corners)
+        def base(a,b):return 106.+.2*((np.array([a,b])-origin)@basis)[0]
+        # Dense synthetic returns permit rotated bins; this is not a claim
+        # that the real 4 pts/m² campaign resolves these details.
+        x,y=np.meshgrid(np.arange(-4.95,5,.1),np.arange(-3.95,4,.1))
+        xy=world(np.column_stack((x.ravel(),y.ravel())))
+        raised=(x.ravel()>=-.75)&(x.ravel()<.75)&(y.ravel()>=-.5)&(y.ravel()<.5)
+        z=np.where(raised,108.,106.+.2*x.ravel())
+        raw=np.column_stack((xy,z));cell=.25
+        keys=np.floor((xy-origin)/cell+1e-9).astype(np.int64)
+        holdout=(keys[:,0]+3*keys[:,1])%5==0
+        details=propose_oriented_details(raw[~holdout],p,base,cell)
+        self.assertEqual(len(details),1,details)
+        self.assertEqual(details[0]["proposal_frame"],"footprint-aligned")
+        self.assertEqual(detail_membership(world([[0,0],[2,2]]),details).tolist(),[0,-1])
+        self.assertIsNotNone(validate_compound(raw[holdout],base,details,origin,cell))
+        roof=np.column_stack((corners,[base(*q) for q in corners])).tolist()
+        shell=closed_building_shell([[roof[i] for i in (0,1,2)],[roof[i] for i in (0,2,3)]],lambda a,b:100.)
+        geo=detail_geometry(shell,details)
+        self.assertIsNotNone(geo)
+        self.assertEqual(len(geo["triangles"]),10)
+        np.testing.assert_allclose([v[2] for v in geo["vertices"][:4]],[base(*v[:2]) for v in geo["vertices"][:4]],atol=1e-5)
+        wrong=raw[holdout].copy()
+        wrong[detail_membership(wrong[:,:2],details)>=0,2]+=1.
+        self.assertIsNone(validate_compound(wrong,base,details,origin,cell))
+
 if __name__=="__main__": unittest.main()

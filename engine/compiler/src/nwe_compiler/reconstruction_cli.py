@@ -553,9 +553,18 @@ def compile_candidate(manifest, root, *, grid_output=None):
             if shell.get("status")=="candidate":
                 if selected=="photogeometry":
                     record["roof_upstands"]=existing_shell_upstands(shell,geom,raw,support_cell=photo_support)
+                    if manifest.get("oriented_roof_upstands") is True and record["roof_upstands"]["status"]!="candidate":
+                        oriented=existing_shell_upstands(shell,geom,raw,support_cell=photo_support,oriented=True)
+                        if oriented["status"]=="candidate":record["roof_upstands"]=oriented
+                        else:record["oriented_upstand_attempt"]=oriented
             else:
                 attempt=compact_upstand_preview(x,y,inside,roof_sources["photogeometry"][r0:r1,c0:c1],
                     ground["height"][r0:r1,c0:c1],geom,raw,support_cell=photo_support,ground_at=ground_at)
+                if manifest.get("oriented_roof_upstands") is True and attempt["status"]!="preview-candidate":
+                    oriented=compact_upstand_preview(x,y,inside,roof_sources["photogeometry"][r0:r1,c0:c1],
+                        ground["height"][r0:r1,c0:c1],geom,raw,support_cell=photo_support,ground_at=ground_at,oriented=True)
+                    if oriented["status"]=="preview-candidate":attempt=oriented
+                    else:record["oriented_upstand_attempt"]=oriented
                 if attempt["status"]=="preview-candidate":
                     record["roof_upstands"]=attempt.pop("details")
                     attempt.update(original_status=record["status"],source_normalization=provenance["photogeometry"].get("normalization",{}),prior_completion_failure=record.get("preview_completion",{}))

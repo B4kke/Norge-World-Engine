@@ -22,8 +22,12 @@ def spatial_bins(raw,origin,cell):
 def detail_membership(xy,details):
     ids=np.full(len(xy),-1,dtype=int)
     for i,d in enumerate(details):
-        w,s,e,n=d["bounds_xy_m"]
-        take=(xy[:,0]>=w)&(xy[:,0]<e)&(xy[:,1]>=s)&(xy[:,1]<n)
+        if "local_bounds_m" in d:
+            q=(xy-np.asarray(d["frame_origin_xy_m"]))@np.asarray(d["frame_basis"])
+            w,s,e,n=d["local_bounds_m"]
+        else:
+            q=xy;w,s,e,n=d["bounds_xy_m"]
+        take=(q[:,0]>=w)&(q[:,0]<e)&(q[:,1]>=s)&(q[:,1]<n)
         if np.any(take&(ids>=0)):raise ValueError("overlapping detail hypotheses")
         ids[take]=i
     return ids
@@ -78,6 +82,57 @@ def propose_details(train,footprint,base,origin,cell):
     if sum(box(*d["bounds_xy_m"]).area for d in details)>.12*footprint.area:return []
     return details
 
+
+def footprint_frame(footprint):
+    """One deterministic direction from the footprint, not from holdout Z."""
+    rect=footprint.minimum_rotated_rectangle
+    if not isinstance(rect,Polygon) or rect.area<=0:return None
+    ring=np.asarray(rect.exterior.coords)[:4]
+    edges=np.roll(ring,-1,axis=0)-ring
+    lengths=np.linalg.norm(edges,axis=1)
+    if np.min(lengths)<1e-8:return None
+    # The rectangle axes are equivalent modulo 90 degrees. Canonicalize
+    # sign and axis order; no choosing orientation from test residuals.
+    angles=np.mod(np.arctan2(edges[:,1],edges[:,0]),np.pi/2)
+    angle=float(angles[np.argmax(lengths)])
+    if min(angle,np.pi/2-angle)<np.deg2rad(5):return None
+    u=np.array([np.cos(angle),np.sin(angle)])
+    basis=np.column_stack((u,[-u[1],u[0]]))
+    origin=np.array([footprint.centroid.x,footprint.centroid.y])
+    return origin,basis
+
+
+def propose_oriented_details(train,footprint,base,cell):
+    """Use the footprint-aligned frame only for proposal geometry.
+
+    The original world-coordinate outer spatial split remains untouched.
+    No transformation or mutation of source data, CRS or output coordinates.
+    """
+    from shapely.affinity import affine_transform
+    frame=footprint_frame(footprint)
+    if frame is None:return []
+    origin,basis=frame
+    shift=-origin@basis
+    local_footprint=affine_transform(footprint,[basis[0,0],basis[1,0],
+        basis[0,1],basis[1,1],shift[0],shift[1]])
+    local_train=np.column_stack(((train[:,:2]-origin)@basis,train[:,2]))
+    def local_base(x,y):
+        q=np.array([x,y])@basis.T+origin
+        return base(*q)
+    proposals=propose_details(local_train,local_footprint,local_base,np.zeros(2),cell)
+    details=[]
+    for d in proposals:
+        w,s,e,n=d["bounds_xy_m"]
+        corners=np.array([[w,s],[e,s],[e,n],[w,n]])@basis.T+origin
+        poly=Polygon(corners)
+        if not footprint.buffer(-.15).covers(poly):return []
+        detail={k:v for k,v in d.items() if k!="bounds_xy_m"}
+        detail.update(local_bounds_m=[w,s,e,n],frame_origin_xy_m=origin.tolist(),
+            frame_basis=basis.tolist(),corners_xy_m=corners.tolist(),
+            proposal_frame="footprint-aligned",bounds_xy_m=list(poly.bounds))
+        details.append(detail)
+    return details
+
 def validate_compound(test,base,details,origin,cell):
     _,samples,keys=spatial_bins(test,origin,cell)
     if len(samples)<7:return None
@@ -104,11 +159,17 @@ def detail_geometry(shell,details):
     except (ValueError,np.linalg.LinAlgError):return None
     vertices=[];triangles=[]
     for d in details:
-        w,s,e,n=d["bounds_xy_m"];poly=box(w,s,e,n)
-        corners=np.array([[w,s],[e,s],[e,n],[w,n]])
+        w,s,e,n=d["bounds_xy_m"]
+        corners=np.asarray(d.get("corners_xy_m",[[w,s],[e,s],[e,n],[w,n]]),float)
+        poly=Polygon(corners)
+        if not poly.is_valid or poly.area<=1e-8:return None
         z=np.array([sampler.roof_at(x,y) for x,y in corners],float)
         if not np.isfinite(z).all() or np.min(d["top_z_m"]-z)<.5:return None
-        slope=np.array([(z[1]-z[0])/(e-w),(z[3]-z[0])/(n-s)])
+        if "corners_xy_m" in d:
+            matrix=np.stack((corners[1]-corners[0],corners[3]-corners[0]))
+            if abs(np.linalg.det(matrix))<1e-8:return None
+            slope=np.linalg.solve(matrix,[z[1]-z[0],z[3]-z[0]])
+        else:slope=np.array([(z[1]-z[0])/(e-w),(z[3]-z[0])/(n-s)])
         # Inspect intersections with every roof triangle in local coordinates.
         from shapely.affinity import translate
         local=translate(poly,xoff=-sampler.origin[0],yoff=-sampler.origin[1])
@@ -132,7 +193,7 @@ def detail_geometry(shell,details):
             triangles.extend([[j+a,j+b,j+b+4],[j+a,j+b+4,j+a+4]])
     return {"vertices":vertices,"triangles":triangles}
 
-def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_cell,ground_at):
+def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_cell,ground_at,oriented=False):
     report={"status":"unresolved","method":"compound-roof-upstand",
             "authority":"single-campaign-inferred-main-roof-and-unclassified-upstand"}
     def reject(reason):return {**report,"reason":reason}
@@ -149,7 +210,9 @@ def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_ce
     # the acceptance metric. Final base refit uses original thresholds.
     seed=fit_roof(train,footprint,cell=support_cell,max_rmse=.9,min_coverage=.4)
     if seed.get("status")!="inferred":return reject("no-detail-seed")
-    details=propose_details(train,footprint,lambda a,b:height_at(seed,a,b),origin,support_cell)
+    seed_base=lambda a,b:height_at(seed,a,b)
+    details=(propose_oriented_details(train,footprint,seed_base,support_cell) if oriented else
+             propose_details(train,footprint,seed_base,origin,support_cell))
     if not details:return reject("no-compact-positive-component")
     main=train[detail_membership(train[:,:2],details)<0]
     model=fit_roof(main,footprint,cell=support_cell)
@@ -158,6 +221,7 @@ def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_ce
     validation=validate_compound(test,base,details,origin,support_cell)
     if validation is None:return reject("compound-spatial-holdout-failed")
     report.update(detail_holdout=validation,detail_count=len(details))
+    if oriented:report["proposal_frame"]="footprint-aligned"
     result=structural_roof_preview(x,y,inside,surface,ground,footprint,model,
         support_cell=support_cell,ground_at=ground_at,native_xyz=raw,detail_boxes=details)
     if result["status"]!="preview-candidate":return {**result,**report,"reason":result.get("reason")}
@@ -168,7 +232,7 @@ def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_ce
         "collision_policy":"presentation-only","components":details,"geometry":geo,
         "validation":validation}}
 
-def existing_shell_upstands(shell,footprint,raw,*,support_cell):
+def existing_shell_upstands(shell,footprint,raw,*,support_cell,oriented=False):
     """Do not change an already exported shell. Detail-only holdout."""
     from .reconstruction_completed_facade import ShellHeightSampler
     raw=np.asarray(raw,float)
@@ -178,7 +242,8 @@ def existing_shell_upstands(shell,footprint,raw,*,support_cell):
     origin=np.array([footprint.centroid.x,footprint.centroid.y])
     keys=np.floor((raw[:,:2]-origin)/support_cell+1e-9).astype(np.int64)
     holdout=(keys[:,0]+3*keys[:,1])%5==0
-    details=propose_details(raw[~holdout],footprint,sampler.roof_at,origin,support_cell)
+    details=(propose_oriented_details(raw[~holdout],footprint,sampler.roof_at,support_cell) if oriented else
+             propose_details(raw[~holdout],footprint,sampler.roof_at,origin,support_cell))
     if not details:return {"status":"unresolved","reason":"no-compact-positive-component"}
     validation=validate_compound(raw[holdout],sampler.roof_at,details,origin,support_cell)
     if validation is None:return {"status":"unresolved","reason":"compound-spatial-holdout-failed"}
