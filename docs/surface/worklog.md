@@ -205,3 +205,20 @@ Independent content review: opacity audit previously converted RGBA to RGB and c
 - Profiles: low shadow 512, anisotropy 2, DPR 1; balanced 1024/4/1.5; high 2048/8/2; ultra 4096/16/2.5. Failing already at balanced points at texture/material residency rather than the shadow map alone - this is an inference, not a per-resource measurement.
 - No repository code was changed. The Vite server was stopped and the temporary `node_modules` symlink removed; screenshots and CDP scripts are in `/tmp/opencode/render` and `/tmp/opencode`.
 - Limits: WebGPU output could not be visually verified; no per-resource VRAM measurement; the WebGL path ran on the Intel iGPU and WebGPU on the NVIDIA card; the WebGPU flags are non-default.
+
+## 2026-12-16 • WebGPU presentation isolation on the RTX 2080 Super
+
+- Follow-up to `347a823`. The named NWE fixes (`9abd929`, `25f736f`, `cd0222c`, `71ca742`, `a8c70eb`, `e57f574`) were used as regression references only; the current three/WebGPURenderer code was exercised directly instead of cherry-picking old preview1 code.
+- Setup: Chrome 159 headed with a separate profile on localhost; RTX 2080 Super, 8,192 MiB, driver 620.73.04; WebGPU needs `--enable-unsafe-webgpu --enable-features=Vulkan`. Adapter reported nvidia/turing.
+- Minimal WebGPU triangle page (own localhost server, 640x480):
+  - Offscreen render + `copyTextureToBuffer` + `mapAsync`: PASS. Readback mean RGB [49,55,53], `device_lost: null` after 1.5 s. The NVIDIA WebGPU device renders correctly offscreen.
+  - Canvas presentation: FAIL. Device lost at `ImportMemory` (`external_memory/MemoryServiceImplementationOpaqueFD.cpp:132`): "Requested allocation size (1228800) is smaller than the image requires (1310720)". 640x480 RGBA8 is 1,228,800 B; the driver requires 1,310,720 B (= 640x512x4). At canvas height 512 the sizes match, but `vkAllocateMemory` then fails with `VK_ERROR_OUT_OF_DEVICE_MEMORY`.
+  - The same import error occurs with `--use-angle=vulkan`, with PRIME offload environment variables and with `--ozone-platform=x11`. The display/compositor GPU likely remains the Intel iGPU while Dawn uses the NVIDIA Vulkan device; that cross-device opaque-FD mismatch is the working explanation, not a confirmed driver root cause.
+  - Blitting the NVIDIA readback into a 2D canvas produces a visible triangle in the screenshot (mean RGB 17.0/21.1/25.5). The pixels are NVIDIA-rendered; native WebGPU canvas presentation is still broken.
+- NWE scene:
+  - WebGPU `graphics=high`: backend `Nannestad WebGPU`, device lost with `vkAllocateMemory ... VK_ERROR_OUT_OF_DEVICE_MEMORY`; `nvidia-smi` VRAM baseline 6 MiB, maximum 23 MiB. This is not VRAM exhaustion on an 8 GB card.
+  - WebGPU `graphics=low`: backend `Nannestad WebGPU`, no logged error, VRAM maximum 6 MiB (nothing allocated), screenshot black. Canvas 1256x632, client 1256x632, DPR 1.
+  - WebGL2 `graphics=high` control: renders correctly on the Intel UHD iGPU (ANGLE GL), mean RGB 119.6/118.1/128.7.
+- Conclusion: the NWE WebGPU failure is in the canvas/swapchain presentation path, not in material, texture, shadow-map, terrain or vegetation residency. Per-category VRAM isolation would measure the wrong subsystem until presentation works; a smaller initial upload or streaming budget is not supported by this evidence as the fix. A real fix belongs to LUMEN plus Chrome/Dawn (or running where the display GPU is the NVIDIA device).
+- Artifacts and CDP scripts are in `/tmp/opencode`; no repository code changed. This entry was committed locally but not pushed, per instruction.
+- Limits: no native visible WebGPU canvas frame; the visible triangle is a 2D blit of a readback. VRAM is sampled at 250 ms and can miss short peaks. The WebGL control ran on the Intel iGPU. The WebGPU flags are non-default.
