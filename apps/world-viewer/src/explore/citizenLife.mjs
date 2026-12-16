@@ -1,7 +1,7 @@
 // Renderer-neutral citizen simulation: metres, seconds, local X east/Z south.
 // A destination is always a reachable point on an admitted walking route;
 // no claim of a real resident, timetable, shop opening or door access.
-import {advanceGait,activityWeights,gaitVariation} from './gait.mjs';
+import {advanceGait,activityWeights,gaitVariation,advanceTurn,turnToward} from './gait.mjs';
 import {walkingPose} from './crowdMotion.mjs';
 import {initLivelihood,completeActivity} from './citizenPersistence.mjs';
 import {beginConversation,endConversation,socialProfile} from './citizenSocial.mjs';
@@ -106,7 +106,7 @@ export function initCitizen(p){
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.runBlend=0;p.gaitStrength=0;p.vx=0;p.vz=0;p.lookYaw=null;p.goal=null;p.itinerary=[];p.face=null;
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
-  p.idleWeights=activityWeights('walk');p.gaitVariation=gaitVariation(p.style);
+  p.turnPhase=0;p.turnStrength=0;p.idleWeights=activityWeights('walk');p.gaitVariation=gaitVariation(p.style);
   initRoutine(p);initBrain(p);p.social=socialProfile(p);p.conversation=null;initLivelihood(p);
 }
 export function citizenPose(p,useFace=true){
@@ -125,9 +125,10 @@ function arrive(p){
 export function stepCitizen(p,network,dt,context={}){
   dt=Number.isFinite(dt)?clamp(dt,0,.15):0;
   if(!dt)return;
-  const travelled=p.travelled;
+  const travelled=p.travelled,yaw=citizenPose(p).yaw;
   advanceCitizen(p,network,dt,context);
   advanceGait(p,p.travelled-travelled,dt);
+  advanceTurn(p,angle(citizenPose(p).yaw,yaw),p.travelled-travelled,dt);
   if(p.conversation?.turn==='listen')p.idleWeights.talk=Math.max(0,p.idleWeights.talk-dt*5);
 }
 function advanceCitizen(p,network,dt,context){
@@ -161,6 +162,12 @@ function advanceCitizen(p,network,dt,context){
   let leg=p.itinerary[0];
   if(leg.path!==p.path){p.path=leg.path;p.m=leg.dir>0?0:p.path.length;}
   p.dir=leg.dir;
+  // Turn before starting in a substantially different direction, rather than
+  // walking backwards while the body catches up. Keep obstacle guards.
+  const heading=citizenPose(p,false).yaw;
+  if(context.turnInPlace&&p.actualSpeed<.12&&Number.isFinite(p.face)&&Math.abs(angle(heading,p.face))>.65&&!context.blocked?.(before.x,before.z,.28)){
+    p.face=turnToward(p.face,heading,dt);p.actualSpeed=0;p.activity='turn';return;
+  }
   if(p.itinerary.length===1&&Math.abs(p.m-leg.end)<.006){arrive(p);return;}
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   const desiredOffset=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
@@ -221,7 +228,7 @@ export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
     destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,conversation:p.conversation?{...p.conversation}:null,household:p.social.household,livelihood:{...p.livelihood},path:network.links.get(p.path)?.id??null,
-    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.stall,brain:brainSnapshot(p)};
+    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.stall,turnStrength:p.turnStrength,brain:brainSnapshot(p)};
 }
 
 // Pair already stationary citizens only, never teleport a character to a

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {turnToward} from './src/explore/gait.mjs';
 import {completeActivity,encodeProfiles,restoreProfiles,localProfileStore,profileScope} from './src/explore/citizenPersistence.mjs';
 import {beginConversation,updateConversations} from './src/explore/citizenSocial.mjs';
 import {visualContact,audibleContact} from './src/explore/citizenSenses.mjs';
@@ -219,3 +220,13 @@ assert.notEqual(profileScope([broad]),profileScope([narrow]));
 assert.equal(localProfileStore([broad],{getItem(){throw Error('denied')},setItem(){throw Error('denied')}}).save([a]),false);
 }
 console.log('NPC synthetic economy, bounded profile persistence and failure handling passed');
+
+{
+const a={path:broad,m:8,style:0,dir:1,offset:0,speed:1.4};initCitizen(a);a.timer=0;
+a.face=citizenPose(a).yaw;a.itinerary=[{path:broad,end:2,dir:-1}];
+stepCitizen(a,simpleNetwork,1/60,{turnInPlace:true});
+assert.equal(a.activity,'turn');assert.equal(a.m,8);assert.equal(a.travelled,0);assert.ok(a.turnPhase>0);
+for(let i=0;i<180;i++)stepCitizen(a,simpleNetwork,1/60,{turnInPlace:true});
+assert.ok(a.m<7);assert.ok(Math.abs(turnToward(3.13,-3.13,1/60)-3.13)<.04);
+}
+console.log('NPC stationary turn and restart regressions passed');

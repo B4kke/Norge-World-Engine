@@ -13,13 +13,14 @@ function aim(bone,child,target){
   setWorld(bone,new Quaternion().setFromUnitVectors(from,to).multiply(rotation(bone)));
 }
 
-export function footPlacement(rig,floor){
+export function footPlacement(rig,floor,{names=['thigh','shin','boot'],heel=-.08,toe=.20}={}){
   const legs=['L','R'].map(side=>{
-    const hip=rig.get('thigh.'+side),knee=rig.get('shin.'+side),ankle=rig.get('boot.'+side);
+    const [hip,knee,ankle]=names.map(name=>rig.get(name+'.'+side));
+    if(!hip||!knee||!ankle)throw Error('Unsupported foot placement rig');
     const rest=rotation(ankle).invert();
     // Sole limits relative to the ankle from the boot sections in eirik.py.
     const sole=z=>new Vector3(0,floor-point(ankle).y,z).applyQuaternion(rest);
-    return {hip,knee,ankle,rest,heel:sole(-.08),toe:sole(.20),
+    return {hip,knee,ankle,rest,heel:sole(heel),toe:sole(toe),
       a:point(hip).distanceTo(point(knee)),b:point(knee).distanceTo(point(ankle))};
   });
 
@@ -30,7 +31,8 @@ export function footPlacement(rig,floor){
     for(const [index,leg] of legs.entries()){
       const {hip,ankle,heel,toe,rest,a,b}=leg;
       const target=point(ankle),q=rotation(ankle);
-      const phase01=(phase/(2*Math.PI)+index*.5)%1;
+      const cycle=phase/(2*Math.PI)+index*.5;
+      const phase01=cycle-Math.floor(cycle);
       const support=.54-.19*run;
       // Fade out in swing, preserving the airborne interval of running.
       const swing=MathUtils.smoothstep(phase01,support,support+.12)*

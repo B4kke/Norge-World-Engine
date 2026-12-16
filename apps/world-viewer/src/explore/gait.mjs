@@ -22,3 +22,14 @@ export function advanceGait(p,metres,dt){
   const target=activityWeights(p.activity);
   for(const k of Object.keys(target))p.idleWeights[k]=approach(p.idleWeights[k],target[k],2.5,dt);
 }
+
+// Independent rotational footstep phase: never count turning as travel.
+export function advanceTurn(p,delta,metres,dt){
+  const radians=Math.abs(delta),active=metres/dt<.08&&radians/dt>.25;
+  p.turnStrength=approach(p.turnStrength,active?clamp(radians/dt*.12,0,.3):0,3,dt);
+  if(active)p.turnPhase+=radians*2.5;
+}
+export function turnToward(yaw,target,dt,rate=2.4){
+  const d=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw));
+  return yaw+clamp(d,-rate*dt,rate*dt);
+}

@@ -164,6 +164,14 @@ for(const id of [...cast,'eirik']){
   const running=sample(Math.PI*1.35,1);
   assert.ok(running.y>lifted.y,id+' greater toe clearance when running');
   assert.ok(running.distanceTo(sample(Math.PI*3.35,1))<.0001,id+' repeatable running cycle');
+  // Candidate NPC IK sanity test against actual cast joints, not a visual acceptance.
+  const npcPlace=(await import('./src/explore/footPlacement.mjs')).footPlacement(rig,0,{names:['upperleg01','lowerleg01','foot'],heel:-.07,toe:.17});
+  for(let i=0;i<16;i++){
+    const phase=i*Math.PI/8;scene.position.y=-motion.walk(phase,1,0);
+    npcPlace(scene,(x,z)=>.08*x-.06*z,phase,0,1);
+    for(const side of ['L','R'])assert.ok(rig.get('foot.'+side).getWorldPosition(new T.Vector3()).toArray().every(Number.isFinite));
+  }
+  scene.position.y=0;
   const {bodyHeight}=motion.seated(true);
   assert.ok(bodyHeight>.6&&bodyHeight<1.0);
 }

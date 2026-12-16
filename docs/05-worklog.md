@@ -1479,3 +1479,6 @@ Added reciprocal social state and interruption checks, speaking/listening turns 
 
 ### 2026-12-16 — NPC-LIFE-04
 Implemented opt-in local profile persistence and synthetic activity economy, versioned bounded validation and failure handling. Review: never restore geometry or position from untrusted storage; no real currency or external calls. 14874 JS assertions passed; adapter syntax passed. Browser/storage validation pending.
+
+### 2026-12-16 — NPC-MOTION-05
+Added stationary turn and phase, near-only opt-in NPC terrain IK and actual cast finite-joint test. Review: no change to route displacement or collision authority; approximate soles and visual transition require rig/browser proof. 14880 JS assertions passed; adapter/IK syntax passed. Real GLB test added but not run.

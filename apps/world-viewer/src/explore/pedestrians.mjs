@@ -109,7 +109,8 @@ function initModel(source,player=false,fieldRig=false,variation=0){
   if(bodyLayers.some(layer=>!layer.cut))throw new Error('Figuren mangler førstepersonsgeometri');
   const motion=makeMotion(rig,variation);
   const hipOffset=new T.Vector3().fromArray(motion.anchors().pelvis);
-  const placeFeet=fieldRig&&player?footPlacement(rig,floor):null;
+  const placeFeet=fieldRig&&player?footPlacement(rig,floor):!player&&!fieldRig?
+    footPlacement(rig,floor,{names:['upperleg01','lowerleg01','foot'],heel:-.07,toe:.17}):null;
   let landing=null;
   let firstPerson=false;
   return {root,bodyInView(camera){
@@ -327,6 +328,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
   const profiles=profileStorage?localProfileStore(routes,profileStorage):null;
   const restoredProfiles=profiles?.load(people)??0;let lastSave=0,profileSaved=false;
   const reach=compact?115:185,visibleMax=compact?10:22;
+  const npcIK=new URLSearchParams(globalThis.location?.search??'').get('npc-ik')==='1';
   let simulationEnvironment={rain:0,light:'day'},socialClock=0,crowdTime=0,encounters=0;
   const forward=new T.Vector3();
   for(const id of cast)crowd.set(id,[]);
@@ -477,7 +479,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         if(bus){p.busObserved=bus.id;p.lookYaw=Math.atan2(bus.x-pos.x,pos.z-bus.z);}
         else if(p.busObserved){p.busObserved=null;p.lookYaw=null;}
       }
-      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad,perceive});
+      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad,perceive,turnInPlace:true});
       const pose=citizenPose(p);
       const distance=Math.hypot(pose.x-camera.position.x,pose.z-camera.position.z);
       if(distance>reach||blocked(pose.x,pose.z,.29))continue;
@@ -512,8 +514,10 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         }
         continue;
       }
+      const phase=p.gait+p.turnPhase+p.stride,strength=Math.max(p.gaitStrength,p.turnStrength);
       model.pose({...pose,ground:ground(pose.x,pose.z),
-        phase:p.gait+p.stride,clock:crowdTime+p.stride,strength:p.gaitStrength,runBlend:p.runBlend,activity:p.activity,idle:p.idleWeights,gaitVariation:p.gaitVariation});
+        phase,clock:crowdTime+p.stride,strength,runBlend:p.runBlend,activity:p.activity,idle:p.idleWeights,gaitVariation:p.gaitVariation});
+      if(npcIK&&!p.getup&&best[i].distance<12)model.placeFeet?.(model.root,ground,phase,p.runBlend,strength);
       if(p.getup){
         p.getup.t+=dt;
         const k=T.MathUtils.smoothstep(Math.min(1,p.getup.t/1.1),0,1);

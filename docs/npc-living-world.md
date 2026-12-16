@@ -146,3 +146,6 @@ Reciprocal conversation identity, alternating speaker/listener gestures, proximi
 
 ## Local profile persistence and synthetic livelihood
 Opt in with npc-persist=1. Save bounded needs, social memory, visit history and fictional credits every 30 simulation seconds and on disposal, in a route-fingerprinted local storage namespace. Work-break completion earns 12 credits; browse completion spends 4 if affordable. No real economics, property, vehicle ownership, position restore, shared server state or verified world identity. Storage unavailable or malformed data fails safely. No user data.
+
+## Turn and foot placement candidate
+Stationary facing changes now have separate rotational step phase and limited step strength; runtime turns before moving in a substantially different direction. NPC IK reuses the two-link Eirik solver with MakeHuman bone names and approximate sole dimensions; opt-in npc-ik=1 and within 12 m only, never used for ragdoll recovery. Added actual-cast finite-pose test to CI; not executed here. No foot-lock/no-sliding or photorealism claim.

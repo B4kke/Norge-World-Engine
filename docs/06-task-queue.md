@@ -541,3 +541,6 @@ Next: coordinated group destinations, actual family/household semantics and soci
 
 ### NPC-LIFE-04 — candidate
 Next: stable authoritative entity/world identity, group destinations, verified home/work semantics, ownership and server persistence. Validate opt-in storage and economy event accounting in real runtime.
+
+### NPC-MOTION-05 — candidate
+Run exact-head GLB tests and browser gait/turn/IK A/B; measure actual sole gap, stance slip, slopes and frame cost. Do not enable IK by default until verified.
