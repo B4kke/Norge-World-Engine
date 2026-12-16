@@ -104,3 +104,11 @@ separate. CI pending.
 - Building failure breakdown from the F area reports (39/53 not exported): 35 `insufficient-roof-coverage`, 2 `unstable-boundary-height`, 1 `roof-boundary-gap`, 1 `insufficient-local-boundary-support`; LiDAR fit is `insufficient-points` for all 53, DOM is `complex-or-unsupported` for 34. This is a diagnosis from FORGE's own report, not a change to FORGE's algorithm.
 - Docs: new [forge-material-binding.md](forge-material-binding.md); queue adds SURFACE-08.
 - Limits: no browser/GPU render or before/after image, no LUMEN acceptance, no observed material evidence, and the source archives are absent so area archive hashes were not re-verified.
+
+## 2026-12-16 • Applied material-library scale corrections
+
+- Applied the SURFACE-owned catalog sizes from the scale-correction contract in `apps/world-viewer/public/assets/materials/polyhaven/manifest.json`: `building_walls` 4.0 -> 1.57 m and `building_roofs` 4.0 -> 8.0 m. `terrain` (4 m) and `road_asphalt` (2 m) are unchanged because they are not part of the documented correction set.
+- `node apps/world-viewer/test_ground_material_assets.mjs` passes (`GROUND_MATERIAL_ASSETS_PASS`) with the pinned three 0.187.0 from the main checkout, reached through a temporary `apps/world-viewer/node_modules` symlink that was removed immediately. No other worktree was modified and no dependency was installed.
+- Generated two reviewable text patches instead of editing files SURFACE does not own: `docs/surface/patches/lumen-material-scale.patch` (roofLines UV divisor 2.4 -> 8.0, landmarks brick repeat 4/3 -> 1, architecture school brick multiplier 2.38 -> 4/3) and `docs/surface/patches/model-embedded-material-scale.patch` (Smedstuvegen bake scales 2.2 -> 8.0, 1.1 -> 1.57). Both pass `git apply --check` and neither is applied.
+- No renderer source, model GLB, collision, world coordinate or material source identity was changed. The two patches are the reviewable handoff; the catalog change is the only applied correction.
+- Limits: no visual render after the catalog change, so the physical correction is not yet visually accepted; LUMEN and the model owner must apply and validate their patches.

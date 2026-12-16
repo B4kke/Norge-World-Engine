@@ -150,6 +150,12 @@ The factor is recommended/current tile; `uv_multiplier` is current/recommended
 recorded as compliant. The contract is validated (`--check`) and makes no claim
 that LUMEN has applied it.
 
+SURFACE applied the catalog sizes it owns on 2026-12-16: `building_walls`
+4.0 -> 1.57 m and `building_roofs` 4.0 -> 8.0 m in `manifest.json`; the ground
+material JS test passes. The remaining UV and embedded-model changes are text
+patches in [patches/](patches/README.md), verified with `git apply --check` and
+not applied.
+
 ### Semantic resolver coverage (32 requests)
 
 | Level | Count |

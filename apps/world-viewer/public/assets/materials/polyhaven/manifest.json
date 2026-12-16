@@ -70,7 +70,7 @@
     "building_walls": {
       "asset_id": "weathered_plank_siding",
       "source_page": "https://polyhaven.com/a/weathered_plank_siding",
-      "tile_size_m": 4,
+      "tile_size_m": 1.57,
       "maps": {
         "diffuse": {
           "path": "weathered_plank_siding/weathered_plank_siding_diff_1k.jpg",
@@ -101,7 +101,7 @@
     "building_roofs": {
       "asset_id": "grey_roof_01",
       "source_page": "https://polyhaven.com/a/grey_roof_01",
-      "tile_size_m": 4,
+      "tile_size_m": 8,
       "maps": {
         "diffuse": {
           "path": "grey_roof_01/grey_roof_01_diff_1k.jpg",
