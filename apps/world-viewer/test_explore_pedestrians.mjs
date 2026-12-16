@@ -52,7 +52,8 @@ const roads=json(snapshot+manifest.roads.compiled_path).paths;
 const overlays=json(snapshot+manifest.realism_layers.road_realism.path).width_features.map(f=>({
   ...f,width_source_object_id:f.source_object_id,road_type:'source-width-overlay',
 }));
-const {walking}=trafficPaths([...roads,...overlays,...district.paths],[manifest.tile.center_e,manifest.tile.center_n]);
+const allPaths=[...roads,...overlays,...district.paths],origin=[manifest.tile.center_e,manifest.tile.center_n];
+const {walking,driving}=trafficPaths(allPaths,origin);
 const crowd=populateWalkways(walking);
 assert.ok(crowd.length>Math.ceil(walking.reduce((n,p)=>n+(p.length>72?Math.ceil(p.length/126):0),0)));
 assert.ok(crowd.length>=30&&crowd.length<=256);
@@ -68,6 +69,29 @@ const longStress=stressCitizens(walking,populateWalkways(walking),{seconds:120,h
 assert.ok(longStress.travelled>stress.travelled*2,'sustained crowd progress');
 assert.ok(longStress.maxStep<=1,'bounded long-run displacement');
 console.log('NPC_REAL_WALKWAY_LONG_STRESS',JSON.stringify(longStress));
+const {createTrafficSimulation}=await import('./src/explore/trafficSimulation.mjs');
+const {npcVehicle,npcState}=await import('./src/explore/npcMotion.mjs');
+const {buildRoadNetwork,networkTrips}=await import('./src/explore/roadNetwork.mjs');
+const {route}=await import('./src/explore/trafficRoute.mjs');
+const {box,overlap}=await import('./src/explore/vehicleContact.mjs');
+const graph=buildRoadNetwork(allPaths,origin);
+for(const trip of networkTrips(graph,26)){const p=route(trip.points);p.networkTrip=trip;driving.push(p);}
+const actors=[];
+for(const [i,path] of driving.entries()){
+  path.bumps=[];
+  for(let j=0;j<(i<4?3:1);j++){
+    const m=path.length*(j+.35)/(i<4?3:1),pose=path.pose(m);
+    const coach=i<2&&j===0,vehicleId=coach?'city-bus':'hot-hatchback';
+    const b=box(pose.x,pose.z,pose.yaw,coach?6.05:2.35,coach?1.27:.98);
+    if(actors.some(a=>{const p=a.path.pose(a.m);return overlap(b,box(p.x,p.z,p.yaw,a.coach?6.05:2.35,a.coach?1.27:.98));}))continue;
+    actors.push({id:'mapped:'+i+':'+j,vehicleId,path,m,coach,speed:0,initialPath:path,networkTrip:path.networkTrip??null,initialTrip:path.networkTrip??null,
+      dynamics:npcVehicle(vehicleId,actors.length),motion:npcState(),busState:{phase:'approach'},odometer:0,signal:null});
+  }
+}
+const coupled=stressCitizens(walking,populateWalkways(walking),{seconds:60,hz:30,traffic:createTrafficSimulation({actors,driving,graph,origin})});
+assert.ok(coupled.traffic.actors>=10&&coupled.traffic.travelled>100,'mapped traffic progress');
+assert.ok(coupled.travelled>coupled.population,'mapped pedestrian progress');
+console.log('NPC_REAL_COUPLED_STRESS',JSON.stringify(coupled));
 console.log('PEDESTRIANS_PASS: all 5 checksummed GLBs and rigs, distinct avatar selection,',crowd.length,'people on mapped walkways');
 
 // Exercise the real rig without sending textures through a DOM image loader.

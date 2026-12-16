@@ -571,3 +571,6 @@ Compare real-map 256 actor waiting metrics/retreats on exact head with 525da29 b
 
 ### NPC-REFUGE-LONG-14 — candidate
 Compare 30 s and 120 s actual-map evidence against c2c34f1; if regressions, isolate goal spread/refuge/acceleration separately. Build coupled vehicle+pedestrian benchmark; retain integrity and visual gates.
+
+### NPC-COUPLED-15 — candidate
+Inspect actual-map coupled contact counts, vehicle waits and long pedestrian waits. Fix dominant bottlenecks in shared loop before visual promotion. No full 3D or traffic-law claim. Preserve artifact and external-source gates.

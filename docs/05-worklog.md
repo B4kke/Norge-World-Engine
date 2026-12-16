@@ -1509,3 +1509,6 @@ Prior 525da29 actual walkway CI: 256 citizens, 0 new overlaps, 8 waiting at end,
 
 ### 2026-12-16 — NPC-REFUGE-LONG-14
 Exact c2c34f1 CI 256-agent 30 s: 2 waiting vs 8, longest 4.97 vs 14.47 s, 448 vs 516 denials, 0 new overlaps, 4 retreats. Added distributed ordinary walking goals, bounded lateral refuge for one side-by-side waiting actor, actual acceleration in immediate candidate check, richer diagnostics and 120 s real-map test. 14935 source assertions passed. New exact-head CI pending; no claim of improvement until compared. Existing SHA/tree blockers remain.
+
+### 2026-12-16 — NPC-COUPLED-15
+Exact 6059ecc CI: 30s 256 NPCs 0 waiting/0 new overlaps, 120s 3 waiting/0 new overlaps, max wait 66.03s, 34.71 km total. Extracted existing traffic loop/route into renderer-neutral modules shared by runtime and tests, add vehicle wait diagnostics and 40s bus/pedestrian fixture plus 60s actual-map coupled run. Syntax checked; runtime regression and actual-map CI pending. Headless map uses synthetic fleet placement, flat ground and no scene colliders or real schedule. Existing roads SHA/tree HTTP403 remain; baseline also failed GitHub rate limit on Unreal package.

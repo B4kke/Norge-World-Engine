@@ -170,3 +170,5 @@ Vehicle admission: independent sampled route-pose clearance against pedestrian d
 Mapped retreat candidate: only mutually waiting opposing pedestrians on the same path, only a verified connected side route behind within 24 m; one actor yields via deterministic priority and reduced speed. No invented path, no vehicle/static escape, normal admission checks remain. Real-map effectiveness unverified.
 
 Side-by-side refuge candidate: bounded lateral preference away from a waiting peer within mapped walkway, three-second hold, normal collision admission. Ordinary walk targets spread along path interior. Long test 120 s reports accumulated wait, retreats/refuges and overlap counts. No claim of full collision physics.
+
+Shared trafficSimulation/trafficRoute modules are used by viewer and headless coupled tests. Vehicle step executes before pedestrian step; sampled contact counts and queue waits exposed. Actual-map fixture uses synthetic vehicles and flat terrain, no scene colliders. Runtime rendering remains separate.
