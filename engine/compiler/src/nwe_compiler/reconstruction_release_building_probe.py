@@ -152,6 +152,7 @@ def summarize(candidate,meshes):
             **({"vertical_roof_evidence":b["vertical_roof_attempt"]} if "vertical_roof_attempt" in b else {}),
             **({"native_segmented_evidence":{k:v for k,v in (p if p.get("method")=="native-xyz-piecewise-planar" else b["native_segmented_roof_attempt"]).items() if k not in ("shell","prior_completion_failure")}} if p.get("method")=="native-xyz-piecewise-planar" or "native_segmented_roof_attempt" in b else {}),
             **({"native_local_evidence":{k:v for k,v in (p if p.get("method")=="native-local-support-tin" else b["native_local_roof_attempt"]).items() if k not in ("shell","prior_completion_failure")}} if p.get("method")=="native-local-support-tin" or "native_local_roof_attempt" in b else {}),
+            **({"native_exterior_evidence":{k:v for k,v in (p if p.get("method")=="native-local-exterior-tin" else b["native_exterior_roof_attempt"]).items() if k not in ("shell","prior_completion_failure")}} if p.get("method")=="native-local-exterior-tin" or "native_exterior_roof_attempt" in b else {}),
             "secondary_dom_roof_evidence":{k:v for k,v in (p if p.get("method")=="secondary-dom-photo-validated" else b.get("secondary_dom_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")},
             "roof_construction":{k:v for k,v in b.get("roof_construction",{}).items() if k!="geometry"},
             "structural_evidence":{k:v for k,v in (p if p.get("method")=="supported-structural-roof" else b.get("structural_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")},
@@ -174,9 +175,9 @@ def replay_osm_snapshot(replay,archive_sha,request_url):
 
 def variant_plan(*,extended=False,recovery=False,last_variant=None,first_variant=None):
     """Return cumulative configuration order and actually compiled variants."""
-    limit=last_variant or ("N" if recovery else "K" if extended else "C")
-    if limit not in ("C","J","K","L","M","N"):raise ValueError("unsupported variant limit")
-    variants=tuple("ABCDEFGHIJKLMN"[:ord(limit)-ord("A")+1])
+    limit=last_variant or ("O" if recovery else "K" if extended else "C")
+    if limit not in ("C","J","K","L","M","N","O"):raise ValueError("unsupported variant limit")
+    variants=tuple("ABCDEFGHIJKLMNO"[:ord(limit)-ord("A")+1])
     if first_variant is None:return variants,variants
     if first_variant not in variants[6:-1]:raise ValueError("focused mode requires at least two variants from G onward")
     return variants,variants[variants.index(first_variant):]
@@ -281,6 +282,7 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
                 if variant=="L":manifest["local_vertical_roof_recovery"]=True
                 if variant=="M":manifest["native_segmented_roof_recovery"]=True
                 if variant=="N":manifest["native_local_tin_recovery"]=True
+                if variant=="O":manifest["native_exterior_tin_recovery"]=True
                 if variant not in run_variants:continue
                 grid_dir=root/"candidate-grids"
                 print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
@@ -352,8 +354,8 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
                             "native_photo_reason":b["native_photo_evidence"].get("reason"),
                             "secondary_reason":b["secondary_dom_roof_evidence"].get("reason"),
                             "ground_control":control},allow_nan=False),flush=True)
-                if variant in ("L","M","N"):
-                    field={"L":"vertical_roof_evidence","M":"native_segmented_evidence","N":"native_local_evidence"}[variant]
+                if variant in ("L","M","N","O"):
+                    field={"L":"vertical_roof_evidence","M":"native_segmented_evidence","N":"native_local_evidence","O":"native_exterior_evidence"}[variant]
                     attempts=[b[field] for b in summary["buildings"] if field in b]
                     summary["recovery_totals"]={"outcomes":dict(Counter(a.get("reason",a["status"]) for a in attempts)),
                         "accepted":sum(a["status"]=="preview-candidate" for a in attempts)}
@@ -371,7 +373,7 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
                         ready.write_bytes(glb_bytes(candidate,completed_preview=True,material_ready=True))
                         summary["material_ready_glb_sha256"]=digest(ready)
                         summary["material_ready_glb_bytes"]=ready.stat().st_size
-                    if variant in ("G","H","I","J","K","L","M","N"):
+                    if variant in ("G","H","I","J","K","L","M","N","O"):
                         construction=target/(variant+"-construction.glb")
                         construction.write_bytes(glb_bytes(candidate,completed_preview=True,construction_preview=True))
                         summary["construction_glb_sha256"]=digest(construction);summary["construction_glb_bytes"]=construction.stat().st_size
@@ -416,9 +418,9 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
                     after={x["source_id"] for x in current["buildings"] if x["exported"]}
                     sample[name+"_new_closed_ids"]=sorted(after-before)
                     sample[name+"_lost_closed_ids"]=sorted(before-after)
-                    if name in ("E","F","G","H","I","J","K","L","M","N") and before-after:
+                    if name in ("E","F","G","H","I","J","K","L","M","N","O") and before-after:
                         raise ValueError("additive roof fallback lost an existing preview")
-                    if name in ("G","H","I","J","K","L","M","N"):
+                    if name in ("G","H","I","J","K","L","M","N","O"):
                         old={x["source_id"]:x["exported_shell_sha256"] for x in previous["buildings"] if x["exported"]}
                         new={x["source_id"]:x["exported_shell_sha256"] for x in current["buildings"] if x["exported"]}
                         if any(new.get(k)!=v for k,v in old.items()):raise ValueError("construction changed existing shell geometry")
@@ -446,9 +448,9 @@ def main():
     p.add_argument("--osm-replay",type=Path,help="Prior evidence directory with exact OSM snapshot and archive binding; no map API request")
     p.add_argument("--extended",action="store_true",help="D: temporal policy; E: structural roof fallback; F: native photo XYZ fallback; K: independent secondary DOM proposal")
     p.add_argument("--control-halo",type=int,default=int(HALO),help="Analysis context in metres; selection/ownership retain original 12 m halo")
-    p.add_argument("--recovery",action="store_true",help="Add L vertical, M native segmented and N local TIN recovery")
-    p.add_argument("--last-variant",choices=("C","J","K","L","M","N"),help="Exact historical variant limit for replay")
-    p.add_argument("--first-variant",choices=("G","H","I","J","K","L","M"),help="Focused cumulative comparison; skip historical compiles, always compare at least two fresh arms")
+    p.add_argument("--recovery",action="store_true",help="Add L vertical, M native segmented, N local TIN and O exterior edge recovery")
+    p.add_argument("--last-variant",choices=("C","J","K","L","M","N","O"),help="Exact historical variant limit for replay")
+    p.add_argument("--first-variant",choices=("G","H","I","J","K","L","M","N"),help="Focused cumulative comparison; skip historical compiles, always compare at least two fresh arms")
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
     reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay,extended=a.extended,control_halo=a.control_halo,recovery=a.recovery,last_variant=a.last_variant,first_variant=a.first_variant) for archive in a.archives]
     (a.output/"report.json").write_text(json.dumps({"status":"EXPERIMENT_ONLY","areas":reports},indent=2,allow_nan=False)+"\n")

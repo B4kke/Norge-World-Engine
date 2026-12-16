@@ -969,6 +969,26 @@ class SecondaryRoofTests(unittest.TestCase):
         far=p+np.array([3.,0.])
         self.assertIsNone(adaptive_edge_height(q,far,h,cKDTree(far),cell=.24)[0])
 
+    def test_two_sided_edge_and_neighbour_exclusion(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_local_roof import two_sided_edge_height,exterior_roof_observations
+        from nwe_compiler.reconstruction_raw_roof import RoofPointIndex
+        x,y=np.meshgrid(np.arange(.12,1.,.18),np.arange(-.9,1.,.18))
+        p=np.column_stack((x.ravel(),y.ravel()))
+        ext=p.copy();ext[:,0]*=-1
+        def z(q):return 108.+.2*q[:,0]+.1*q[:,1]
+        e=np.column_stack((ext,z(ext)))
+        value,report=two_sided_edge_height(np.zeros(2),p,z(p),e,cell=.24)
+        self.assertIsNotNone(value,report)
+        self.assertAlmostEqual(value,108.,places=5)
+        wrong=e.copy();wrong[:,2]+=2.
+        self.assertIsNone(two_sided_edge_height(np.zeros(2),p,z(p),wrong,cell=.24)[0])
+        g=Grid(0,10,.2,50,50);ground=np.full(g.shape,100.)
+        geom=box(3,3,7,7);other=box(7.1,3,8,7)
+        raw=np.array([[2.5,4,108],[7.4,4,108],[3.5,4,108],[2.5,5,100]])
+        out=exterior_roof_observations(RoofPointIndex(raw),g,ground,geom,[other])
+        self.assertEqual(out.tolist(),[[2.5,4.,108.]])
+
     def test_focused_variant_contract_and_regression_gate(self):
         from nwe_compiler.reconstruction_release_building_probe import variant_plan,compare_focused
         from copy import deepcopy

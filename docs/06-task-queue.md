@@ -414,3 +414,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 **NWE-RECON-39 (P0 FORGE, CI pending):** N historical 14/53, 20 holdout gaps/3 unstable edges/1 outside median. Correct boundary split and actual support, preserve genuine gap veto. PR fast M/N matrix by area, full A–N/replay manual. Verify new synthetic and real focused results, cost and exact prior shell/detail/ground preservation. No production admission.
 
 **NWE-RECON-40 (experiment, CI pending):** focused Ramstad 63.891 s compiler time, 8/13 unchanged. N three unstable edge estimates, one real .8108m gap. Adaptive local hinge estimator with independent validation and exact failure XY; retain all previous geometry caps. Verify centre/next focused results and compare new edge stages before exterior support experiment.
+
+**NWE-RECON-41 (experiment, CI pending):** O two-sided native exterior edge support only; N/O fast regression. FKB WMS reference capability/map smoke probe separate from compilation. Confirm discovered layers, usage rights and real O evidence. No WMS vectorization or production promotion.

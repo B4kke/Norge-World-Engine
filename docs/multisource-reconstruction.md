@@ -1467,3 +1467,7 @@ PR real-data validation uses two parallel area jobs, each running fresh cumulati
 ### Phase 40 local edge adaptation
 
 N retries a failed local boundary estimate using a bounded continuous hinge or plane in a geometry-defined neighbourhood. Separate local training, validation and test bins, training-derived hinge positions, all-bin audit, nearest-height and slope checks. No gap-cap increase. Exact failed-edge world coordinates and raw gap locations are reported for further source inspection. This remains an inferred roof-edge hypothesis, not a surveyed eave or proven XY correction.
+
+### Phase 41 exterior edge support and FKB reference
+
+O is an additive retry of N edge failures. Uses native returns up to 1m outside exterior outline, excludes courtyard holes and nearby buildings, disjoint support bins, independently checks interior and exterior plane residuals, nearest heights and gradients. No expansion of shell or interior support. `--first-variant N --last-variant O --control-halo 40` is the fast comparison. WMS metadata and map smoke test are separate reference tooling, not geometry. Catalog: https://kartkatalog.geonorge.no/no/metadata/84178e68-f40d-4bb4-b9f6-9bfdee2bcc7a ; vector dataset: https://kartkatalog.geonorge.no/no/metadata/8b4304ea-4fb0-479c-a24d-fa225e2c6e97 ; terms: https://www.kartverket.no/api-og-data/vilkar-for-bruk . Do not extract vector or production geometry from Geovekst map images without clarified rights. 
