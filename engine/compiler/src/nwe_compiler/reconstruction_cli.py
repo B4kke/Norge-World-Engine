@@ -588,6 +588,41 @@ def compile_candidate(manifest, root, *, grid_output=None):
                         from .reconstruction_roof_construction import roof_edge_strips
                         record["roof_construction"]=roof_edge_strips(attempt["shell"],geom,native_photo_index.query(geom.buffer(1.),grid,ground["height"]),support_cell=photo_support,neighbours=boundary_context.neighbours(geom.buffer(1.),ident))
                 else:record["roof_upstand_attempt"]=attempt
+        # K: only unresolved objects after A-J. Select one independent
+        # secondary DOM proposal by source contract, never by photo error.
+        if (manifest.get("secondary_dom_roof_previews") is True and multisource_enabled
+                and manifest.get("complete_building_previews") is True
+                and native_photo_index is not None and "photogeometry" in roof_sources
+                and record["status"]!="historical-roof-withheld"
+                and record.get("shell",{}).get("status")!="candidate"
+                and record.get("preview_completion",{}).get("status")!="preview-candidate"):
+            from .reconstruction_secondary_roof import secondary_roof_preview
+            candidates=[]
+            for name,role in donor_roles.items():
+                if role!="dom" or name not in supplemental_roofs:continue
+                suffix=name.removeprefix("roof_dom_")
+                dtm="roof_dtm_"+suffix;lidar="roof_lidar_"+suffix
+                if dtm not in supplemental_ground:continue
+                if provenance[name]["dataset"]!=provenance[dtm]["dataset"] or epochs.get(name)!=epochs.get(dtm):continue
+                candidates.append((max(.5,source_scales[name]),name,dtm,lidar))
+            if candidates:
+                scale,name,dtm,lidar=min(candidates)
+                raw_lidar=np.empty((0,3))
+                if lidar in supplemental_indices and provenance[lidar]["dataset"]==provenance[name]["dataset"] and epochs.get(lidar)==epochs.get(name):
+                    raw_lidar=supplemental_indices[lidar].query(geom,grid,ground["height"])
+                alternative=secondary_roof_preview(lg,geom,base,roof_sources["photogeometry"][sl],
+                    supplemental_roofs[name][sl],supplemental_ground[dtm][sl],
+                    native_photo_index.query(geom,grid,ground["height"]),raw_lidar,
+                    photo_scale=photo_support,donor_scale=scale,lidar_scale=source_scales.get(lidar,.5),
+                    epochs=epochs,donor_name=name,
+                    ground_control=record.get("temporal_selection",{}).get("ground_control",{}))
+                alternative["source_contributions"]={**alternative.get("source_contributions",{}),
+                    "secondary_dtm":dtm,"secondary_lidar_source":lidar if len(raw_lidar) else None}
+                if alternative["status"]=="preview-candidate":
+                    alternative.update(original_status=record["status"],prior_completion_failure=record.get("preview_completion",{}))
+                    record["preview_completion"]=alternative
+                else:record["secondary_dom_roof_attempt"]=alternative
+            else:record["secondary_dom_roof_attempt"]={"status":"unresolved","reason":"no-paired-secondary-dom-dtm"}
         if manifest.get("measure_completed_facades") is True:
             from .reconstruction_completed_facade import completed_facade_evidence
             record["completed_facade_evidence"]=completed_facade_evidence(
