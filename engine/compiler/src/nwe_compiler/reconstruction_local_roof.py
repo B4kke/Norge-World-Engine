@@ -6,17 +6,18 @@ photo-derived height mesh as independently surveyed construction geometry.
 """
 import numpy as np
 from scipy.spatial import Delaunay, cKDTree, QhullError
-from shapely import contains_xy, polygons, covers, area
+from shapely import contains_xy, polygons, covers, area, points, distance
 from shapely.affinity import translate
 from shapely.geometry import Polygon
 from .reconstruction_roof import closed_building_shell, robust_fit
 from .reconstruction_completion import local_boundary_height
 
 
-def _mesh(poly,p,h,boundary,cell):
+def _mesh(poly,p,h,boundary,cell,*,raw_support=None):
     """Build a locally supported roof, or return a reason, without test data."""
     tree=cKDTree(p)
-    if tree.query(boundary)[0].max()>.75:
+    support_tree=tree if raw_support is None else cKDTree(raw_support)
+    if support_tree.query(boundary)[0].max()>.75:
         return None,"local-tin-boundary-gap"
     bh=[]
     # Independent local boundary estimates; radius only controls the fit,
@@ -27,7 +28,16 @@ def _mesh(poly,p,h,boundary,cell):
         ok=np.isfinite(d);ids=ids[ok]
         xy=p[ids]-q;z=h[ids]
         a=np.column_stack((np.ones(len(z)),xy))
-        fit=robust_fit(a,z) if len(z)>=6 and np.linalg.matrix_rank(a)==3 and np.linalg.cond(a)<100 else None
+        # Independently validate the local perimeter plane before using all
+        # its spatial bins. No candidate uses the outer/interior test fold.
+        order=np.lexsort((xy[:,1],xy[:,0]))
+        val=order[::4];train=np.ones(len(z),bool);train[val]=False
+        checked=None
+        if train.sum()>=6 and len(val)>=2 and np.linalg.matrix_rank(a[train])==3 and np.linalg.cond(a[train])<100:
+            proposal=robust_fit(a[train],z[train])
+            if proposal is not None and np.linalg.norm(proposal[1:])<=2.5 and np.quantile(np.abs(a[val]@proposal-z[val]),.9)<=.35:
+                checked=robust_fit(a,z)
+        fit=checked
         if (fit is not None and np.linalg.norm(fit[1:])<=2.5
                 and np.quantile(np.abs(a@fit-z),.9)<=.35
                 and z.min()-2.5*d[0]-.05<=fit[0]<=z.max()+2.5*d[0]+.05):
@@ -48,7 +58,7 @@ def _mesh(poly,p,h,boundary,cell):
     edges=np.linalg.norm(pts-np.roll(pts,1,axis=1),axis=2)
     dz=np.abs(z[t]-np.roll(z[t],1,axis=1))
     valid &= (edges<=1.5+1e-8).all(axis=1)&(dz<=2.5*edges+.2).all(axis=1)
-    valid &= tree.query(pts.mean(axis=1))[0]<=.75
+    valid &= support_tree.query(pts.mean(axis=1))[0]<=.75
     signed=(pts[:,1,0]-pts[:,0,0])*(pts[:,2,1]-pts[:,0,1])-(pts[:,1,1]-pts[:,0,1])*(pts[:,2,0]-pts[:,0,0])
     coverage=float(np.abs(signed[valid]).sum()/2/poly.area)
     if abs(coverage-1)>1e-6:return None,"local-tin-incomplete-supported-domain"
@@ -128,8 +138,15 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
     if coverage<.75 or not 40<=len(keys)<=12_000:return reject("local-tin-support-or-cell-budget")
     binned=np.array([np.median(p[i:i+k],axis=0) for i,k in zip(starts,counts)])
     heights=np.array([np.median(h[i:i+k]) for i,k in zip(starts,counts)])
-    # Concave outlines can put a componentwise bin median outside the polygon.
-    # Refuse such bins instead of inserting impossible vertices.
+    # Concave outlines can put a componentwise median outside the polygon.
+    # Replace only such bins with their nearest actual XY return; use its
+    # matching observed Z, never an invented/clipped point.
+    outside=~contains_xy(poly,binned[:,0],binned[:,1])
+    report["outside_median_bins_replaced"]=int(outside.sum())
+    for idx in np.flatnonzero(outside):
+        i,k=starts[idx],counts[idx]
+        chosen=i+int(np.argmin(np.linalg.norm(p[i:i+k]-binned[idx],axis=1)))
+        binned[idx]=p[chosen];heights[idx]=h[chosen]
     if not contains_xy(poly,binned[:,0],binned[:,1]).all():return reject("local-tin-bin-outside-domain")
     boundary=[]
     for ring in (poly.exterior,*poly.interiors):
@@ -138,11 +155,23 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
             if len(boundary)+count>4000:return reject("local-tin-boundary-budget")
             boundary.extend(a+(b-a)*i/count for i in range(count))
     boundary=np.asarray(boundary)
-    # A separate spatial fold from the earlier global segmented fallback.
-    # This is internal validation, not a new independent acquisition.
-    test=(2*keys[:,0]+3*keys[:,1])%7==2
+    # Preserve perimeter bins in the interior holdout; withholding them
+    # would introduce artificial gaps and test a different roof domain.
+    # Perimeter plane estimates have their own local withheld-bin checks.
+    # Fixed geometry-only split, not selected by measured residuals.
+    boundary_distance=distance(points(binned),poly.boundary)
+    test=((2*keys[:,0]+3*keys[:,1])%7==2)&(boundary_distance>max(cell,.75))
+    raw_test=np.repeat(test,counts)
+    full_gap=cKDTree(p).query(boundary)[0]
+    report.update(boundary_raw_max_gap_m=float(full_gap.max()),
+                  boundary_raw_unsupported=int((full_gap>.75).sum()),
+                  boundary_bin_max_gap_m=float(cKDTree(binned).query(boundary)[0].max()),
+                  interior_holdout_bins=int(test.sum()),perimeter_training_bins=int((boundary_distance<=max(cell,.75)).sum()))
+    if full_gap.max()>.75:return reject("local-tin-observed-boundary-gap")
     if test.sum()<8 or (~test).sum()<32:return reject("local-tin-insufficient-holdout")
-    heldout,why=_mesh(poly,binned[~test],heights[~test],boundary,cell)
+    train_gap=cKDTree(p[~raw_test]).query(boundary)[0]
+    report["holdout_raw_boundary_max_gap_m"]=float(train_gap.max())
+    heldout,why=_mesh(poly,binned[~test],heights[~test],boundary,cell,raw_support=p[~raw_test])
     if heldout is None:return reject("holdout-"+why)
     prediction=_predict(heldout,binned[test])
     score=_error(prediction,heights[test])
@@ -154,7 +183,7 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
         m=(blocks==k).all(axis=1)
         if m.sum()>=3 and not _pass(_error(prediction[m],heights[test][m])):
             return reject("local-tin-local-holdout-disagreement")
-    final,why=_mesh(poly,binned,heights,boundary,cell)
+    final,why=_mesh(poly,binned,heights,boundary,cell,raw_support=p)
     if final is None:return reject(why)
     # Validate the whole final mesh against unaggregated returns and raster.
     rp=_predict(final,p)

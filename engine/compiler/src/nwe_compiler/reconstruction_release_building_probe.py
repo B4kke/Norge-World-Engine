@@ -172,10 +172,36 @@ def replay_osm_snapshot(replay,archive_sha,request_url):
     if sha256_bytes(raw)!=prior["osm"]["raw_sha256"]:raise ValueError("replay OSM digest mismatch")
     return raw
 
-def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,recovery=False,last_variant=None):
+def variant_plan(*,extended=False,recovery=False,last_variant=None,first_variant=None):
+    """Return cumulative configuration order and actually compiled variants."""
     limit=last_variant or ("N" if recovery else "K" if extended else "C")
     if limit not in ("C","J","K","L","M","N"):raise ValueError("unsupported variant limit")
     variants=tuple("ABCDEFGHIJKLMN"[:ord(limit)-ord("A")+1])
+    if first_variant is None:return variants,variants
+    if first_variant not in variants[6:-1]:raise ValueError("focused mode requires at least two variants from G onward")
+    return variants,variants[variants.index(first_variant):]
+
+
+def compare_focused(before,after,owned_ids):
+    """Fail closed on any loss, ground change or existing mesh change."""
+    def by_id(summary):
+        records=summary["buildings"]
+        mapping={r["source_id"]:r for r in records}
+        if len(mapping)!=len(records) or set(mapping)!=set(owned_ids):raise ValueError("focused ownership changed")
+        return {k:r for k,r in mapping.items() if r["exported"]}
+    old,new=by_id(before),by_id(after)
+    if before["ground_grid_sha256"]!=after["ground_grid_sha256"]:raise ValueError("focused ground changed")
+    if old.keys()-new.keys():raise ValueError("focused existing building lost")
+    for k,v in old.items():
+        if not v["exported_shell_sha256"] or new[k]["exported_shell_sha256"]!=v["exported_shell_sha256"]:
+            raise ValueError("focused existing shell changed")
+        if any(new[k]["construction_geometry_sha256"].get(role)!=sha for role,sha in v["construction_geometry_sha256"].items()):
+            raise ValueError("focused existing detail changed")
+    return sorted(new.keys()-old.keys())
+
+
+def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,recovery=False,last_variant=None,first_variant=None):
+    variants,run_variants=variant_plan(extended=extended,recovery=recovery,last_variant=last_variant,first_variant=first_variant)
     extended=len(variants)>3
     with TemporaryDirectory() as temp,zipfile.ZipFile(archive) as z:
         root=Path(temp)
@@ -199,7 +225,7 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
             "osm":{"request_url":acquired.contract.request_url,"raw_sha256":acquired.raw_sha256,
                    "license":"ODbL-1.0","attribution":"© OpenStreetMap contributors","normalized_count":len(features),"skipped":skipped},
             "sampling":"one preselected 200m core per available photo campaign; fixed 12m selection halo; expanded analysis context; not a census",
-            "control_halo_m":control_halo,
+            "control_halo_m":control_halo,"compiled_variants":list(run_variants),"focused":first_variant is not None,
             "samples":[],"execution_status":"in-progress","osm_replayed":replay is not None}
         (output/"osm-source.json").write_bytes(acquired.raw_bytes)
         checkpoint(output/"area-report.json",report)
@@ -255,6 +281,7 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
                 if variant=="L":manifest["local_vertical_roof_recovery"]=True
                 if variant=="M":manifest["native_segmented_roof_recovery"]=True
                 if variant=="N":manifest["native_local_tin_recovery"]=True
+                if variant not in run_variants:continue
                 grid_dir=root/"candidate-grids"
                 print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
                 start=time.perf_counter()
@@ -351,6 +378,23 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
                 sample["variants"][variant]=summary
                 checkpoint(output/"area-report.json",report)
                 print("BUILDING_VARIANT_DONE",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"exported":len(meshes),"seconds":summary["compile_seconds"]}),flush=True)
+            if first_variant is not None:
+                # Recompile both arms on exactly the same fresh inputs.
+                # Skipped historical variants are configuration only, not cached evidence.
+                for old,new in zip(run_variants[:-1],run_variants[1:]):
+                    before,after=sample["variants"][old],sample["variants"][new]
+                    sample[new+"_new_closed_ids"]=compare_focused(before,after,ownership)
+                    sample[new+"_lost_closed_ids"]=[]
+                    sample[new+"_previous_shell_geometry_identical"]=True
+                    sample[new+"_previous_detail_geometry_identical"]=True
+                sample["ground_grid_byte_identical"]=True
+                checkpoint(output/"area-report.json",report)
+                print("FOCUSED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),
+                    "variants":{v:sample["variants"][v]["exported_count"] for v in run_variants},
+                    "seconds":{v:sample["variants"][v]["compile_seconds"] for v in run_variants},
+                    "new_ids":{v:sample[v+"_new_closed_ids"] for v in run_variants[1:]},
+                    "unchanged_previous_geometry":True}),flush=True)
+                continue
             a,b=sample["variants"]["A"],sample["variants"]["B"]
             aset={x["source_id"] for x in a["buildings"] if x["exported"]}
             bset={x["source_id"] for x in b["buildings"] if x["exported"]}
@@ -404,7 +448,8 @@ def main():
     p.add_argument("--control-halo",type=int,default=int(HALO),help="Analysis context in metres; selection/ownership retain original 12 m halo")
     p.add_argument("--recovery",action="store_true",help="Add L vertical, M native segmented and N local TIN recovery")
     p.add_argument("--last-variant",choices=("C","J","K","L","M","N"),help="Exact historical variant limit for replay")
+    p.add_argument("--first-variant",choices=("G","H","I","J","K","L","M"),help="Focused cumulative comparison; skip historical compiles, always compare at least two fresh arms")
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=False)
-    reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay,extended=a.extended,control_halo=a.control_halo,recovery=a.recovery,last_variant=a.last_variant) for archive in a.archives]
+    reports=[probe(archive,a.output/archive.stem,osm_replay=a.osm_replay,extended=a.extended,control_halo=a.control_halo,recovery=a.recovery,last_variant=a.last_variant,first_variant=a.first_variant) for archive in a.archives]
     (a.output/"report.json").write_text(json.dumps({"status":"EXPERIMENT_ONLY","areas":reports},indent=2,allow_nan=False)+"\n")
 if __name__=="__main__":main()

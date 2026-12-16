@@ -945,6 +945,31 @@ class SecondaryRoofTests(unittest.TestCase):
         hole=raw[~((raw[:,0]>4)&(raw[:,0]<8)&(raw[:,1]>4)&(raw[:,1]<8))]
         self.assertEqual(run(r=hole)["status"],"unresolved")
         self.assertEqual(run(s=z+1.)["reason"],"local-tin-native-or-raster-disagreement")
+        # A missing perimeter remains a real veto even if the interior
+        # holdout no longer removes perimeter evidence artificially.
+        edge_hole=raw[~((raw[:,0]<3.0)&(raw[:,1]>4)&(raw[:,1]<8))]
+        self.assertEqual(run(r=edge_hole)["reason"],"local-tin-observed-boundary-gap")
+
+    def test_focused_variant_contract_and_regression_gate(self):
+        from nwe_compiler.reconstruction_release_building_probe import variant_plan,compare_focused
+        from copy import deepcopy
+        all_variants,selected=variant_plan(first_variant="M",last_variant="N")
+        self.assertEqual(all_variants,tuple("ABCDEFGHIJKLMN"))
+        self.assertEqual(selected,("M","N"))
+        self.assertEqual(variant_plan(recovery=True)[0],variant_plan(recovery=True)[1])
+        for first,last in (("N","N"),("A","N"),("M","K")):
+            with self.assertRaises(ValueError):variant_plan(first_variant=first,last_variant=last)
+        old={"ground_grid_sha256":{"ground":"x"},"buildings":[
+            {"source_id":"a","exported":True,"exported_shell_sha256":"s","construction_geometry_sha256":{"edge":"e"}},
+            {"source_id":"b","exported":False}]}
+        new=deepcopy(old)
+        new["buildings"][1].update(exported=True,exported_shell_sha256="t",construction_geometry_sha256={})
+        self.assertEqual(compare_focused(old,new,{"a","b"}),["b"])
+        for field,value in (("exported",False),("exported_shell_sha256","changed"),("construction_geometry_sha256",{})):
+            bad=deepcopy(new);bad["buildings"][0][field]=value
+            with self.assertRaises(ValueError):compare_focused(old,bad,{"a","b"})
+        bad=deepcopy(new);bad["ground_grid_sha256"]["ground"]="changed"
+        with self.assertRaises(ValueError):compare_focused(old,bad,{"a","b"})
 
     def test_donor_provenance_must_be_separate_artifact(self):
         from nwe_compiler.reconstruction_secondary_roof import donor_provenance_independent
