@@ -111,7 +111,9 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
     # Experimental alternative: select exactly once, using development data
     # only. The original final-test, region, boundary and topology gates
     # below are shared. Never retry/refine based on their outcomes.
-    if refine_hinges and hinges:
+    if refine_hinges and hinges and (len(hinges)>3 or train.sum()>3000 or val.sum()>3000):
+        report["hinge_refinement"]={"selected":False,"reason":"refinement-budget"}
+    elif refine_hinges and hinges:
         from .reconstruction_hinge_refinement import refine
         result=refine(p[train],v[train],p[val],v[val],hinges,cell=cell,fit=robust_fit)
         if result is not None:
