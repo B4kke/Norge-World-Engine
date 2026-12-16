@@ -682,14 +682,19 @@ class RoofUpstandTests(unittest.TestCase):
     def test_compound_recovery_integration(self):
         from shapely.geometry import box
         from nwe_compiler.reconstruction_roof_upstands import compact_upstand_preview
-        p=box(0,0,12,10);g=Grid(0,10,.25,48,40);x,y=g.xy()
+        p=box(0,0,8,6);g=Grid(0,6,.25,32,24);x,y=g.xy()
         ground=np.full(g.shape,100.)
-        z=np.where((x>=4)&(x<5.5)&(y>=4)&(y<5.5),108.,106.)
+        # Compact 1x1 m detail: larger holes must still fail main-roof support.
+        z=np.where((x>=3)&(x<4)&(y>=2)&(y<3),109.5,106.)
         raw=np.column_stack((x.ravel(),y.ravel(),z.ravel()))
         r=compact_upstand_preview(x,y,np.ones(g.shape,bool),z,ground,p,raw,support_cell=.25,ground_at=lambda a,b:100.)
         self.assertEqual(r["status"],"preview-candidate",r)
         self.assertEqual(r["shell"]["status"],"candidate")
         self.assertEqual(r["details"]["status"],"candidate")
         self.assertLessEqual(r["detail_holdout"]["all_rmse_m"],.35)
+        from nwe_compiler.reconstruction_roof import fit_roof
+        self.assertNotEqual(fit_roof(raw,p,cell=.25)["status"],"inferred")
+        from nwe_compiler.reconstruction_roof_upstands import validate_compound
+        self.assertIsNone(validate_compound(np.empty((0,3)),lambda a,b:106.,[],np.array([4.,3.]),.25))
 
 if __name__=="__main__": unittest.main()

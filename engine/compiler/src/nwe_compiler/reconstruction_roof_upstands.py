@@ -14,6 +14,7 @@ from .reconstruction_structural_roof import structural_roof_preview
 
 def spatial_bins(raw,origin,cell):
     keys=np.floor((raw[:,:2]-origin)/cell+1e-9).astype(np.int64)
+    if not len(raw):return keys,np.empty((0,3)),keys
     order=np.lexsort((raw[:,2],keys[:,1],keys[:,0]))
     _,starts,counts=np.unique(keys[order],axis=0,return_index=True,return_counts=True)
     return keys,np.array([np.median(raw[order[i:i+n]],axis=0) for i,n in zip(starts,counts)]),keys[order[starts]]
@@ -35,6 +36,7 @@ def compound_heights(base,xy,details):
 
 def propose_details(train,footprint,base,origin,cell):
     _,samples,keys=spatial_bins(train,origin,cell)
+    if len(samples)<16:return []
     z=np.array([base(x,y) for x,y in samples[:,:2]],float)
     high=np.isfinite(z)&(samples[:,2]-z>=.55)&(samples[:,2]-z<=4.)
     points={tuple(k):p for k,p in zip(keys[high],samples[high])}
@@ -78,6 +80,7 @@ def propose_details(train,footprint,base,origin,cell):
 
 def validate_compound(test,base,details,origin,cell):
     _,samples,keys=spatial_bins(test,origin,cell)
+    if len(samples)<7:return None
     ids=detail_membership(samples[:,:2],details)
     error=samples[:,2]-compound_heights(base,samples[:,:2],details)
     if not np.isfinite(error).all():return None
@@ -141,6 +144,7 @@ def compact_upstand_preview(x,y,inside,surface,ground,footprint,raw,*,support_ce
     keys=np.floor((raw[:,:2]-origin)/support_cell+1e-9).astype(np.int64)
     holdout=(keys[:,0]+3*keys[:,1])%5==0
     train,test=raw[~holdout],raw[holdout]
+    if len(train)<20 or len(test)<7:return reject("insufficient-compound-holdout")
     # Relaxed seed is a proposal ONLY. It is never exported or used as
     # the acceptance metric. Final base refit uses original thresholds.
     seed=fit_roof(train,footprint,cell=support_cell,max_rmse=.9,min_coverage=.4)
