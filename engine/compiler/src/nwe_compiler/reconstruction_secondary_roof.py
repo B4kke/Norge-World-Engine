@@ -26,6 +26,21 @@ def donor_provenance_independent(photo_provenance, donor_provenance):
     return all(photo_provenance[k]!=donor_provenance[k] for k in fields)
 
 
+def donor_epoch_rejection(epochs, donor_name):
+    """One shared eligibility rule for ranking and final validation."""
+    if not _epoch_compatible(epochs,"photogeometry",donor_name):
+        return "unknown-or-newer-donor-epoch"
+    if date.fromisoformat(epochs[donor_name]["end"])>=date.fromisoformat(epochs["photogeometry"]["start"]):
+        return "donor-epoch-not-strictly-older"
+    return None
+
+
+def rank_secondary_donors(candidates, epochs):
+    """Select only eligible candidates; never rank by validation residuals."""
+    eligible=[candidate for candidate in candidates if donor_epoch_rejection(epochs,candidate[1]) is None]
+    return min(eligible,default=None)
+
+
 def secondary_roof_preview(grid, footprint, ground, photo, donor, donor_ground,
                            photo_xyz, lidar_xyz, *, photo_scale, donor_scale,
                            lidar_scale, epochs, donor_name, ground_control):
@@ -33,12 +48,8 @@ def secondary_roof_preview(grid, footprint, ground, photo, donor, donor_ground,
             "authority":"dated-secondary-surface-hypothesis-not-surveyed",
             "donor":donor_name,"ground_control":ground_control}
     def reject(reason):return {**report,"reason":reason}
-    if not _epoch_compatible(epochs,"photogeometry",donor_name):
-        return reject("unknown-or-newer-donor-epoch")
-    # Photo validation is independent only when the donor is strictly older,
-    # not the same or merely touching acquisition interval.
-    if date.fromisoformat(epochs[donor_name]["end"])>=date.fromisoformat(epochs["photogeometry"]["start"]):
-        return reject("donor-epoch-not-strictly-older")
+    epoch_failure=donor_epoch_rejection(epochs,donor_name)
+    if epoch_failure is not None:return reject(epoch_failure)
     if ground_control.get("status")!="consistent":
         return reject("unverified-photo-ground-alignment")
     ground,photo,donor,donor_ground=map(lambda a:np.asarray(a,float),(ground,photo,donor,donor_ground))
