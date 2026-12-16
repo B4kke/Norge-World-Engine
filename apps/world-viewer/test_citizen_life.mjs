@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {beginConversation,updateConversations} from './src/explore/citizenSocial.mjs';
 import {visualContact,audibleContact} from './src/explore/citizenSenses.mjs';
 import {senseCitizen,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './src/explore/citizenBrain.mjs';
 import {walkingDecision,walkingPose,crowdIndex} from './src/explore/crowdMotion.mjs';
@@ -182,3 +183,20 @@ assert.equal(senseCitizen(mindful,eye,{cars:[rearCar],blocked:()=>false}).threat
 assert.equal(senseCitizen(mindful,eye,{neighbors:[{id:'rear',x:0,z:3}],blocked:()=>false}).person,null);
 }
 console.log('NPC visual field, planar occlusion and synthetic hearing passed');
+
+{
+const a={path:broad,m:8,style:5,dir:1,offset:0,speed:1.4},b={...a,style:2,m:9.4};
+initCitizen(a);initCitizen(b);beginConversation(a,b,0,10);
+updateConversations([a,b],.2,citizenPose);
+assert.equal(a.conversation.turn,'listen');assert.equal(b.conversation.turn,'speak');
+updateConversations([a,b],2.4,citizenPose);
+assert.equal(a.conversation.turn,'speak');assert.equal(b.conversation.turn,'listen');
+b.brain.attention={kind:'traffic'};
+updateConversations([a,b],3,citizenPose);
+assert.equal(a.socialPartner,null);assert.equal(b.socialPartner,null);
+beginConversation(a,b,4,10);b.brain.attention=null;b.rag={};
+updateConversations([a,b],5,citizenPose);
+assert.equal(a.conversation,null);assert.equal(b.conversation,null);
+assert.equal(a.social.household,'synthetic-household:1');
+}
+console.log('NPC reciprocal conversation, turn taking and interruption passed');

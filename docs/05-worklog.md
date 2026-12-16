@@ -1473,3 +1473,6 @@ Bruker: «Jobb grundigere med bilfysikken. Den skal være avansert, finn inspira
 
 ### 2026-12-16 — NPC-SENSES-02
 Added bounded visual/occlusion and synthetic auditory perception; fixed relative velocity reset and stale/occluded bus observation. Review: planar proxy cannot prove eye-height visibility or acoustic fidelity; collision logic unchanged. 14852 JS assertions passed including previous suite; adapter syntax passed. CI/browser pending.
+
+### 2026-12-16 — NPC-SOCIAL-03
+Added reciprocal social state and interruption checks, speaking/listening turns and independent crowd clock. Review: no walking-path override, bounded social familiarity score, synthetic household identity only. 14861 JS assertions passed; adapter syntax passed. Browser/CI pending.

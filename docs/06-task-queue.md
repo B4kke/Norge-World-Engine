@@ -535,3 +535,6 @@ PR #90: pure local perception, utility/commitment, fatigue and bounded memory. N
 
 ### NPC-SENSES-02 — candidate
 Validate planar obstacle coverage and audio/vision performance on actual world; integrate event producers and profile before promotion.
+
+### NPC-SOCIAL-03 — candidate
+Next: coordinated group destinations, actual family/household semantics and social dialogue integration; profile crowd updates and verify visual gesture alternation.

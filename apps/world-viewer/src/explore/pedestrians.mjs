@@ -1,3 +1,4 @@
+import {updateConversations} from './citizenSocial.mjs';
 import {visualContact} from './citizenSenses.mjs';
 import {crowdIndex,walkingDecision} from './crowdMotion.mjs';
 import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './citizenLife.mjs';
@@ -321,7 +322,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
   const people=populateWalkways(routes),crowd=new Map();
   const network=createCitizenNetwork(routes,places);people.forEach(initCitizen);
   const reach=compact?115:185,visibleMax=compact?10:22;
-  let simulationEnvironment={rain:0,light:'day'},socialClock=0,encounters=0;
+  let simulationEnvironment={rain:0,light:'day'},socialClock=0,crowdTime=0,encounters=0;
   const forward=new T.Vector3();
   for(const id of cast)crowd.set(id,[]);
   let avatarId,avatar,lastMode,clock=0,visibleCount=0;
@@ -428,8 +429,9 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
   function stepCrowd(camera,dt,player){
     const best=[],carContacts=getCars?.()??[],goalLoad=new Map();
     for(const p of people)if(p.goal)goalLoad.set(p.goal.id,(goalLoad.get(p.goal.id)??0)+1);
-    socialClock+=dt;
-    if(socialClock>=1){socialClock%=1;encounters+=socialEncounters(people,clock);}
+    crowdTime+=dt;socialClock+=dt;
+    updateConversations(people,crowdTime,citizenPose,blocked);
+    if(socialClock>=1){socialClock%=1;encounters+=socialEncounters(people,crowdTime,blocked);}
     const records=people.map(p=>{
       if(p.rag){const pos=p.rag.positions().pelvis;return {id:p.style,x:pos[0],z:pos[2],vx:0,vz:0,radius:.8};}
       return {id:p.style,...citizenPose(p),vx:p.vx,vz:p.vz,radius:.55};
@@ -505,7 +507,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         continue;
       }
       model.pose({...pose,ground:ground(pose.x,pose.z),
-        phase:p.gait+p.stride,clock:clock+p.stride,strength:p.gaitStrength,runBlend:p.runBlend,activity:p.activity,idle:p.idleWeights,gaitVariation:p.gaitVariation});
+        phase:p.gait+p.stride,clock:crowdTime+p.stride,strength:p.gaitStrength,runBlend:p.runBlend,activity:p.activity,idle:p.idleWeights,gaitVariation:p.gaitVariation});
       if(p.getup){
         p.getup.t+=dt;
         const k=T.MathUtils.smoothstep(Math.min(1,p.getup.t/1.1),0,1);

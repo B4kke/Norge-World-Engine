@@ -3,6 +3,7 @@
 // no claim of a real resident, timetable, shop opening or door access.
 import {advanceGait,activityWeights,gaitVariation} from './gait.mjs';
 import {walkingPose} from './crowdMotion.mjs';
+import {beginConversation,endConversation,socialProfile} from './citizenSocial.mjs';
 import {initBrain,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './citizenBrain.mjs';
 import {initRoutine,routineIntent,updateNeeds,recordVisit,rememberEncounter} from './citizenRoutine.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -105,7 +106,7 @@ export function initCitizen(p){
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
   p.idleWeights=activityWeights('walk');p.gaitVariation=gaitVariation(p.style);
-  initRoutine(p);initBrain(p);
+  initRoutine(p);initBrain(p);p.social=socialProfile(p);p.conversation=null;
 }
 export function citizenPose(p,useFace=true){
   // Fade lateral placement near joins to avoid snapping sides across paths.
@@ -126,6 +127,7 @@ export function stepCitizen(p,network,dt,context={}){
   const travelled=p.travelled;
   advanceCitizen(p,network,dt,context);
   advanceGait(p,p.travelled-travelled,dt);
+  if(p.conversation?.turn==='listen')p.idleWeights.talk=Math.max(0,p.idleWeights.talk-dt*5);
 }
 function advanceCitizen(p,network,dt,context){
   const before=citizenPose(p);
@@ -147,7 +149,7 @@ function advanceCitizen(p,network,dt,context){
     const attention=p.brain.attention;
     const look=attention?.kind==='traffic'?attention.yaw:p.lookYaw??attention?.yaw;
     if(Number.isFinite(look)){const old=p.face??before.yaw;p.face=old+clamp(angle(look,old),-dt*2.4,dt*2.4);}
-    if(p.timer===0){p.activity='walk';p.socialPartner=null;p.busObserved=null;p.lookYaw=null;}
+    if(p.timer===0){endConversation(p);p.activity='walk';p.busObserved=null;p.lookYaw=null;}
     return;
   }
   if(!p.itinerary.length){
@@ -217,30 +219,30 @@ function recordStall(p,dt,metres){
 export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
-    destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,path:network.links.get(p.path)?.id??null,
+    destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,conversation:p.conversation?{...p.conversation}:null,household:p.social.household,path:network.links.get(p.path)?.id??null,
     m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.stall,brain:brainSnapshot(p)};
 }
 
 // Pair already stationary citizens only, never teleport a character to a
 // conversation or interrupt a road crossing. Partner IDs survive LOD changes.
-export function socialEncounters(people,clock){
+export function socialEncounters(people,clock,blocked){
   const candidates=people.filter(p=>!p.rag&&p.timer>2&&['social-pause','look-around','browse'].includes(p.activity)&&!p.socialPartner);
   const paired=new Set();
   for(let i=0;i<candidates.length;i++){
-    const a=candidates[i];if(paired.has(a)||a.role!=='social')continue;
+    const a=candidates[i];if(paired.has(a)||(a.role!=='social'&&!(a.needs.social>.8&&a.profile.sociability>.6)))continue;
     const ap=citizenPose(a);
     let best=null;
     for(let j=0;j<candidates.length;j++){
       const b=candidates[j];if(a===b||paired.has(b)||a.path!==b.path)continue;
       const bp=citizenPose(b),d=dist(ap,bp);
-      const score=d-(a.acquaintances['citizen:'+b.style]??0)*.18;
+      const score=d-Math.min(5,a.acquaintances['citizen:'+b.style]??0)*.18;
+      if(a.brain.attention?.kind==='traffic'||b.brain.attention?.kind==='traffic'||blocked?.((ap.x+bp.x)/2,(ap.z+bp.z)/2,.05))continue;
       if(d>.65&&d<2.2&&(!best||score<best.score))best={b,bp,d,score};
     }
     if(!best)continue;
     const {b,bp}=best;
     const duration=6+hash(a.style+b.style+Math.floor(clock))*6;
-    a.activity=b.activity='social-pause';a.timer=b.timer=duration;
-    a.socialPartner='citizen:'+b.style;b.socialPartner='citizen:'+a.style;
+    beginConversation(a,b,clock,duration);
     rememberEncounter(a,b);rememberEncounter(b,a);
     a.lookYaw=Math.atan2(bp.x-ap.x,ap.z-bp.z);b.lookYaw=Math.atan2(ap.x-bp.x,bp.z-ap.z);
     paired.add(a);paired.add(b);

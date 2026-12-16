@@ -140,3 +140,6 @@ The pure citizenBrain module receives bounded nearby observations (35 m vehicles
 
 ## NPC senses candidate (2026-12-16)
 Vision tests field of view and sampled planar obstruction; moving vehicles emit synthetic audible proximity signals. Collision guards remain independent. Bus observation selects nearest visible bus. Relative velocity uses previous accepted tick. Hearing is an approximation, not acoustic propagation; no general event producers yet.
+
+## Social lifecycle candidate
+Reciprocal conversation identity, alternating speaker/listener gestures, proximity and safety interruptions, and a synthetic household identifier. The crowd clock is independent of player mode. Households are identity labels, not simulated family groups or shared homes. No generated dialogue or audio yet.
