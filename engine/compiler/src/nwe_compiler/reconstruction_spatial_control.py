@@ -42,7 +42,8 @@ class SpatialGroundControl:
         self.report={"authority":"local-planar-consistency-hypothesis-not-survey-control",
                      "support_m":self.support_m,"block_m":self.block_m,"accepted_blocks":0,
                      "status":"insufficient-control","selection":"independent-source-planarity"}
-        if photo is None or lidar_ground is None:return
+        if photo is None or lidar_ground is None:
+            self.report["reason"]="missing-photo-or-classified-ground";return
         a=np.asarray(photo,float);b=np.asarray(lidar_ground,float)
         if a.shape!=grid.shape or b.shape!=grid.shape:raise ValueError("unaligned control")
         geoms=[]
@@ -51,7 +52,10 @@ class SpatialGroundControl:
             if p.is_valid and not p.is_empty and p.geom_type in ("Polygon","MultiPolygon"):geoms.append((p.buffer(2.),1))
         excluded=rasterize(geoms,out_shape=grid.shape,transform=from_origin(grid.west,grid.north,grid.cell,grid.cell),
                            fill=0,dtype="uint8").astype(bool) if geoms else np.zeros(grid.shape,bool)
-        paired=np.isfinite(a)&np.isfinite(b)&~excluded
+        finite_pairs=np.isfinite(a)&np.isfinite(b)
+        paired=finite_pairs&~excluded
+        self.report.update(finite_pairs=int(finite_pairs.sum()),
+                           footprint_excluded_pairs=int((finite_pairs&excluded).sum()))
         if lidar_surface is not None:
             top=np.asarray(lidar_surface,float)
             if top.shape!=grid.shape:raise ValueError("unaligned historical surface")
@@ -60,10 +64,13 @@ class SpatialGroundControl:
             from scipy.ndimage import maximum_filter
             elevated=np.isfinite(top)&np.isfinite(b)&(top-b>.5)
             radius=int(np.ceil(.5/grid.cell))
-            paired &= ~maximum_filter(elevated,size=2*radius+1)
+            historical_exclusion=maximum_filter(elevated,size=2*radius+1)
+            self.report["historical_elevated_excluded_pairs"]=int((paired&historical_exclusion).sum())
+            paired &= ~historical_exclusion
         rr,cc=np.nonzero(paired)
         self.report["eligible_cells"]=len(rr)
-        if not len(rr):return
+        if not len(rr):
+            self.report["reason"]="no-eligible-paired-cells";return
         xy=np.column_stack((grid.west+(cc+.5)*grid.cell,grid.north-(rr+.5)*grid.cell))
         # Fixed global block grid. Within each block, aggregate paired
         # measurements by globally aligned support cells.
@@ -97,21 +104,29 @@ class SpatialGroundControl:
             self.tree=cKDTree(np.asarray([p for p,_ in self.blocks]))
             self.report.update(_stats(np.concatenate([d for _,d in self.blocks])))
             self.report["status"]="available"
+        else:self.report["reason"]="no-accepted-planar-blocks"
 
     def at(self,x,y):
         rec={"status":"insufficient-control","authority":self.report["authority"],
              "radius_m":35.,"support_m":self.support_m}
-        if self.tree is None:return rec
+        if self.tree is None:return {**rec,"reason":self.report.get("reason","no-control-tree"),
+                                     "spatial_blocks":0}
         q=np.asarray([x,y],float)
-        if not np.isfinite(q).all():return rec
+        if not np.isfinite(q).all():return {**rec,"reason":"invalid-control-query"}
         ids=self.tree.query_ball_point(q,35.,return_sorted=True)
-        if len(ids)<4:return {**rec,"spatial_blocks":len(ids)}
+        if not ids:return {**rec,"spatial_blocks":0,"reason":"no-blocks-within-radius",
+                           "nearest_control_m":float(self.tree.query(q)[0])}
         points=np.asarray([self.blocks[i][0] for i in ids]);values=[self.blocks[i][1] for i in ids]
         delta=points-q;dist=np.linalg.norm(delta,axis=1)
         quadrants=len(np.unique((delta[:,0]>=0).astype(int)+2*(delta[:,1]>=0)))
         rec.update(spatial_blocks=len(ids),control_bins=sum(map(len,values)),
                    quadrants=quadrants,nearest_control_m=float(dist.min()))
-        if rec["control_bins"]<20 or quadrants<3 or dist.min()>15:return rec
+        support_failures=[]
+        if len(ids)<4:support_failures.append("too-few-spatial-blocks")
+        if rec["control_bins"]<20:support_failures.append("too-few-control-bins")
+        if quadrants<3:support_failures.append("too-few-quadrants")
+        if dist.min()>15:support_failures.append("nearest-control-too-far")
+        if support_failures:return {**rec,"reason":"insufficient-local-spatial-support","failed_checks":support_failures}
         stats=_stats(np.concatenate(values));rec.update(stats)
         # Withhold each spatial quadrant in turn. Require the nearest block to
         # pass, preventing a large consistent area masking nearby bias.
@@ -120,5 +135,10 @@ class SpatialGroundControl:
         loo=[_stats(np.concatenate([d for j,d in enumerate(values) if groups[j]!=i])) for i in np.unique(groups)]
         rec.update(nearest_block=near,holdout_median_abs_max_m=max(abs(v["median_delta_m"]) for v in loo),
                    holdout_absolute_p90_max_m=max(v["absolute_p90_m"] for v in loo))
-        rec["status"]="consistent" if _consistent(stats) and _consistent(near) and all(_consistent(v) for v in loo) else "inconsistent"
+        failed=[]
+        if not _consistent(stats):failed.append("pooled-residual")
+        if not _consistent(near):failed.append("nearest-block-residual")
+        if not all(_consistent(v) for v in loo):failed.append("quadrant-holdout-residual")
+        rec["status"]="inconsistent" if failed else "consistent"
+        if failed:rec.update(reason="cross-source-residual-failed",failed_checks=failed)
         return rec
