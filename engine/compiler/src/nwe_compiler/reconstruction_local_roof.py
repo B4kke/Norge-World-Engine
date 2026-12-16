@@ -13,13 +13,83 @@ from .reconstruction_roof import closed_building_shell, robust_fit
 from .reconstruction_completion import local_boundary_height
 
 
-def _mesh(poly,p,h,boundary,cell,*,raw_support=None):
+def adaptive_edge_height(q,p,h,tree,*,cell):
+    """Fit a bounded local ridge/valley without inspecting the outer holdout.
+
+    One geometry-selected neighbourhood, fixed train/validation/test bins.
+    Candidate ridge positions come from training projections, not the
+    residual of held-out points. All local observations must agree.
+    """
+    radius=min(1.5,max(1.2,4*cell))
+    d,ids=tree.query(q,k=min(64,len(p)),distance_upper_bound=radius)
+    keep=np.isfinite(d);d,ids=d[keep],ids[keep]
+    xy=p[ids]-q;z=h[ids]
+    report={"status":"unresolved","radius_m":radius,"support_bins":len(ids)}
+    if len(ids)<16 or d[0]>.75:return None,{**report,"reason":"edge-fit-insufficient-support"}
+    order=np.lexsort((xy[:,1],xy[:,0]))
+    val=order[::5];test=order[2::5]
+    train=np.ones(len(z),bool);train[val]=False;train[test]=False
+    dev=np.ones(len(z),bool);dev[test]=False
+    center=float(np.median(z[train]));v=z-center
+    linear=np.column_stack((np.ones(len(z)),xy))
+    # Each candidate has a continuous hinge, so both planes meet exactly.
+    candidates=[(linear,None,0.)]
+    for angle in np.arange(0,180,15):
+        n=np.array([np.cos(np.deg2rad(angle)),np.sin(np.deg2rad(angle))])
+        t=xy@n
+        offsets=np.unique(np.r_[0.,np.quantile(t[train],[.2,.35,.5,.65,.8])])
+        for offset in offsets:
+            side=t>offset
+            if min((train&side).sum(),(train&~side).sum())<4:continue
+            if min(side[val].sum(),(~side[val]).sum(),side[test].sum(),(~side[test]).sum())<1:continue
+            candidates.append((np.column_stack((linear,np.maximum(t-offset,0.))),n,float(offset)))
+    def slope_ok(coef,n):
+        return np.linalg.norm(coef[1:3])<=2.5 and (n is None or np.linalg.norm(coef[1:3]+coef[3]*n)<=2.5)
+    def score(a,coef,mask):
+        return _error(a[mask]@coef,v[mask])
+    # Fast training-only screen; robust refit uses training+validation
+    # for selection. The final test is read exactly once for one model.
+    ranked=[]
+    for i,(a,n,offset) in enumerate(candidates):
+        if train.sum()<a.shape[1]+2 or np.linalg.matrix_rank(a[train])<a.shape[1] or np.linalg.cond(a[train])>200:continue
+        coef=np.linalg.lstsq(a[train],v[train],rcond=None)[0]
+        if slope_ok(coef,n):
+            ranked.append((score(a,coef,train)["rmse_m"]+.025*(n is not None),i))
+    choices=[]
+    for _,i in sorted(ranked)[:12]:
+        a,n,offset=candidates[i]
+        coef=robust_fit(a[train],v[train])
+        if coef is None or not slope_ok(coef,n):continue
+        sv=score(a,coef,val)
+        if _pass(sv):choices.append((sv["rmse_m"]+.025*(n is not None),i))
+    if not choices:return None,{**report,"reason":"edge-fit-no-validation-model"}
+    _,i=min(choices);a,n,offset=candidates[i]
+    coef=robust_fit(a[dev],v[dev])
+    if coef is None or not slope_ok(coef,n):return None,{**report,"reason":"edge-fit-development-gradient"}
+    heldout=score(a,coef,test);report["holdout"]=heldout
+    if not _pass(heldout):return None,{**report,"reason":"edge-fit-independent-holdout"}
+    coef=robust_fit(a,v)
+    if coef is None or not slope_ok(coef,n):return None,{**report,"reason":"edge-fit-final-gradient"}
+    final=_error(a@coef,v);report["all_bins"]=final
+    if not _pass(final):return None,{**report,"reason":"edge-fit-final-residual"}
+    value=float(center+coef[0]+(coef[3]*max(-offset,0.) if n is not None else 0.))
+    # Bound extrapolation by the nearest actual support bin, not by
+    # the radius used to estimate the model.
+    if not z[0]-2.5*d[0]-.05<=value<=z[0]+2.5*d[0]+.05:
+        return None,{**report,"reason":"edge-fit-nearest-height-disagreement"}
+    return value,{**report,"status":"validated","model":"plane" if n is None else "local-hinge",
+                  "offset_m":offset,"normal":None if n is None else n.tolist(),"value_m":value}
+
+
+def _mesh(poly,p,h,boundary,cell,*,raw_support=None,diagnostics=None):
     """Build a locally supported roof, or return a reason, without test data."""
     tree=cKDTree(p)
     support_tree=tree if raw_support is None else cKDTree(raw_support)
     if support_tree.query(boundary)[0].max()>.75:
         return None,"local-tin-boundary-gap"
     bh=[]
+    adaptive_count=0
+    if diagnostics is None:diagnostics={}
     # Independent local boundary estimates; radius only controls the fit,
     # not the allowable distance to actual observations.
     radius=min(1.5,max(.9,3*cell))
@@ -45,8 +115,17 @@ def _mesh(poly,p,h,boundary,cell,*,raw_support=None):
         else:
             alternative=local_boundary_height(q,p,h,tree,radius=radius,
                 gradient_limit=2.5,residual_limit=.35,piecewise=True)
-            if alternative is None:return None,"local-tin-unstable-boundary"
-            bh.append(alternative[1])
+            if alternative is not None:
+                bh.append(alternative[1])
+            else:
+                value,evidence=adaptive_edge_height(q,p,h,tree,cell=cell)
+                if value is None:
+                    diagnostics["failed_edge"]={"local_xy_m":q.tolist(),"nearby_bins":len(ids),
+                        "nearest_bin_m":float(tree.query(q)[0]),"adaptive_fit":evidence}
+                    diagnostics["adaptive_edges"]=adaptive_count
+                    return None,"local-tin-unstable-boundary"
+                bh.append(value);adaptive_count+=1
+    diagnostics["adaptive_edges"]=adaptive_count
     xy=np.vstack((p,boundary));z=np.r_[h,bh]
     _,keep=np.unique(np.round(xy,8),axis=0,return_index=True)
     keep=np.sort(keep);xy=xy[keep];z=z[keep]
@@ -167,11 +246,20 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
                   boundary_raw_unsupported=int((full_gap>.75).sum()),
                   boundary_bin_max_gap_m=float(cKDTree(binned).query(boundary)[0].max()),
                   interior_holdout_bins=int(test.sum()),perimeter_training_bins=int((boundary_distance<=max(cell,.75)).sum()))
-    if full_gap.max()>.75:return reject("local-tin-observed-boundary-gap")
+    if full_gap.max()>.75:
+        # World XY for direct source/footprint inspection, bounded evidence.
+        failures=np.flatnonzero(full_gap>.75)
+        report["unsupported_boundary_samples"]=[{"xy":(boundary[i]+origin).tolist(),"nearest_raw_m":float(full_gap[i])}
+            for i in failures[np.argsort(-full_gap[failures],kind="stable")[:16]]]
+        return reject("local-tin-observed-boundary-gap")
     if test.sum()<8 or (~test).sum()<32:return reject("local-tin-insufficient-holdout")
     train_gap=cKDTree(p[~raw_test]).query(boundary)[0]
     report["holdout_raw_boundary_max_gap_m"]=float(train_gap.max())
-    heldout,why=_mesh(poly,binned[~test],heights[~test],boundary,cell,raw_support=p[~raw_test])
+    edge_diagnostics={}
+    heldout,why=_mesh(poly,binned[~test],heights[~test],boundary,cell,raw_support=p[~raw_test],diagnostics=edge_diagnostics)
+    report["holdout_edge_diagnostics"]=edge_diagnostics
+    if "failed_edge" in edge_diagnostics:
+        edge_diagnostics["failed_edge"]["xy"]=(np.asarray(edge_diagnostics["failed_edge"]["local_xy_m"])+origin).tolist()
     if heldout is None:return reject("holdout-"+why)
     prediction=_predict(heldout,binned[test])
     score=_error(prediction,heights[test])
@@ -183,7 +271,11 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
         m=(blocks==k).all(axis=1)
         if m.sum()>=3 and not _pass(_error(prediction[m],heights[test][m])):
             return reject("local-tin-local-holdout-disagreement")
-    final,why=_mesh(poly,binned,heights,boundary,cell,raw_support=p)
+    edge_diagnostics={}
+    final,why=_mesh(poly,binned,heights,boundary,cell,raw_support=p,diagnostics=edge_diagnostics)
+    report["final_edge_diagnostics"]=edge_diagnostics
+    if "failed_edge" in edge_diagnostics:
+        edge_diagnostics["failed_edge"]["xy"]=(np.asarray(edge_diagnostics["failed_edge"]["local_xy_m"])+origin).tolist()
     if final is None:return reject(why)
     # Validate the whole final mesh against unaggregated returns and raster.
     rp=_predict(final,p)

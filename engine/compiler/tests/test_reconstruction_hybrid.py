@@ -950,6 +950,25 @@ class SecondaryRoofTests(unittest.TestCase):
         edge_hole=raw[~((raw[:,0]<3.0)&(raw[:,1]>4)&(raw[:,1]<8))]
         self.assertEqual(run(r=edge_hole)["reason"],"local-tin-observed-boundary-gap")
 
+    def test_adaptive_edge_height_local_hinge_and_conflict(self):
+        from scipy.spatial import cKDTree
+        from nwe_compiler.reconstruction_local_roof import adaptive_edge_height
+        x,y=np.meshgrid(np.arange(.12,1.21,.18),np.arange(-1.08,1.09,.18))
+        p=np.column_stack((x.ravel(),y.ravel()));q=np.array([0.,0.])
+        normal=np.array([np.cos(np.pi/6),np.sin(np.pi/6)])
+        h=108.+.2*p[:,0]-.15*p[:,1]-1.3*np.maximum(p@normal-.4,0.)
+        value,report=adaptive_edge_height(q,p,h,cKDTree(p),cell=.24)
+        self.assertIsNotNone(value,report)
+        self.assertLess(abs(value-108.),.15)
+        self.assertLessEqual(report["holdout"]["p90_m"],.35)
+        # A height discontinuity/noisy alternating surface cannot be rescued
+        # by fitting one of its modes and ignoring the original points.
+        corrupt=h+np.where((np.indices(x.shape).sum(axis=0).ravel()%2)==0,2.,-2.)
+        value,report=adaptive_edge_height(q,p,corrupt,cKDTree(p),cell=.24)
+        self.assertIsNone(value,report)
+        far=p+np.array([3.,0.])
+        self.assertIsNone(adaptive_edge_height(q,far,h,cKDTree(far),cell=.24)[0])
+
     def test_focused_variant_contract_and_regression_gate(self):
         from nwe_compiler.reconstruction_release_building_probe import variant_plan,compare_focused
         from copy import deepcopy

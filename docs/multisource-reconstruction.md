@@ -1463,3 +1463,7 @@ Use `--extended --recovery --control-halo 40` for A–M evidence. Default extend
 ### Phase 39 fast feedback
 
 PR real-data validation uses two parallel area jobs, each running fresh cumulative M then N on identical acquired OSM and verified release bytes. Use `--first-variant M --last-variant N --control-halo 40` locally; optionally `--osm-replay PATH` to freeze OSM across commits. Earlier flags still accumulate but earlier variants are not compiled. Full `--recovery --control-halo 40` A–N remains manual, as does exact replay. Fast mode requires no loss or changes of prior shell/detail/ground hashes. It is not full historical regression proof. N preserves the perimeter in its interior holdout and validates boundary estimation locally; raw measured support at unchanged .75m distance replaces binned distance as the gap criterion. True boundary gaps still reject.
+
+### Phase 40 local edge adaptation
+
+N retries a failed local boundary estimate using a bounded continuous hinge or plane in a geometry-defined neighbourhood. Separate local training, validation and test bins, training-derived hinge positions, all-bin audit, nearest-height and slope checks. No gap-cap increase. Exact failed-edge world coordinates and raw gap locations are reported for further source inspection. This remains an inferred roof-edge hypothesis, not a surveyed eave or proven XY correction.
