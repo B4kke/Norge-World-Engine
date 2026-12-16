@@ -51,7 +51,13 @@ def propose_details(train,footprint,base,origin,cell,*,diagnostics=None):
     # Compare native positive returns with median-bin evidence, without
     # changing proposals or letting training observations enter the holdout.
     if diagnostics is not None:
-        raw_z=np.array([base(x,y) for x,y in train[:,:2]],float)
+        # Singleton bins and identical XY already have an exact base
+        # evaluation. Only differing XY need extra shell/plane queries.
+        _,inverse=np.unique(raw_keys,axis=0,return_inverse=True)
+        raw_z=z[inverse].copy()
+        different=np.any(train[:,:2]!=samples[inverse,:2],axis=1)
+        if different.any():
+            raw_z[different]=np.array([base(x,y) for x,y in train[different,:2]],float)
         raw_high=np.isfinite(raw_z)&(train[:,2]-raw_z>=.55)&(train[:,2]-raw_z<=4.)
         positive_keys={tuple(k) for k in raw_keys[raw_high]}
         median_keys={tuple(k) for k in keys[high]}
