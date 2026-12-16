@@ -574,4 +574,43 @@ class CompletedFacadeTests(unittest.TestCase):
         self.assertEqual(completed_facade_evidence({"status":"historical-roof-withheld"},footprint)["status"],"withheld")
         self.assertEqual(completed_facade_evidence({"status":"unresolved"},footprint)["reason"],"no-closed-shell")
 
+
+class RoofBoundaryDiagnosticTests(unittest.TestCase):
+    def test_boundary_and_positive_residual_are_not_geometry(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_raw_roof import RoofPointIndex
+        from nwe_compiler.reconstruction_roof_boundary import boundary_diagnostic
+        footprint=box(0,0,8,6)
+        grid=Grid(-2,8,.2,60,50)
+        ground=np.full(grid.shape,100.)
+        x,y=np.meshgrid(np.arange(-.5,8.6,.5),np.arange(-.5,6.6,.5))
+        points=np.column_stack((x.ravel(),y.ravel(),(110.+.1*x).ravel()))
+        points=np.vstack((points,[[3.,3.,112.],[3.1,3.1,112.]]))
+        model={"status":"inferred","kind":"plane","origin":[0,0],"z_origin":110.,"coefficients":[0,.1,0.]}
+        result=boundary_diagnostic(RoofPointIndex(points),grid,ground,footprint,
+            support_cell=.6,neighbours=[box(8,0,9,6)],existing_model=model)
+        self.assertGreater(result["exterior_elevated_points"],0)
+        self.assertGreater(result["exterior_points_in_other_footprints"],0)
+        self.assertGreater(result["exterior_model_consistent_points"],0)
+        self.assertEqual(result["interior_positive_residual_over_0_5m"],2)
+        self.assertNotIn("shell",result)
+        self.assertEqual(footprint.bounds,(0.,0.,8.,6.))
+        self.assertTrue(np.all(ground==100.))
+
+    def test_bad_optional_facade_sampler_does_not_stop_other_buildings(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_completed_facade import completed_facade_evidence
+        from nwe_compiler.reconstruction_roof import closed_building_shell
+        bad={"status":"candidate","roof_triangle_count":1,
+             "vertices":[[0,0,106],[5,0,106],[10,0,106],[0,0,100],[5,0,100],[10,0,100]],
+             "triangles":[[0,1,2],[5,4,3]]}
+        good=closed_building_shell([[[0,0,106],[8,0,106],[8,6,106]],[[0,0,106],[8,6,106],[0,6,106]]],lambda x,y:100.)
+        p=box(0,0,8,6)
+        index=PointFacadeIndex(np.array([[0.,0.,103.]]))
+        records=[{"status":"inferred","shell":shell} for shell in (bad,good)]
+        results=[completed_facade_evidence(r,p,point_index=index) for r in records]
+        self.assertEqual(results[0]["reason"],"shell-height-sampler-invalid")
+        self.assertEqual(results[1]["status"],"measured")
+        self.assertEqual([r["shell"]["status"] for r in records],["candidate","candidate"])
+
 if __name__=="__main__": unittest.main()

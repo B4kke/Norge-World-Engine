@@ -385,3 +385,6 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 
 
 **NWE-RECON-28 (implemented experiment, CI pending):** final-shell facade evidence for primary and completed preview shells; measure relative to actual interpolated roof/floor, preserve geometry and withhold historical objects. Record per-edge support and compact evidence in material-ready GLB; no inferred openings or wall displacement. Verify real F facade counts and source authority before geometry integration.
+
+
+**NWE-RECON-29 (experiment, CI pending):** bounded footprint-margin sensitivity and positive-residual diagnostic in F; preserve shell and ground; isolate facade sampler failure per building. Inspect real results before changing roof outline or excluding detail points.

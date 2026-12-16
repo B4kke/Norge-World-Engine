@@ -163,7 +163,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 photo_xyz,photo_cls,report=read_las_tile(paths["photogeometry"],grid,sources["photogeometry"])
                 valid_photo=~np.isin(photo_cls,[7,18])
                 photo_xyz,photo_cls=photo_xyz[valid_photo],photo_cls[valid_photo]
-                if manifest.get("native_photo_roof_previews") is True:
+                if manifest.get("native_photo_roof_previews") is True or manifest.get("diagnose_roof_boundaries") is True:
                     native_photo_index=RoofPointIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
                 if manifest.get("measure_facades") is True or manifest.get("retain_facade_patches") is True or manifest.get("measure_completed_facades") is True:
                     point_facade_index=PointFacadeIndex(photo_xyz[np.isin(photo_cls,[0,1,6])])
@@ -291,6 +291,10 @@ def compile_candidate(manifest, root, *, grid_output=None):
         col=int(np.floor((x-grid.west)/grid.cell)); row=int(np.floor((grid.north-y)/grid.cell))
         if 0<=row<grid.height and 0<=col<grid.width: return ground['height'][row,col]
         return None
+    boundary_context=None
+    if manifest.get("diagnose_roof_boundaries") is True and native_photo_index is not None:
+        from .reconstruction_roof_boundary import RoofBoundaryContext
+        boundary_context=RoofBoundaryContext(features["features"])
     buildings=[]; seen=set();landmarks=set()
     for feature in features["features"]:
         ident=str(feature.get("id") or feature.get("properties",{}).get("source_id") or "")
@@ -517,6 +521,11 @@ def compile_candidate(manifest, root, *, grid_output=None):
         if "orthophoto" in paths:
             with rasterio.open(paths["orthophoto"]) as ds:
                 record["roof_image_colour"]=sample_roof_colour(ds,sources["orthophoto"],geom)
+        if boundary_context is not None and "photogeometry" in roof_sources:
+            from .reconstruction_roof_boundary import boundary_diagnostic
+            record["roof_boundary_diagnostic"]=boundary_diagnostic(native_photo_index,grid,ground["height"],geom,
+                support_cell=photo_support,neighbours=boundary_context.neighbours(geom.buffer(1.),ident),
+                existing_model=fits.get("photogeometry"),compare_fit=(record["status"]!="historical-roof-withheld" and record.get("shell",{}).get("status")!="candidate" and record.get("preview_completion",{}).get("status")!="preview-candidate"))
         if manifest.get("measure_completed_facades") is True:
             from .reconstruction_completed_facade import completed_facade_evidence
             record["completed_facade_evidence"]=completed_facade_evidence(

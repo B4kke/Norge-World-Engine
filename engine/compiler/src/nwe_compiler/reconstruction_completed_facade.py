@@ -70,7 +70,10 @@ def completed_facade_evidence(record,footprint,*,point_index=None,mesh_index=Non
         shell=p["shell"];method=p.get("method");source=p.get("source")
     if point_index is None and mesh_index is None:
         return {"status":"unresolved","reason":"no-facade-source"}
-    sampler=ShellHeightSampler(shell)
+    try:
+        sampler=ShellHeightSampler(shell)
+    except (ValueError,np.linalg.LinAlgError) as exc:
+        return {"status":"unresolved","reason":"shell-height-sampler-invalid","detail":str(exc),"shell_method":method,"shell_source":source}
     if point_index is not None:
         edges=point_index.measure(footprint,sampler.ground_at,sampler.roof_at,retain_points=False)
         kind="native-photo-points"

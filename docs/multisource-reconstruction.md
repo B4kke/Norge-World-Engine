@@ -1414,3 +1414,8 @@ adds compact evidence to material-ready GLB extras; no mesh geometry change.
 No new external dependency; no renderer or production admission. Synthetic
 fixture tests fallback shell, sloped floor/roof, facade points, historical
 withholding and no mutation; new CI pending.
+
+
+## 2026-12-16 — FORGE phase 29: boundary and roof detail diagnostic
+
+Phase 28 real F passed 14/53 (centre 6/40, Ramstad 8/13), 0 lost previews, unchanged primary ground hashes, 0/78 facade edges supported. User hypothesis: eaves outside footprint and chimney residuals. Code confirms strict footprint clipping in fit_roof, raw index query, completion and roof detail. Add opt-in original XYZ boundary diagnostic (1 m margin, original courtyard holes, exclude points in other known footprints, require complete halo, bounded count). Compare same fitting routine/thresholds on original and expanded domains for unresolved candidates; report outside model agreement and positive residuals as descriptive, not classified chimneys. No automatic enlargement, roof geometry or quality gate change. F reports counts. Frank P2: catch expected shell sampler validation per object; optional facade failure cannot abort otherwise valid shell. New fixtures and CI pending. Next: inspect measured comparisons, then design evidence-supported separate roof outline / detail geometry; no claim of coverage gain.

@@ -131,6 +131,7 @@ def summarize(candidate,meshes):
             "native_tin_evidence":p.get("native_support",p.get("native_roof_tin_attempt",{})),
             "temporal_selection":b.get("temporal_selection"),
             "completed_facade_evidence":b.get("completed_facade_evidence"),
+            "roof_boundary_diagnostic":b.get("roof_boundary_diagnostic"),
             "structural_evidence":{k:v for k,v in (p if p.get("method")=="supported-structural-roof" else b.get("structural_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")},
             "native_photo_evidence":{k:v for k,v in (p if p.get("method")=="native-photo-structural-roof" else b.get("native_photo_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")}})
     return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
@@ -217,6 +218,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                 if variant=="F":
                     manifest["native_photo_roof_previews"]=True
                     manifest["measure_completed_facades"]=True
+                    manifest["diagnose_roof_boundaries"]=True
                 grid_dir=root/"candidate-grids"
                 print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
                 start=time.perf_counter()
@@ -237,6 +239,10 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                     ev=[b["completed_facade_evidence"] for b in summary["buildings"] if b["exported"] and b.get("completed_facade_evidence",{}).get("status")=="measured"]
                     summary["facade_totals"]={"measured_buildings":len(ev),"supported_edges":sum(e["supported_edge_count"] for e in ev),"edges":sum(e["edge_count"] for e in ev)}
                     print("COMPLETED_FACADE_EVIDENCE",json.dumps({"archive":archive.name,"photo":photo,**summary["facade_totals"]}),flush=True)
+                    diagnostics=[b["roof_boundary_diagnostic"] for b in summary["buildings"] if b.get("roof_boundary_diagnostic") and b["roof_boundary_diagnostic"].get("status")=="diagnostic-only"]
+                    comparisons=[d["fit_comparison"] for d in diagnostics if "fit_comparison" in d]
+                    summary["roof_boundary_totals"]={"measured":len(diagnostics),"exterior_points":sum(d["exterior_elevated_points"] for d in diagnostics),"fit_comparisons":len(comparisons),"expanded_only_inferred":sum(c["original"]["status"]!="inferred" and c["expanded"]["status"]=="inferred" for c in comparisons)}
+                    print("ROOF_BOUNDARY_DIAGNOSTIC",json.dumps({"archive":archive.name,"photo":photo,**summary["roof_boundary_totals"]}),flush=True)
                 (target/(variant+"-manifest.json")).write_bytes(canonical_bytes(manifest))
                 (target/(variant+"-candidate.json")).write_bytes(canonical_bytes(candidate))
                 if blob is not None:
