@@ -68,14 +68,16 @@ console.log('NPC_REAL_WALKWAY_STRESS',JSON.stringify(stress));
 const longStress=stressCitizens(walking,populateWalkways(walking),{seconds:120,hz:30});
 assert.ok(longStress.travelled>stress.travelled*2,'sustained crowd progress');
 assert.ok(longStress.maxStep<=1,'bounded long-run displacement');
+assert.equal(stress.newOverlaps,0,'no new short-run pedestrian overlaps');
+assert.equal(longStress.newOverlaps,0,'no new long-run pedestrian overlaps');
 console.log('NPC_REAL_WALKWAY_LONG_STRESS',JSON.stringify(longStress));
 const {createTrafficSimulation}=await import('./src/explore/trafficSimulation.mjs');
 const {npcVehicle,npcState}=await import('./src/explore/npcMotion.mjs');
 const {buildRoadNetwork,networkTrips}=await import('./src/explore/roadNetwork.mjs');
 const {route}=await import('./src/explore/trafficRoute.mjs');
 const {box,overlap}=await import('./src/explore/vehicleContact.mjs');
-const graph=buildRoadNetwork(allPaths,origin);
-for(const trip of networkTrips(graph,26)){const p=route(trip.points);p.networkTrip=trip;driving.push(p);}
+const roadGraph=buildRoadNetwork(allPaths,origin);
+for(const trip of networkTrips(roadGraph,26)){const p=route(trip.points);p.networkTrip=trip;driving.push(p);}
 const actors=[];
 for(const [i,path] of driving.entries()){
   path.bumps=[];
@@ -88,7 +90,7 @@ for(const [i,path] of driving.entries()){
       dynamics:npcVehicle(vehicleId,actors.length),motion:npcState(),busState:{phase:'approach'},odometer:0,signal:null});
   }
 }
-const coupled=stressCitizens(walking,populateWalkways(walking),{seconds:60,hz:30,traffic:createTrafficSimulation({actors,driving,graph,origin})});
+const coupled=stressCitizens(walking,populateWalkways(walking),{seconds:60,hz:30,traffic:createTrafficSimulation({actors,driving,graph:roadGraph,origin})});
 assert.ok(coupled.traffic.actors>=10&&coupled.traffic.travelled>100,'mapped traffic progress');
 assert.ok(coupled.travelled>coupled.population,'mapped pedestrian progress');
 console.log('NPC_REAL_COUPLED_STRESS',JSON.stringify(coupled));

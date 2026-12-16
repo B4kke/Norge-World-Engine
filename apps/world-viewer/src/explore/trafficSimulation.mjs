@@ -108,8 +108,9 @@ export function createTrafficSimulation({actors,driving,graph={nodes:[],edges:[]
         const nextJunction=upcomingJunction(path,a.m,b.halfLength);
         if(nextJunction){
           const stop=nextJunction.m-8-b.halfLength;
-          if(a.m<=stop&&(requestById.get(a.id)?.zone!==nextJunction.id||!admitted.has(a.id))){
-            cap=Math.min(cap,stop);target=Math.min(target,stoppingTarget(stop-a.m,0,policy.decel));
+          if(!requestById.get(a.id)?.inside&&(requestById.get(a.id)?.zone!==nextJunction.id||!admitted.has(a.id))){
+            const stopAt=Math.max(a.m,stop);
+            cap=Math.min(cap,stopAt);target=Math.min(target,stoppingTarget(stopAt-a.m,0,policy.decel));
           }
           if(Math.abs(nextJunction.m-a.m)<14)target=Math.min(target,5);
         }

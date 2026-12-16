@@ -1512,3 +1512,6 @@ Exact c2c34f1 CI 256-agent 30 s: 2 waiting vs 8, longest 4.97 vs 14.47 s, 448 vs
 
 ### 2026-12-16 — NPC-COUPLED-15
 Exact 6059ecc CI: 30s 256 NPCs 0 waiting/0 new overlaps, 120s 3 waiting/0 new overlaps, max wait 66.03s, 34.71 km total. Extracted existing traffic loop/route into renderer-neutral modules shared by runtime and tests, add vehicle wait diagnostics and 40s bus/pedestrian fixture plus 60s actual-map coupled run. Syntax checked; runtime regression and actual-map CI pending. Headless map uses synthetic fleet placement, flat ground and no scene colliders or real schedule. Existing roads SHA/tree HTTP403 remain; baseline also failed GitHub rate limit on Unreal package.
+
+### 2026-12-16 — NPC-COUPLED-REVIEW-16
+40 s source-evaluated coupled bus fixture passed 5 assertions: 100 m vehicle, 34.35 m pedestrian, 151 dwell ticks, no sampled contact. Review found duplicate test graph binding, fixed; added zero-new-overlap assertions on both actual walkway runs and a two-car junction fixture. Reservation cap now holds a nonadmitted car even in the narrow gap past stop line before conflict-zone occupancy. New junction fixture and exact-head CI still need execution.

@@ -574,3 +574,6 @@ Compare 30 s and 120 s actual-map evidence against c2c34f1; if regressions, isol
 
 ### NPC-COUPLED-15 — candidate
 Inspect actual-map coupled contact counts, vehicle waits and long pedestrian waits. Fix dominant bottlenecks in shared loop before visual promotion. No full 3D or traffic-law claim. Preserve artifact and external-source gates.
+
+### NPC-COUPLED-REVIEW-16 — candidate
+Run junction fixture and exact-head coupled map test. Review long waits and actual traffic bottlenecks; retain draft until verified.
