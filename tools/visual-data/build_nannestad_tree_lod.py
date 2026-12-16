@@ -12,6 +12,7 @@ import hashlib
 import io
 import json
 import math
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
@@ -50,6 +51,17 @@ def fetch_checked(url: str, cap: int, host: str) -> bytes:
     if len(data) > cap:
         raise RuntimeError("TREE_ASSET_SOURCE_CAP_EXCEEDED")
     return data
+
+
+def local_source(glb_path: Path, page_path: Path) -> tuple[bytes, bytes]:
+    """Read a verified local source pair instead of contacting the provider."""
+    raw = glb_path.read_bytes()
+    if len(raw) != SOURCE_BYTE_SIZE or sha256(raw) != SOURCE_SHA256:
+        raise RuntimeError("TREE_ASSET_PINNED_SOURCE_MISMATCH")
+    page = page_path.read_bytes()
+    if len(page) > 1024 * 1024:
+        raise RuntimeError("TREE_ASSET_SOURCE_PAGE_CAP_EXCEEDED")
+    return raw, page
 
 
 def validate_source(raw: bytes, page_html: bytes) -> dict:
@@ -162,9 +174,24 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-glb", type=Path, required=True)
     parser.add_argument("--output-report", type=Path, required=True)
+    parser.add_argument("--source-glb", type=Path,
+                        help="verified local source GLB (offline alternative to the provider)")
+    parser.add_argument("--source-page", type=Path,
+                        help="saved provider page for the license check; required with --source-glb")
     args = parser.parse_args()
-    raw = fetch_checked(SOURCE_URL, SOURCE_BYTE_SIZE, "files.innerscene.com")
-    page = fetch_checked(SOURCE_PAGE, 1024 * 1024, "www.innerscene.com")
+    if bool(args.source_glb) != bool(args.source_page):
+        parser.error("--source-glb and --source-page must be used together")
+    if args.source_glb:
+        raw, page = local_source(args.source_glb, args.source_page)
+    else:
+        try:
+            raw = fetch_checked(SOURCE_URL, SOURCE_BYTE_SIZE, "files.innerscene.com")
+            page = fetch_checked(SOURCE_PAGE, 1024 * 1024, "www.innerscene.com")
+        except urllib.error.HTTPError as error:
+            raise SystemExit(
+                f"TREE_ASSET_SOURCE_HTTP_{error.code}: the provider refused the request; "
+                "retry later or pass --source-glb/--source-page from a verified local copy"
+            ) from error
     compiled, report = bake(raw, page)
     args.output_glb.parent.mkdir(parents=True, exist_ok=True)
     args.output_report.parent.mkdir(parents=True, exist_ok=True)
