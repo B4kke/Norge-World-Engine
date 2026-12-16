@@ -1497,3 +1497,6 @@ Cross-module review of 6578b07 found incomplete route handoff rollback/accountin
 
 ### 2026-12-16 — PR90-REVIEW-10
 Addressed review findings: NVDB overlay coverage split at projected near-parallel intervals, ambiguous or incomplete coverage unknown, network route tuples carry incoming-edge semantics; isolated outward endpoint fallback turns around; tree/sign clearance includes mapped district parking. Road/tree JS source regression checks: 2111; pedestrian regression added to Node suite. Prior exact head bd8ffb4 CI: 256 actors/30s/30Hz real walkway geometry, 0 new overlaps, 7 stalled at end, 8572.53 m travel; Vite and actual rigs pass, road SHA and tree staging still fail. No provenance waiver, no merge.
+
+### 2026-12-16 — NPC-WAIT-DIAGNOSTICS-11
+Fixed emergency lateral drift and mutable-bucket admission lookup; separated continuous waiting from retry cooldown and added causes, replans, longest wait and per-actor evidence. Headless stress accepts scripted vehicles and measures contact samples; not full vehicle AI. 14922 source-evaluated assertions passed. Prior exact cf785a6 CI: real 256-agent walkways stress 0 new overlaps/7 waiting, all NPC/road/GLB/build checks pass, road SHA and tree HTTP 403 gates remain. New CI pending.

@@ -559,3 +559,6 @@ Verify exact head Node/GLB and real walkway stress outputs, then extend to mixed
 
 ### PR90-REVIEW-10 — candidate
 Verify exact-head road overlay/endpoint/parking regressions in CI. Preserve known artifact SHA and tree staging gates; investigate seven waiting actors using mixed-traffic diagnostics. Projection is a conservative geometry proxy, not validated linear-reference reconstruction.
+
+### NPC-WAIT-DIAGNOSTICS-11 — candidate
+Inspect actual-map waiting actor IDs/causes on next CI; target dominant blockage with measured before/after. Scripted vehicle obstruction is not full mixed-traffic evidence. Preserve collision and provenance gates.

@@ -484,7 +484,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
         if(bus){p.busObserved=bus.id;p.lookYaw=Math.atan2(bus.x-pos.x,pos.z-bus.z);}
         else if(p.busObserved){p.busObserved=null;p.lookYaw=null;}
       }
-      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad,perceive,turnInPlace:true,acceptMove:admission.accept});
+      stepCitizen(p,network,dt,{...simulationEnvironment,blocked,motion,goalLoad,perceive,turnInPlace:true,acceptMove:admission.accept,admissionReason:admission.lastReason});
       const pose=citizenPose(p);
       admission.commit(p,pose);
       const distance=Math.hypot(pose.x-camera.position.x,pose.z-camera.position.z);
@@ -566,6 +566,6 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     finally{dialogueBusy=false;}
   }
   return {trafficContacts,activePlayer,cycleAvatar,interact,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,restoredProfiles,profileSaved,
-    ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,activeGroups:new Set(people.filter(p=>p.group).map(p=>p.group.id)).size,busObservers:people.filter(p=>p.busObserved).length,stalledWalkers:people.filter(p=>p.stall>2).length,admissionDenials,trafficAlert:people.filter(p=>p.brain.attention?.kind==='traffic').length,brainSamples:people.reduce((n,p)=>n+p.brain.samples,0),intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
+    ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,activeGroups:new Set(people.filter(p=>p.group).map(p=>p.group.id)).size,busObservers:people.filter(p=>p.busObserved).length,stalledWalkers:people.filter(p=>p.waitSeconds>2).length,admissionDenials,trafficAlert:people.filter(p=>p.brain.attention?.kind==='traffic').length,brainSamples:people.reduce((n,p)=>n+p.brain.samples,0),intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
     avatar:lastMode==='walk'?avatarId:'',eye:avatar?.eyeHeight??0}),bodyInView:camera=>Boolean(avatar?.bodyInView(camera)),dispose(){profiles?.save(people);portraitFill.removeFromParent();avatar?.dispose();}};
 }

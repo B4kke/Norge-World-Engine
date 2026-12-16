@@ -296,3 +296,29 @@ console.log('NPC route handoff rollback and displacement accounting passed');
  }
 }
 console.log('NPC isolated outward endpoint recovery passed');
+
+{
+ const wide=line([0,0],[100,0]);wide.walkWidth=3;
+ const actor={path:wide,m:10,style:0,dir:1,offset:.4,speed:1.4};
+ initCitizen(actor);const net=createCitizenNetwork([wide]);
+ actor.itinerary=[{path:wide,end:90,dir:1}];
+ const lateral=actor.lateral;
+ for(let i=0;i<1200;i++)stepCitizen(actor,net,1/60,{motion:()=>({speed:0,offset:-1,emergency:true,reason:'vehicle'})});
+ assert.equal(actor.lateral,lateral);assert.ok(actor.replans>0);assert.ok(actor.waitSeconds>15,'continuous wait '+actor.waitSeconds);assert.equal(actor.waitReason,'vehicle');
+ const records=[{id:0,x:1.95,z:0},{id:1,x:4.01,z:0}];
+ const gate=createCrowdAdmission(records);gate.commit({style:1},{x:3.02,z:0});
+ assert.equal(gate.accept({style:0},{x:1.95,z:0},{x:2.7,z:0}),false);
+ assert.equal(gate.lastReason(),'pedestrian');
+ const stop=createCrowdAdmission([],[],()=>true);
+ assert.equal(stop.accept({style:0},{x:0,z:0},{x:.1,z:0}),false);
+ assert.equal(stop.lastReason(),'static');assert.equal(stop.causes().static,1);
+}
+{
+ const lane=line([0,0],[30,0]);lane.walkWidth=1.4;
+ const car={id:'fixture-car',x:12,z:0,fx:0,fz:1,halfLength:2,halfWidth:1,vx:0,vz:0};
+ const actors=[{path:lane,m:8,style:0,dir:1,offset:0,speed:1.4}];
+ const result=stressCitizens([lane],actors,{seconds:20,hz:30,carsAt:time=>time<8?[car]:[]});
+ console.log('NPC_MIXED_SCRIPTED_STRESS',JSON.stringify(result));
+ assert.equal(result.vehicleContactTicks,0);assert.ok(result.longestWait>1,'wait '+result.longestWait);assert.ok(result.travelled>5,'travel '+result.travelled);
+}
+console.log('NPC continuous wait, emergency lateral stop and vehicle obstruction regressions passed');

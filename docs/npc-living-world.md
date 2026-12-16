@@ -162,3 +162,5 @@ Sequential latest-position admission samples accepted motion at <=8 cm intervals
 Handoff review: denied combined movement restores previous path and arc position; accepted early-return handoffs account for displacement. Contention priority rotates once per crowd update, not by assumed 60 Hz wall time. Vehicle broad phase includes swept margin.
 
 Review fix: goal-less fallback on an outward endpoint of an isolated short walkway selects the opposite endpoint rather than repeatedly arriving in place.
+
+Continuous physical wait now survives retry cooldowns, with reason, maximum duration and replan counts. Emergency stop freezes lateral offset. Admission buckets scan an additional metre for moved records; optional scripted car fixtures expose oriented contact samples and detailed waiting actors in stress diagnostics.
