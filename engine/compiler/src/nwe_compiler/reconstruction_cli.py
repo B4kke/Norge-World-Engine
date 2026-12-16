@@ -596,7 +596,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 and record["status"]!="historical-roof-withheld"
                 and record.get("shell",{}).get("status")!="candidate"
                 and record.get("preview_completion",{}).get("status")!="preview-candidate"):
-            from .reconstruction_secondary_roof import secondary_roof_preview, donor_provenance_independent
+            from .reconstruction_secondary_roof import secondary_roof_preview, donor_provenance_independent, rank_secondary_donors, donor_epoch_rejection
             candidates=[];dependent_donor=False
             for name,role in donor_roles.items():
                 if role!="dom" or name not in supplemental_roofs:continue
@@ -607,8 +607,9 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 if not donor_provenance_independent(provenance["photogeometry"],provenance[name]):
                     dependent_donor=True;continue
                 candidates.append((max(.5,source_scales[name]),name,dtm,lidar))
-            if candidates:
-                scale,name,dtm,lidar=min(candidates)
+            selected_donor=rank_secondary_donors(candidates,epochs)
+            if selected_donor is not None:
+                scale,name,dtm,lidar=selected_donor
                 raw_lidar=np.empty((0,3))
                 if lidar in supplemental_indices and provenance[lidar]["dataset"]==provenance[name]["dataset"] and epochs.get(lidar)==epochs.get(name):
                     raw_lidar=supplemental_indices[lidar].query(geom,grid,ground["height"])
@@ -624,7 +625,11 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     alternative.update(original_status=record["status"],prior_completion_failure=record.get("preview_completion",{}))
                     record["preview_completion"]=alternative
                 else:record["secondary_dom_roof_attempt"]=alternative
-            else:record["secondary_dom_roof_attempt"]={"status":"unresolved","reason":"secondary-donor-not-independent-of-photogeometry" if dependent_donor else "no-paired-secondary-dom-dtm"}
+            else:
+                reason=("no-epoch-eligible-secondary-dom" if candidates else
+                        "secondary-donor-not-independent-of-photogeometry" if dependent_donor else "no-paired-secondary-dom-dtm")
+                record["secondary_dom_roof_attempt"]={"status":"unresolved","reason":reason,
+                    "epoch_rejections":{name:donor_epoch_rejection(epochs,name) for _,name,_,_ in candidates}}
         if manifest.get("measure_completed_facades") is True:
             from .reconstruction_completed_facade import completed_facade_evidence
             record["completed_facade_evidence"]=completed_facade_evidence(
