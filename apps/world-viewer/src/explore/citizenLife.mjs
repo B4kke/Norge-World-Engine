@@ -3,6 +3,7 @@
 // no claim of a real resident, timetable, shop opening or door access.
 import {advanceGait,activityWeights,gaitVariation} from './gait.mjs';
 import {walkingPose} from './crowdMotion.mjs';
+import {initLivelihood,completeActivity} from './citizenPersistence.mjs';
 import {beginConversation,endConversation,socialProfile} from './citizenSocial.mjs';
 import {initBrain,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './citizenBrain.mjs';
 import {initRoutine,routineIntent,updateNeeds,recordVisit,rememberEncounter} from './citizenRoutine.mjs';
@@ -106,7 +107,7 @@ export function initCitizen(p){
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
   p.idleWeights=activityWeights('walk');p.gaitVariation=gaitVariation(p.style);
-  initRoutine(p);initBrain(p);p.social=socialProfile(p);p.conversation=null;
+  initRoutine(p);initBrain(p);p.social=socialProfile(p);p.conversation=null;initLivelihood(p);
 }
 export function citizenPose(p,useFace=true){
   // Fade lateral placement near joins to avoid snapping sides across paths.
@@ -149,7 +150,7 @@ function advanceCitizen(p,network,dt,context){
     const attention=p.brain.attention;
     const look=attention?.kind==='traffic'?attention.yaw:p.lookYaw??attention?.yaw;
     if(Number.isFinite(look)){const old=p.face??before.yaw;p.face=old+clamp(angle(look,old),-dt*2.4,dt*2.4);}
-    if(p.timer===0){endConversation(p);p.activity='walk';p.busObserved=null;p.lookYaw=null;}
+    if(p.timer===0){completeActivity(p);endConversation(p);p.activity='walk';p.busObserved=null;p.lookYaw=null;}
     return;
   }
   if(!p.itinerary.length){
@@ -219,7 +220,7 @@ function recordStall(p,dt,metres){
 export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
-    destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,conversation:p.conversation?{...p.conversation}:null,household:p.social.household,path:network.links.get(p.path)?.id??null,
+    destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,conversation:p.conversation?{...p.conversation}:null,household:p.social.household,livelihood:{...p.livelihood},path:network.links.get(p.path)?.id??null,
     m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.stall,brain:brainSnapshot(p)};
 }
 

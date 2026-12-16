@@ -149,3 +149,6 @@ semantics remain open. See
 
 **Status:** Candidate implemented, synthetic validation only (2026-12-15).
 **Decision:** Evaluate deterministic utility intent and local attention on existing citizen state rather than LLM calls or a new ECS. Retain separate high-frequency motion safety; proximity is not visual line-of-sight. Bound memory and stagger perception. **Consequences:** portable pure module, no network dependency; perception ranges, utility weights, 12 s commitment, fatigue thresholds and caution scale require map/CPU evidence before promotion. No engine-wide architecture decision yet.
+
+## NPC-LIFE-04 — opt-in profile cache experiment
+Candidate only: local browser profile cache keyed by ordered route fingerprint, never trusted for geometry or position. Fictional credits are counters, not real money or authoritative ownership. Persisted shared simulation and world identity remain open.

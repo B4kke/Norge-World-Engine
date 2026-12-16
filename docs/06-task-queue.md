@@ -538,3 +538,6 @@ Validate planar obstacle coverage and audio/vision performance on actual world; 
 
 ### NPC-SOCIAL-03 — candidate
 Next: coordinated group destinations, actual family/household semantics and social dialogue integration; profile crowd updates and verify visual gesture alternation.
+
+### NPC-LIFE-04 — candidate
+Next: stable authoritative entity/world identity, group destinations, verified home/work semantics, ownership and server persistence. Validate opt-in storage and economy event accounting in real runtime.

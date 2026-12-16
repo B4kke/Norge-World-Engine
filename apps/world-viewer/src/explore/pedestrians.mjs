@@ -1,4 +1,5 @@
 import {updateConversations} from './citizenSocial.mjs';
+import {localProfileStore} from './citizenPersistence.mjs';
 import {visualContact} from './citizenSenses.mjs';
 import {crowdIndex,walkingDecision} from './crowdMotion.mjs';
 import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './citizenLife.mjs';
@@ -318,9 +319,13 @@ export function addDriver(car,source,index=0){
   interior.add(driver.root);
 }
 
-export function createPedestrians({scene,models,routes,ground,blocked,compact=false,getPerspective,getCars=null,random=Math.random,places=[]}){
+export function createPedestrians({scene,models,routes,ground,blocked,compact=false,getPerspective,getCars=null,random=Math.random,places=[],profileStorage=null}){
   const people=populateWalkways(routes),crowd=new Map();
   const network=createCitizenNetwork(routes,places);people.forEach(initCitizen);
+  // Opt-in until the world identity and persistence UX are accepted.
+  if(!profileStorage){try{if(new URLSearchParams(globalThis.location?.search??'').get('npc-persist')==='1')profileStorage=globalThis.localStorage;}catch{}}
+  const profiles=profileStorage?localProfileStore(routes,profileStorage):null;
+  const restoredProfiles=profiles?.load(people)??0;let lastSave=0,profileSaved=false;
   const reach=compact?115:185,visibleMax=compact?10:22;
   let simulationEnvironment={rain:0,light:'day'},socialClock=0,crowdTime=0,encounters=0;
   const forward=new T.Vector3();
@@ -430,6 +435,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     const best=[],carContacts=getCars?.()??[],goalLoad=new Map();
     for(const p of people)if(p.goal)goalLoad.set(p.goal.id,(goalLoad.get(p.goal.id)??0)+1);
     crowdTime+=dt;socialClock+=dt;
+    if(profiles&&crowdTime-lastSave>=30){lastSave=crowdTime;profileSaved=profiles.save(people);}
     updateConversations(people,crowdTime,citizenPose,blocked);
     if(socialClock>=1){socialClock%=1;encounters+=socialEncounters(people,crowdTime,blocked);}
     const records=people.map(p=>{
@@ -536,7 +542,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
       return {...pose,vx:p.vx,vz:p.vz};
     }).filter(p=>!blocked(p.x,p.z,.29));
   }
-  return {trafficContacts,activePlayer,cycleAvatar,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,
+  return {trafficContacts,activePlayer,cycleAvatar,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,restoredProfiles,profileSaved,
     ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,busObservers:people.filter(p=>p.busObserved).length,stalledWalkers:people.filter(p=>p.stall>2).length,trafficAlert:people.filter(p=>p.brain.attention?.kind==='traffic').length,brainSamples:people.reduce((n,p)=>n+p.brain.samples,0),intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
-    avatar:lastMode==='walk'?avatarId:'',eye:avatar?.eyeHeight??0}),bodyInView:camera=>Boolean(avatar?.bodyInView(camera)),dispose(){portraitFill.removeFromParent();avatar?.dispose();}};
+    avatar:lastMode==='walk'?avatarId:'',eye:avatar?.eyeHeight??0}),bodyInView:camera=>Boolean(avatar?.bodyInView(camera)),dispose(){profiles?.save(people);portraitFill.removeFromParent();avatar?.dispose();}};
 }

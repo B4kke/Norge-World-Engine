@@ -1476,3 +1476,6 @@ Added bounded visual/occlusion and synthetic auditory perception; fixed relative
 
 ### 2026-12-16 — NPC-SOCIAL-03
 Added reciprocal social state and interruption checks, speaking/listening turns and independent crowd clock. Review: no walking-path override, bounded social familiarity score, synthetic household identity only. 14861 JS assertions passed; adapter syntax passed. Browser/CI pending.
+
+### 2026-12-16 — NPC-LIFE-04
+Implemented opt-in local profile persistence and synthetic activity economy, versioned bounded validation and failure handling. Review: never restore geometry or position from untrusted storage; no real currency or external calls. 14874 JS assertions passed; adapter syntax passed. Browser/storage validation pending.

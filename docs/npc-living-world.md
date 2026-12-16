@@ -143,3 +143,6 @@ Vision tests field of view and sampled planar obstruction; moving vehicles emit 
 
 ## Social lifecycle candidate
 Reciprocal conversation identity, alternating speaker/listener gestures, proximity and safety interruptions, and a synthetic household identifier. The crowd clock is independent of player mode. Households are identity labels, not simulated family groups or shared homes. No generated dialogue or audio yet.
+
+## Local profile persistence and synthetic livelihood
+Opt in with npc-persist=1. Save bounded needs, social memory, visit history and fictional credits every 30 simulation seconds and on disposal, in a route-fingerprinted local storage namespace. Work-break completion earns 12 credits; browse completion spends 4 if affordable. No real economics, property, vehicle ownership, position restore, shared server state or verified world identity. Storage unavailable or malformed data fails safely. No user data.

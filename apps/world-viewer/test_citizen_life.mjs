@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {completeActivity,encodeProfiles,restoreProfiles,localProfileStore,profileScope} from './src/explore/citizenPersistence.mjs';
 import {beginConversation,updateConversations} from './src/explore/citizenSocial.mjs';
 import {visualContact,audibleContact} from './src/explore/citizenSenses.mjs';
 import {senseCitizen,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './src/explore/citizenBrain.mjs';
@@ -200,3 +201,21 @@ assert.equal(a.conversation,null);assert.equal(b.conversation,null);
 assert.equal(a.social.household,'synthetic-household:1');
 }
 console.log('NPC reciprocal conversation, turn taking and interruption passed');
+
+{
+const a={path:broad,m:8,style:5,dir:1,offset:0,speed:1.4};initCitizen(a);
+const before=a.livelihood.credits;a.activity='work-break';completeActivity(a);
+assert.equal(a.livelihood.credits,before+12);a.activity='browse';completeActivity(a);
+assert.equal(a.livelihood.credits,before+8);
+a.needs.energy=.42;a.acquaintances={'citizen:2':3};
+const b={...a,m:15};initCitizen(b);
+const raw=encodeProfiles([a]);assert.equal(restoreProfiles([b],raw),1);
+assert.equal(b.needs.energy,.42);assert.equal(b.acquaintances['citizen:2'],3);assert.equal(b.m,15);
+assert.deepEqual(b.livelihood,a.livelihood);
+assert.equal(restoreProfiles([b],'{'),0);assert.equal(restoreProfiles([b],JSON.stringify({schema:2,actors:[]})),0);
+const mem=new Map(),store=localProfileStore([broad],{getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)});
+assert.equal(store.save([a]),true);assert.equal(store.load([b]),1);
+assert.notEqual(profileScope([broad]),profileScope([narrow]));
+assert.equal(localProfileStore([broad],{getItem(){throw Error('denied')},setItem(){throw Error('denied')}}).save([a]),false);
+}
+console.log('NPC synthetic economy, bounded profile persistence and failure handling passed');
