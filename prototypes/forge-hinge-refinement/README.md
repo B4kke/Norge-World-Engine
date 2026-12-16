@@ -35,3 +35,20 @@ development folds (robust fit), choose the refined model before looking at the
 final-test fold, and apply all existing geometry gates. Do not retry after
 a failed test using the same test fold. Real matched J/K evidence takes
 precedence; a separate future real arm needs a predeclared validation protocol.
+
+## Full compiler comparison (follow-up)
+
+On this isolated branch, `segmented_roof_preview(..., refine_hinges=True)`
+selects a development-only refined model before its untouched final-test fold,
+then executes the original gates. Default false; no runtime caller enabled.
+`RefinedSegmentedRoofTests.test_paired_actual_coarse_search_and_refined` reports
+`HINGE_REFINEMENT_MATRIX` for six fixed cases and verifies topology, the flat
+control and rejection of a large interior gap. Run from repository root after
+installing the compiler:
+```bash
+OPENBLAS_NUM_THREADS=1 python -m unittest discover -s engine/compiler/tests -p test_reconstruction_hybrid.py -v
+```
+Branch-specific CI also runs the existing multisource, terrain and TIN suites.
+Results pending at publication; the earlier prototype numbers are not results
+of this full comparison. Do not select a model based on the paired test scores
+during a real validation run.
