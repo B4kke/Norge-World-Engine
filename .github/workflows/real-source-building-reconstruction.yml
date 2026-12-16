@@ -84,7 +84,7 @@ jobs:
           sets={tuple(sorted(s["variants"])) for r in reports for s in r["samples"] if s.get("variants")}
           if len(sets)!=1:raise ValueError("inconsistent or missing baseline variant sets")
           variants=sets.pop()
-          if variants not in {tuple("ABCDEFGHIJKLM"[:n]) for n in (3,10,11,12,13)}:
+          if variants not in {tuple("ABCDEFGHIJKLMN"[:n]) for n in (3,10,11,12,13,14)}:
               raise ValueError("unsupported baseline variant set")
           print(variants[-1])
           PY

@@ -1455,3 +1455,7 @@ The previous real release probe selected a 200 m core with 12 m halo; local grou
 ### Phase 37 experimental L/M recovery
 
 Use `--extended --recovery --control-halo 40` for A–M evidence. Default extended A–K retained; `--last-variant` reproduces supported historical variant sets. L retries K alignment rejections using bounded ground-only vertical translation fitted on alternating globally aligned control blocks, tested on separate blocks and quadrants. No canonical source or terrain correction. M fits continuous piecewise planar roofs on native XYZ, equal-area bins, existing spatial holdout and bounded search, with all original returns and raster checked for contradictions. Up to 250k points per footprint; no production resource claim. Earlier shell/detail geometry stays unchanged. Local vertical consistency is not survey authority; native/raster from same source are not independent campaigns.
+
+### Phase 38 local native support TIN
+
+`--recovery` now adds L/M/N; `--last-variant M` retains prior sequence. N only retries earlier model-validation failures with a native support-bin TIN, not globally continuous hinge planes. Rebuild training mesh including boundary estimates without holdout bins; check local errors, full observed raster, raw returns, bin residuals, terrain, slopes and watertight shell. No promotion, no independent survey claim, no extrapolation across unsupported gaps. Local TIN cannot describe overhangs or true vertical roof breaks.

@@ -925,6 +925,27 @@ class SecondaryRoofTests(unittest.TestCase):
         self.assertEqual(segmented_roof_preview(g,p,np.where(inside&(x<5),100.,surface),ground,
                          support_cell=.5,native_xyz=raw)["reason"],"native-segmented-nonroof-veto")
 
+    def test_local_native_tin_independent_fold_and_nonroof_veto(self):
+        from shapely.geometry import box
+        from shapely import contains_xy
+        from nwe_compiler.reconstruction_local_roof import local_native_roof_preview
+        g=Grid(0,12,.2,60,60);x,y=g.xy();p=box(2,2,10,10)
+        inside=contains_xy(p,x,y);ground=np.full(g.shape,100.)
+        def height(a,b):return 106.+.16*np.sin(a*1.3)+.12*np.cos(b*1.1)
+        z=np.where(inside,height(x,y),np.nan)
+        xx,yy=np.meshgrid(np.arange(2.05,10,.1),np.arange(2.05,10,.1))
+        raw=np.column_stack((xx.ravel(),yy.ravel(),height(xx,yy).ravel()))
+        def run(r=raw,s=z):
+            return local_native_roof_preview(g,p,s,ground,r,support_cell=.4,ground_at=lambda a,b:100.)
+        result=run()
+        self.assertEqual(result["status"],"preview-candidate",result)
+        self.assertEqual(result["shell"]["status"],"candidate")
+        self.assertLess(result["holdout"]["rmse_m"],.35)
+        self.assertEqual(run(s=np.where(inside&(x<4),100.,z))["reason"],"local-tin-nonroof-or-insufficient-observations")
+        hole=raw[~((raw[:,0]>4)&(raw[:,0]<8)&(raw[:,1]>4)&(raw[:,1]<8))]
+        self.assertEqual(run(r=hole)["status"],"unresolved")
+        self.assertEqual(run(s=z+1.)["reason"],"local-tin-native-or-raster-disagreement")
+
     def test_donor_provenance_must_be_separate_artifact(self):
         from nwe_compiler.reconstruction_secondary_roof import donor_provenance_independent
         photo={"dataset":"survey-a","snapshot":"photo-a","sha256":"a"*64}
