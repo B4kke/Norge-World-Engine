@@ -144,3 +144,11 @@ to 1, source hashes retained, KHR_texture_transform required. Diagnostic counts
 include all campaign samples and explicitly are not causal or unique-object
 counts. Added CI and negative fixtures. Prior local integration results remain
 historical; rerun with actual artifact and local material library required.
+## 2026-12-16 • Headless Blender render check of bound FORGE GLBs
+
+At `af5620d`; the adapter was revised by the independent integration review above, so these bound outputs are historical and must be rerun with the corrected adapter.
+
+- Used the installed Blender 4.5.17 LTS in background mode with a factory-empty scene, Cycles on CPU at 48 samples and 720x540. No live Blender session, add-on or user scene was touched.
+- Rendered the Nannestad F-material-ready GLB before and after SURFACE binding from identical cameras: a facade close-up at 1.7 m eye height and an overview. Target building `osm:way:1006509048`, 16.43 x 17.76 x 7.66 m.
+- Quantitative check of the central image crop (luminance stddev, bound vs unbound): close-up 12.91 vs 1.11, overview 29.87 vs 19.38. The bound brick texture is actually visible; the unbound neutral material is nearly flat.
+- Images are at `/tmp/opencode/render` and stay outside Git. This is presentation evidence from Blender, not a LUMEN/browser match, not GPU timing or VRAM, and not a photorealism claim.
