@@ -623,7 +623,7 @@ class RoofConstructionTests(unittest.TestCase):
         footprint=box(0,0,6,4)
         shell=closed_building_shell([[[0,0,106],[6,0,106.6],[6,4,106.6]],[[0,0,106],[6,4,106.6],[0,4,106]]],lambda x,y:100.)
         before=copy.deepcopy(shell)
-        x,y=np.meshgrid(np.arange(.1,6,.2),[-.1,-.35,-.55,-.85])
+        x,y=np.meshgrid(np.arange(.1,6,.2),[-.1,-.35,-.45,-.55,-.70,-.85,-.95])
         raw=np.column_stack((x.ravel(),y.ravel(),(106.+.1*x).ravel()))
         result=roof_edge_strips(shell,footprint,raw,support_cell=.5)
         self.assertEqual(result["status"],"candidate",result)
