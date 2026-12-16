@@ -36,7 +36,7 @@ def _facets(poly,hinges,origin,coef,z0):
             roof.append(np.column_stack((xy+origin,_design(xy,hinges)@coef+z0)).tolist())
     return roof
 
-def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max_samples=3000,max_hinges=3):
+def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max_samples=3000,max_hinges=3,refine_hinges=False):
     report={"status":"unresolved","authority":"validated-piecewise-roof-hypothesis-inferred-walls-not-surveyed"}
     def reject(reason,**extra):return {**report,"reason":reason,**extra}
     z=np.asarray(surface,float);g=np.asarray(ground,float)
@@ -108,6 +108,22 @@ def segmented_roof_preview(grid,footprint,surface,ground,*,support_cell=None,max
         if best is None or score-best[0]<.035:break
         score,n,o,design,coef=best;hinges.append((n,o))
         if score<=.08:break
+    # Experimental alternative: select exactly once, using development data
+    # only. The original final-test, region, boundary and topology gates
+    # below are shared. Never retry/refine based on their outcomes.
+    if refine_hinges and hinges:
+        from .reconstruction_hinge_refinement import refine
+        result=refine(p[train],v[train],p[val],v[val],hinges,cell=cell,fit=robust_fit)
+        if result is not None:
+            refined,refined_coef,diagnostics=result
+            report["hinge_refinement"]=diagnostics
+            if diagnostics["refined_val_rmse_m"] < score-.002:
+                hinges,coef=refined,refined_coef
+                design=_design(p,hinges)
+                score=diagnostics["refined_val_rmse_m"]
+                report["hinge_refinement"]["selected"]=True
+            else:report["hinge_refinement"]["selected"]=False
+        else:report["hinge_refinement"]={"selected":False,"reason":"unsupported-development-design"}
     development=~test;coef=robust_fit(design[development],v[development])
     if coef is None:return reject("unsupported-selected-model")
     rmse,p90=_error(design[test],v[test],coef)
