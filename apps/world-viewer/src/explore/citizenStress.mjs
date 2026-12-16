@@ -50,7 +50,7 @@ export function stressCitizens(routes,people,{seconds=30,hz=30,blocked=()=>false
   visits=people.reduce((n,p)=>n+p.livelihood.visits,0);
   return {population:people.length,seconds,hz,ticks:Math.round(seconds*hz),minGap:Number.isFinite(minGap)?minGap:null,maxStep,denied,overlapPairs,newOverlaps,visits,encounters,
     travelled:people.reduce((n,p)=>n+p.travelled,0),stalledAtEnd:people.filter(p=>p.waitSeconds>=2).length,
-    longestWait:Math.max(0,...people.map(p=>p.maxWaitSeconds)),replans:people.reduce((n,p)=>n+p.replans,0),retreats:people.reduce((n,p)=>n+p.retreats,0),admissionCauses:causes,waitByCause,
+    longestWait:Math.max(0,...people.map(p=>p.maxWaitSeconds)),replans:people.reduce((n,p)=>n+p.replans,0),retreats:people.reduce((n,p)=>n+p.retreats,0),refuges:people.reduce((n,p)=>n+p.refuges,0),admissionCauses:causes,waitByCause,
     vehicleContactTicks,vehicleContactActors:vehicleContactActors.size,
-    waitingActors:people.filter(p=>p.waitSeconds>=2).sort((a,b)=>b.waitSeconds-a.waitSeconds).slice(0,20).map(p=>({id:p.style,path:network.links.get(p.path)?.id,m:p.m,seconds:p.waitSeconds,reason:p.waitReason,replans:p.replans}))};
+    waitingActors:people.filter(p=>p.waitSeconds>=2).sort((a,b)=>b.waitSeconds-a.waitSeconds).slice(0,20).map(p=>({id:p.style,path:network.links.get(p.path)?.id,m:p.m,seconds:p.waitSeconds,reason:p.waitReason,replans:p.replans,dir:p.dir,lateral:p.lateral,width:p.path.walkWidth??1.6,goal:p.goal?.id??null}))};
 }

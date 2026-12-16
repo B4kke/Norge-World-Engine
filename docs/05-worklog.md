@@ -1506,3 +1506,6 @@ Added final sampled oriented vehicle/pedestrian clearance gate on actual route m
 
 ### 2026-12-16 — NPC-MAPPED-RETREAT-13
 Prior 525da29 actual walkway CI: 256 citizens, 0 new overlaps, 8 waiting at end, 516 pedestrian denials, longest wait 14.47 s, 4 replans; paired waits on paths 337/212/246/79. Added bounded opposing-pedestrian retreat candidate using mapped adjacent route behind actor, deterministic tie break, no vehicle/static override. 14931 source assertions pass including denied retreat movement, no alternate path and vehicle exclusion. Real-map before/after not yet verified; no claim of deadlock elimination.
+
+### 2026-12-16 — NPC-REFUGE-LONG-14
+Exact c2c34f1 CI 256-agent 30 s: 2 waiting vs 8, longest 4.97 vs 14.47 s, 448 vs 516 denials, 0 new overlaps, 4 retreats. Added distributed ordinary walking goals, bounded lateral refuge for one side-by-side waiting actor, actual acceleration in immediate candidate check, richer diagnostics and 120 s real-map test. 14935 source assertions passed. New exact-head CI pending; no claim of improvement until compared. Existing SHA/tree blockers remain.

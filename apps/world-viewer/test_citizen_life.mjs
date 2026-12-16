@@ -345,3 +345,19 @@ console.log('NPC continuous wait, emergency lateral stop and vehicle obstruction
  assert.equal(vehicleWait.retreats,0);
 }
 console.log('NPC mapped escape route, single-party retreat and vehicle exclusion passed');
+
+{
+ const wide=line([0,0],[100,0]);wide.walkWidth=2.4;
+ const net=createCitizenNetwork([wide]);
+ const a={path:wide,m:10,style:0,dir:1,offset:.4,speed:1.4},b={path:wide,m:10,style:1,dir:-1,offset:.4,speed:1.4};
+ initCitizen(a);initCitizen(b);
+ assert.ok(net.choose(a).goal.m!==net.choose(b).goal.m,'ordinary destination slots differ');
+ b.timer=0;b.waitSeconds=3;b.waitReason='pedestrian';b.itinerary=[{path:wide,end:0,dir:-1}];
+ const peer={id:0,path:wide,m:10,dir:1,waitSeconds:3,waitReason:'pedestrian',retreat:false,...citizenPose(a)};
+ const before=b.lateral;
+ stepCitizen(b,net,1/30,{peers:()=>[peer],acceptMove:()=>false,motion:(p,o)=>({speed:0,offset:o.preferred,emergency:false,reason:'pedestrian'})});
+ assert.equal(b.refuges,1);assert.equal(b.lateral,before,'refuge may not bypass final admission');
+ stepCitizen(b,net,1/30,{peers:()=>[peer],acceptMove:()=>true,motion:(p,o)=>({speed:0,offset:o.preferred,emergency:false,reason:'pedestrian'})});
+ assert.ok(b.lateral<before,'move away from peer');
+}
+console.log('NPC distributed walk goals and guarded lateral refuge passed');

@@ -71,7 +71,8 @@ export function walkingDecision(p,{end,desired,preferred,neighbors=[],cars=[],bl
   if(!best)return {speed:0,offset:current,reason:cause(),emergency:true};
   // Safety check for the next actual integration step, independent of
   // the longer-horizon candidate score.
-  const proposed=ahead(dt,Math.max(best.speed,p.actualSpeed-2.8*dt),current+clamp(best.offset-current,-.65*dt,.65*dt));
+  const nextSpeed=p.actualSpeed+clamp(best.speed-p.actualSpeed,-2.8*dt,1.5*dt);
+  const proposed=ahead(dt,Math.max(0,nextSpeed),current+clamp(best.offset-current,-.65*dt,.65*dt));
   const emergency=blocked(proposed.x,proposed.z,.28)||cars.some(c=>vehicleGap(proposed,c,dt)<.35&&vehicleGap(proposed,c,dt)<vehicleGap(origin,c,0)-.005)||
     neighbors.some(n=>n.id!==p.style&&Math.hypot(proposed.x-n.x,proposed.z-n.z)<.5&&Math.hypot(proposed.x-n.x,proposed.z-n.z)<Math.hypot(origin.x-n.x,origin.z-n.z)-.005);
   return {...best,reason:emergency||best.speed<desired*.99?(Object.values(rejected).some(Boolean)?cause():'caution'):'clear',emergency};

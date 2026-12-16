@@ -168,3 +168,5 @@ Continuous physical wait now survives retry cooldowns, with reason, maximum dura
 Vehicle admission: independent sampled route-pose clearance against pedestrian discs and predicted positions after normal braking/vehicle collision checks. Counts emergency pedestrian stops; not continuous 3D collision proof. Fallen contacts have larger radius. No player-control change.
 
 Mapped retreat candidate: only mutually waiting opposing pedestrians on the same path, only a verified connected side route behind within 24 m; one actor yields via deterministic priority and reduced speed. No invented path, no vehicle/static escape, normal admission checks remain. Real-map effectiveness unverified.
+
+Side-by-side refuge candidate: bounded lateral preference away from a waiting peer within mapped walkway, three-second hold, normal collision admission. Ordinary walk targets spread along path interior. Long test 120 s reports accumulated wait, retreats/refuges and overlap counts. No claim of full collision physics.

@@ -568,3 +568,6 @@ Verify exact-head driving/GLB and map stress diagnostics; build full coupled hea
 
 ### NPC-MAPPED-RETREAT-13 — candidate
 Compare real-map 256 actor waiting metrics/retreats on exact head with 525da29 baseline. Investigate remaining narrow/end-point conflicts; retain all admission guards. Full coupled mixed traffic and visual acceptance pending.
+
+### NPC-REFUGE-LONG-14 — candidate
+Compare 30 s and 120 s actual-map evidence against c2c34f1; if regressions, isolate goal spread/refuge/acceleration separately. Build coupled vehicle+pedestrian benchmark; retain integrity and visual gates.

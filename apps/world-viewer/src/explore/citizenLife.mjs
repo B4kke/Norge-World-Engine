@@ -97,8 +97,9 @@ export function createCitizenNetwork(routes,places=[]){
     for(const {a} of ranked.slice(0,8)){
       // Spread arrivals along a mapped walkway rather than stacking everyone
       // on the same landmark coordinate. No new access paths are inferred.
-      const spread=a.kind==='walk'?0:((p.style%9)-4)*.8;
-      const goal={...a,m:clamp(a.m+spread,0,a.edge.path.length)};
+      const spread=((p.style%9)-4)*.8;
+      const margin=Math.min(2,a.edge.path.length*.25);
+      const goal={...a,m:clamp(a.m+spread,margin,a.edge.path.length-margin)};
       const itinerary=plan(p,goal);if(itinerary)return {goal,itinerary};
     }
     return null;
@@ -118,7 +119,7 @@ export function createCitizenNetwork(routes,places=[]){
 }
 export function initCitizen(p){
   p.role=roles[p.style%roles.length];p.serial=0;p.activity='walk';p.timer=p.style===0?0:hash(p.style)*2;
-  p.stall=0;p.waitSeconds=0;p.maxWaitSeconds=0;p.replans=0;p.waitReason=null;p.retreat=false;p.retreats=0;p.socialPartner=null;p.busObserved=null;
+  p.stall=0;p.waitSeconds=0;p.maxWaitSeconds=0;p.replans=0;p.waitReason=null;p.retreat=false;p.retreats=0;p.refuge=null;p.refuges=0;p.socialPartner=null;p.busObserved=null;
   p.actualSpeed=0;p.travelled=0;p.gait=0;p.runBlend=0;p.gaitStrength=0;p.vx=0;p.vz=0;p.lookYaw=null;p.goal=null;p.itinerary=[];p.face=null;
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
@@ -157,6 +158,7 @@ export function stepCitizen(p,network,dt,context={}){
 }
 function advanceCitizen(p,network,dt,context){
   const before=citizenPose(p);
+  if(p.refuge){p.refuge.remaining-=dt;if(p.refuge.remaining<=0)p.refuge=null;}
   updateNeeds(p,dt);
   tickAwareness(p,dt,before,context.perceive);
   p.vx=0;p.vz=0;
@@ -226,7 +228,20 @@ function advanceCitizen(p,network,dt,context){
   }
   if(p.itinerary.length===1&&Math.abs(p.m-leg.end)<.006){accountHandoff();arrive(p);return;}
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
-  const desiredOffset=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
+  let desiredOffset=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
+  // Side-by-side contention: one actor shifts toward the already occupied
+  // side of the mapped corridor, never crosses the other actor. A short
+  // hold prevents immediately undoing the accepted displacement.
+  if(!p.refuge&&!p.retreat&&p.waitSeconds>=2&&p.waitReason==='pedestrian'&&context.acceptMove&&p.brain.attention?.kind!=='traffic'){
+    const peers=(context.peers?.(before)??[]).filter(n=>n.id!==p.style&&Number.isInteger(n.id)&&n.path===p.path&&Math.abs(n.m-p.m)<.8&&n.waitSeconds>=1&&n.waitReason==='pedestrian'&&!n.retreat);
+    const peer=peers.sort((a,b)=>dist(a,before)-dist(b,before)||a.id-b.id)[0];
+    if(peer&&p.style>peer.id){
+      const choices=[-maxOffset,maxOffset].map(offset=>({offset,gap:dist(walkingPose(p,p.m,offset),peer)})).sort((a,b)=>b.gap-a.gap);
+      const best=choices[0];
+      if(best.gap>dist(before,peer)+.12){p.refuge={offset:best.offset,remaining:3};p.refuges++;}
+    }
+  }
+  if(p.refuge)desiredOffset=clamp(p.refuge.offset,-maxOffset,maxOffset);
   const previousLateral=p.lateral;
   // Do not walk backward on a path to avoid a car; wait for the gap.
   const jog=p.role==='jogger'&&(context.rain??0)<.7&&(p.intent==='exercise'||!Number.isFinite(context.hour));
@@ -239,7 +254,7 @@ function advanceCitizen(p,network,dt,context){
   const terminal=p.itinerary.length===1;
   const approachSpeed=terminal?Math.sqrt(2*1.5*Math.abs(leg.end-p.m)):Infinity;
   const targetSpeed=Math.min(desired,approachSpeed);
-  const decision=context.motion?.(p,{end:leg.end,desired:targetSpeed,preferred:desiredOffset,dt})??
+  const decision=context.motion?.(p,{end:leg.end,desired:p.refuge?0:targetSpeed,preferred:desiredOffset,dt})??
     {speed:blocked||obstacle?0:targetSpeed,offset:desiredOffset,emergency:blocked||obstacle};
   // Emergency stop freezes lateral as well as forward movement.
   if(!decision.emergency)p.lateral+=clamp(decision.offset-p.lateral,-dt*.65,dt*.65);
@@ -291,7 +306,7 @@ export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
     destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,conversation:p.conversation?{...p.conversation}:null,household:p.social.household,group:p.group?{...p.group}:null,livelihood:{...p.livelihood},path:network.links.get(p.path)?.id??null,
-    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.waitSeconds,retrySeconds:p.stall,maxWaitSeconds:p.maxWaitSeconds,replans:p.replans,retreats:p.retreats,retreat:p.retreat,waitReason:p.waitReason,turnStrength:p.turnStrength,brain:brainSnapshot(p)};
+    m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.waitSeconds,retrySeconds:p.stall,maxWaitSeconds:p.maxWaitSeconds,replans:p.replans,retreats:p.retreats,retreat:p.retreat,refuges:p.refuges,waitReason:p.waitReason,turnStrength:p.turnStrength,brain:brainSnapshot(p)};
 }
 
 // Pair already stationary citizens only, never teleport a character to a

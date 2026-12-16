@@ -63,6 +63,11 @@ const stress=stressCitizens(walking,populateWalkways(walking),{seconds:30,hz:30}
 assert.ok(stress.travelled>stress.population,'crowd must make progress');
 assert.ok(stress.maxStep<=1,'bounded per-tick displacement');
 console.log('NPC_REAL_WALKWAY_STRESS',JSON.stringify(stress));
+// Longer same-geometry proof catches repeated destination/retreat cycles.
+const longStress=stressCitizens(walking,populateWalkways(walking),{seconds:120,hz:30});
+assert.ok(longStress.travelled>stress.travelled*2,'sustained crowd progress');
+assert.ok(longStress.maxStep<=1,'bounded long-run displacement');
+console.log('NPC_REAL_WALKWAY_LONG_STRESS',JSON.stringify(longStress));
 console.log('PEDESTRIANS_PASS: all 5 checksummed GLBs and rigs, distinct avatar selection,',crowd.length,'people on mapped walkways');
 
 // Exercise the real rig without sending textures through a DOM image loader.
