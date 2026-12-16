@@ -264,6 +264,24 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                     details=[b["roof_upstands"] for b in summary["buildings"] if b.get("roof_upstands",{}).get("status")=="candidate"]
                     summary["upstand_totals"]={"buildings_with_upstands":len(details),"components":sum(len(d["components"]) for d in details),"oriented_components":sum(c.get("proposal_frame")=="footprint-aligned" for d in details for c in d["components"]),"piecewise_buildings":sum(d.get("attachment")=="piecewise-roof" for d in details)}
                     print("ROOF_UPSTANDS",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,**summary["upstand_totals"]}),flush=True)
+                    # Each method is counted separately: retries are not
+                    # unique objects or independent source observations.
+                    attempts={}
+                    for key in ("roof_upstands","roof_upstand_attempt","oriented_upstand_attempt","piecewise_upstand_attempt"):
+                        reasons=Counter();stages=Counter();totals=Counter()
+                        for b in summary["buildings"]:
+                            attempt=b.get(key) or {}
+                            if not attempt:continue
+                            reasons[attempt.get("reason",attempt.get("status","unknown"))]+=1
+                            d=attempt.get("proposal_diagnostics",{})
+                            stages.update(d.get("rejected_components",{}))
+                            if d.get("proposal_stop"):stages["stop:"+d["proposal_stop"]]+=1
+                            for field in ("raw_positive_points","raw_positive_bins","median_positive_bins","positive_bins_lost_to_median"):
+                                if field in d:totals[field]+=d[field]
+                            if "raw_positive_bins" in d:totals["measured_attempts"]+=1
+                        attempts[key]={"outcomes":dict(reasons),"rejected_components_or_stops":dict(stages),"diagnostic_sums":dict(totals)}
+                    summary["upstand_attempt_diagnostics"]=attempts
+                    print("ROOF_UPSTAND_ATTEMPTS",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"attempts":attempts}),flush=True)
                 (target/(variant+"-manifest.json")).write_bytes(canonical_bytes(manifest))
                 (target/(variant+"-candidate.json")).write_bytes(canonical_bytes(candidate))
                 if blob is not None:
