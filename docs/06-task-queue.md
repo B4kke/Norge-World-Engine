@@ -388,3 +388,6 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 
 
 **NWE-RECON-29 (experiment, CI pending):** bounded footprint-margin sensitivity and positive-residual diagnostic in F; preserve shell and ground; isolate facade sampler failure per building. Inspect real results before changing roof outline or excluding detail points.
+
+
+**NWE-RECON-30 (implemented experiment, CI pending):** G boundary-assisted closed-shell fallback with original interior gates; separately exported photo-supported roof edge strips; compare real G against F, unchanged primary ground and prior IDs. No assumed roof/wall reference, no invented thickness or chimney.

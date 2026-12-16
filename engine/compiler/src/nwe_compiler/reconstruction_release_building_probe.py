@@ -132,6 +132,8 @@ def summarize(candidate,meshes):
             "temporal_selection":b.get("temporal_selection"),
             "completed_facade_evidence":b.get("completed_facade_evidence"),
             "roof_boundary_diagnostic":b.get("roof_boundary_diagnostic"),
+            "boundary_roof_attempt":b.get("boundary_roof_attempt"),
+            "roof_construction":{k:v for k,v in b.get("roof_construction",{}).items() if k!="geometry"},
             "structural_evidence":{k:v for k,v in (p if p.get("method")=="supported-structural-roof" else b.get("structural_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")},
             "native_photo_evidence":{k:v for k,v in (p if p.get("method")=="native-photo-structural-roof" else b.get("native_photo_roof_attempt",{})).items() if k not in ("shell","prior_completion_failure")}})
     return {"metrics":candidate["metrics"],"building_count":len(records),"exported_count":len(meshes),
@@ -206,7 +208,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
             checkpoint(output/"area-report.json",report)
             target=output/photo;target.mkdir()
             (target/"footprints.json").write_bytes(fp.read_bytes())
-            for variant in (("A","B","C","D","E","F") if extended else ("A","B","C")):
+            for variant in (("A","B","C","D","E","F","G") if extended else ("A","B","C")):
                 if variant=="B":
                     manifest["multisource_roof_previews"]=True
                     for name,key in (("roof_lidar_secondary","lidar-417"),("roof_dom_secondary","dom-5pkt"),("roof_dtm_secondary","dtm-5pkt")):
@@ -219,6 +221,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                     manifest["native_photo_roof_previews"]=True
                     manifest["measure_completed_facades"]=True
                     manifest["diagnose_roof_boundaries"]=True
+                if variant=="G":manifest["roof_construction_previews"]=True
                 grid_dir=root/"candidate-grids"
                 print("BUILDING_VARIANT_START",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"owned":len(owned),"grid":grid.__dict__}),flush=True)
                 start=time.perf_counter()
@@ -243,6 +246,10 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                     comparisons=[d["fit_comparison"] for d in diagnostics if "fit_comparison" in d]
                     summary["roof_boundary_totals"]={"measured":len(diagnostics),"exterior_points":sum(d["exterior_elevated_points"] for d in diagnostics),"fit_comparisons":len(comparisons),"expanded_only_inferred":sum(c["original"]["status"]!="inferred" and c["expanded"]["status"]=="inferred" for c in comparisons)}
                     print("ROOF_BOUNDARY_DIAGNOSTIC",json.dumps({"archive":archive.name,"photo":photo,**summary["roof_boundary_totals"]}),flush=True)
+                if variant=="G":
+                    details=[b["roof_construction"] for b in summary["buildings"] if b.get("roof_construction",{}).get("status")=="candidate"]
+                    summary["construction_totals"]={"buildings_with_supported_strips":len(details),"supported_edges":sum(len(d["edges"]) for d in details),"projected_area_m2":sum(d["projected_area_m2"] for d in details)}
+                    print("ROOF_CONSTRUCTION",json.dumps({"archive":archive.name,"photo":photo,**summary["construction_totals"]}),flush=True)
                 (target/(variant+"-manifest.json")).write_bytes(canonical_bytes(manifest))
                 (target/(variant+"-candidate.json")).write_bytes(canonical_bytes(candidate))
                 if blob is not None:
@@ -253,6 +260,10 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                         ready.write_bytes(glb_bytes(candidate,completed_preview=True,material_ready=True))
                         summary["material_ready_glb_sha256"]=digest(ready)
                         summary["material_ready_glb_bytes"]=ready.stat().st_size
+                    if variant=="G":
+                        construction=target/"G-construction.glb"
+                        construction.write_bytes(glb_bytes(candidate,completed_preview=True,construction_preview=True))
+                        summary["construction_glb_sha256"]=digest(construction);summary["construction_glb_bytes"]=construction.stat().st_size
                 sample["variants"][variant]=summary
                 checkpoint(output/"area-report.json",report)
                 print("BUILDING_VARIANT_DONE",json.dumps({"archive":archive.name,"photo":photo,"variant":variant,"exported":len(meshes),"seconds":summary["compile_seconds"]}),flush=True)
@@ -269,7 +280,7 @@ def probe(archive,output,*,osm_replay=None,extended=False):
             sample["native_tin_lost_closed_ids"]=sorted(bset-cset)
             if extended:
                 previous=c
-                for name in ("D","E","F"):
+                for name in ("D","E","F","G"):
                     current=sample["variants"][name]
                     if current["ground_grid_sha256"]!=c["ground_grid_sha256"]:
                         raise ValueError("extended roof policy changed primary ground")
@@ -277,10 +288,10 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                     after={x["source_id"] for x in current["buildings"] if x["exported"]}
                     sample[name+"_new_closed_ids"]=sorted(after-before)
                     sample[name+"_lost_closed_ids"]=sorted(before-after)
-                    if name in ("E","F") and before-after:
+                    if name in ("E","F","G") and before-after:
                         raise ValueError("additive roof fallback lost an existing preview")
                     previous=current
-                print("EXTENDED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),**{name:sample["variants"][name]["exported_count"] for name in ("C","D","E","F")},**{name:sample[name] for name in ("D_new_closed_ids","D_lost_closed_ids","E_new_closed_ids","E_lost_closed_ids","F_new_closed_ids","F_lost_closed_ids")}}),flush=True)
+                print("EXTENDED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),**{name:sample["variants"][name]["exported_count"] for name in ("C","D","E","F","G")},**{name:sample[name] for name in ("D_new_closed_ids","D_lost_closed_ids","E_new_closed_ids","E_lost_closed_ids","F_new_closed_ids","F_lost_closed_ids","G_new_closed_ids","G_lost_closed_ids")}}),flush=True)
             sample["ground_grid_byte_identical"]=True
             checkpoint(output/"area-report.json",report)
             print("BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),

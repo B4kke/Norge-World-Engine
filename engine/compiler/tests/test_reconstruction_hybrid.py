@@ -613,4 +613,40 @@ class RoofBoundaryDiagnosticTests(unittest.TestCase):
         self.assertEqual(results[1]["status"],"measured")
         self.assertEqual([r["shell"]["status"] for r in records],["candidate","candidate"])
 
+
+class RoofConstructionTests(unittest.TestCase):
+    def test_supported_strip_preserves_shell_and_rejects_neighbour(self):
+        import copy
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_roof import closed_building_shell
+        from nwe_compiler.reconstruction_roof_construction import roof_edge_strips
+        footprint=box(0,0,6,4)
+        shell=closed_building_shell([[[0,0,106],[6,0,106.6],[6,4,106.6]],[[0,0,106],[6,4,106.6],[0,4,106]]],lambda x,y:100.)
+        before=copy.deepcopy(shell)
+        x,y=np.meshgrid(np.arange(.1,6,.2),[-.1,-.35,-.55,-.85])
+        raw=np.column_stack((x.ravel(),y.ravel(),(106.+.1*x).ravel()))
+        result=roof_edge_strips(shell,footprint,raw,support_cell=.5)
+        self.assertEqual(result["status"],"candidate",result)
+        self.assertEqual(len(result["edges"]),1)
+        self.assertEqual(len(result["geometry"]["triangles"]),2)
+        self.assertEqual(shell,before)
+        self.assertEqual(roof_edge_strips(shell,footprint,raw,support_cell=.5,neighbours=[box(0,-1,6,-.1)])["status"],"unresolved")
+        bad=raw.copy();bad[:,2]+=2
+        self.assertEqual(roof_edge_strips(shell,footprint,bad,support_cell=.5)["status"],"unresolved")
+        sparse=raw[raw[:,0]<2.]
+        self.assertEqual(roof_edge_strips(shell,footprint,sparse,support_cell=.5)["status"],"unresolved")
+
+    def test_boundary_assisted_fit_does_not_bypass_interior_gap(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_raw_roof import RoofPointIndex
+        from nwe_compiler.reconstruction_roof_construction import recover_boundary_roof
+        p=box(0,0,8,6);g=Grid(0,6,.2,40,30);x,y=g.xy()
+        ground=np.full(g.shape,100.)
+        mask=(x<2)&(np.indices(x.shape)[0]%2==0)
+        z=np.where(mask,106.,np.nan)
+        raw=np.column_stack((x[mask],y[mask],z[mask]))
+        model={"status":"inferred","kind":"flat","origin":[0.,0.],"z_origin":106.,"coefficients":[0.],"holdout_rmse_m":.01,"holdout_cells":10,"inlier_fraction":1.}
+        r=recover_boundary_roof({"expanded_model":model},RoofPointIndex(raw),g,ground,p,x,y,np.ones(g.shape,bool),z,ground,support_cell=.5,ground_at=lambda a,b:100.)
+        self.assertEqual(r["reason"],"structural-interior-gap")
+
 if __name__=="__main__": unittest.main()

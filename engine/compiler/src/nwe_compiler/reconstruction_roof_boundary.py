@@ -28,7 +28,7 @@ class RoofBoundaryContext:
 
 
 def boundary_diagnostic(index,grid,ground,footprint,*,support_cell,neighbours=(),
-                        existing_model=None,compare_fit=False):
+                        existing_model=None,compare_fit=False,include_expanded_model=False):
     """One-metre bounded search; no threshold change or geometry mutation."""
     outer=Polygon(footprint.exterior).buffer(1.)
     # Preserve courtyard holes rather than treating them as roof eaves.
@@ -64,6 +64,8 @@ def boundary_diagnostic(index,grid,ground,footprint,*,support_cell,neighbours=()
                     "holdout_cells","holdout_rmse_m","inlier_fraction") if k in f}
         report["fit_comparison"]={"original":compact(original),"expanded":compact(expanded),
                                   "authority":"same-campaign-model-sensitivity-not-independent-validation"}
+        if include_expanded_model and original.get("status")!="inferred" and expanded.get("status")=="inferred":
+            report["expanded_model"]=expanded
         model=original if original.get("status")=="inferred" else expanded if expanded.get("status")=="inferred" else model
     if model is not None:
         def residual(points):

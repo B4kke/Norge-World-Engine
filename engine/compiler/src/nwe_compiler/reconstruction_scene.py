@@ -58,12 +58,13 @@ def crown_envelope(profile,sides=12):
             "authority":"illustrative-return-envelope-not-tree-surface",
             "supported_slice_indices":[i for i,_ in run]}
 
-def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagnostic=False, evidence_only=False, completed_preview=False, material_ready=False):
+def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagnostic=False, evidence_only=False, completed_preview=False, material_ready=False, construction_preview=False):
     if candidate.get("status")!="EXPERIMENT_ONLY" or candidate.get("schema")!="nwe.multisource-reconstruction/0.1-experiment":
         raise ValueError("expected experimental reconstruction candidate")
     if candidate.get("horizontal_crs")!="EPSG:25832" or candidate.get("vertical_datum")!="NN2000":
         raise ValueError("invalid candidate georeference")
     if evidence_only and completed_preview: raise ValueError("choose one export mode")
+    if construction_preview and not completed_preview:raise ValueError("construction preview requires completed shells")
     if candidate.get("hybrid_assets") and not (allow_diagnostic or evidence_only or completed_preview):
         raise ValueError("hybrid candidate requires explicit diagnostic export; generic shells are not final assets")
     if crown_sides not in (6,12,24): raise ValueError("unsupported crown resolution")
@@ -171,6 +172,13 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
                     (2*n,total,[185,178,166],"illustrative-neutral-facade","building.facade")]
         add("building:"+b["source_id"],shell,groups,
             {"source_id":b["source_id"],"geometry_authority":shell.get("authority"),"roof_kind":b.get("model",{}).get("kind"),"original_status":b.get("pre_temporal_status",b.get("status")),"candidate_status":b.get("status"),"selected_source":completion.get("source") if alternative else b.get("selected_source"),"temporal_selection":b.get("temporal_selection"),"completion_hypothesis":bool(alternative),"completion_method":completion.get("method") if alternative else None,"source_contributions":completion.get("source_contributions") if alternative else None,"source_residual_audit":completion.get("source_residual_audit") if alternative else None,**({"completed_facade_evidence":b["completed_facade_evidence"]} if material_ready and "completed_facade_evidence" in b else {})})
+        if construction_preview:
+            detail=b.get("roof_construction",{})
+            if detail.get("status")=="candidate":
+                geo=detail["geometry"]
+                add("roof-edge:"+b["source_id"],geo,[(0,len(geo["triangles"]),rgb,authority,"building.roof")],
+                    {"source_id":b["source_id"],"geometry_authority":detail["authority"],
+                     "collision_policy":"presentation-only-original-shell-retained","footprint_reference":"unknown"})
     for p in sorted([] if (evidence_only or completed_preview) else candidate.get("tree_profiles_3d",[]),key=lambda p:p["crown_id"]):
         if p.get("temporal_check",{}).get("status") in ("potential-change","unverified"): continue
         envelope=crown_envelope(p,crown_sides)
@@ -185,7 +193,7 @@ def glb_bytes(candidate, *, crown_sides=12, max_triangles=1_000_000, allow_diagn
          "extras":{"status":"EXPERIMENT_ONLY","horizontal_crs":"EPSG:25832","vertical_datum":"NN2000",
                    "origin_enu_m":origin.tolist(),"axes":"X=east,Y=up,Z=-north","crown_sides":crown_sides,
                    "candidate_canonical_sha256":hashlib.sha256(canonical_bytes(candidate)).hexdigest(),
-                   "triangle_count":count,"terrain_included":False,"diagnostic_only":True,"evidence_only":bool(evidence_only),"completed_preview":bool(completed_preview),**({"material_contract":"nwe.semantic-metric-uv/1","uv_projection":"building-local-horizontal-roof-floor-and-vertical-facade","textures_embedded":False} if material_ready else {})}}
+                   "triangle_count":count,"terrain_included":False,"diagnostic_only":True,"evidence_only":bool(evidence_only),"completed_preview":bool(completed_preview),**({"construction_preview":True} if construction_preview else {}),**({"material_contract":"nwe.semantic-metric-uv/1","uv_projection":"building-local-horizontal-roof-floor-and-vertical-facade","textures_embedded":False} if material_ready else {})}}
     payload=canonical_bytes(doc)
     payload+=b" "*((-len(payload))%4)
     return (struct.pack("<4sII",b"glTF",2,12+8+len(payload)+8+len(binary))+

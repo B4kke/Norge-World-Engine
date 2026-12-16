@@ -525,7 +525,24 @@ def compile_candidate(manifest, root, *, grid_output=None):
             from .reconstruction_roof_boundary import boundary_diagnostic
             record["roof_boundary_diagnostic"]=boundary_diagnostic(native_photo_index,grid,ground["height"],geom,
                 support_cell=photo_support,neighbours=boundary_context.neighbours(geom.buffer(1.),ident),
-                existing_model=fits.get("photogeometry"),compare_fit=(record["status"]!="historical-roof-withheld" and record.get("shell",{}).get("status")!="candidate" and record.get("preview_completion",{}).get("status")!="preview-candidate"))
+                existing_model=fits.get("photogeometry"),compare_fit=(record["status"]!="historical-roof-withheld" and record.get("shell",{}).get("status")!="candidate" and record.get("preview_completion",{}).get("status")!="preview-candidate"),include_expanded_model=manifest.get("roof_construction_previews") is True)
+            if manifest.get("roof_construction_previews") is True and record["status"]!="historical-roof-withheld":
+                from .reconstruction_roof_construction import recover_boundary_roof,roof_edge_strips
+                diagnostic=record["roof_boundary_diagnostic"]
+                if record.get("shell",{}).get("status")!="candidate" and record.get("preview_completion",{}).get("status")!="preview-candidate":
+                    attempt=recover_boundary_roof(diagnostic,native_photo_index,grid,ground["height"],geom,x,y,inside,
+                        roof_sources["photogeometry"][r0:r1,c0:c1],ground["height"][r0:r1,c0:c1],support_cell=photo_support,ground_at=ground_at)
+                    if attempt["status"]=="preview-candidate":
+                        attempt.update(original_status=record["status"],source_normalization=provenance["photogeometry"].get("normalization",{}),prior_completion_failure=record.get("preview_completion",{}))
+                        record["preview_completion"]=attempt
+                    else:record["boundary_roof_attempt"]=attempt
+                diagnostic.pop("expanded_model",None)
+                shell=record.get("shell",{});selected=record.get("selected_source")
+                if record.get("status")!="inferred" or shell.get("status")!="candidate":
+                    completion=record.get("preview_completion",{});shell=completion.get("shell",{});selected=completion.get("source")
+                if shell.get("status")=="candidate" and selected=="photogeometry" and diagnostic.get("status")=="diagnostic-only":
+                    raw=native_photo_index.query(geom.buffer(1.),grid,ground["height"])
+                    record["roof_construction"]=roof_edge_strips(shell,geom,raw,support_cell=photo_support,neighbours=boundary_context.neighbours(geom.buffer(1.),ident))
         if manifest.get("measure_completed_facades") is True:
             from .reconstruction_completed_facade import completed_facade_evidence
             record["completed_facade_evidence"]=completed_facade_evidence(
