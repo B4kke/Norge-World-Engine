@@ -42,10 +42,10 @@ def roof_edge_strips(shell,footprint,raw,*,support_cell,neighbours=()):
     counts=Counter(tuple(sorted((int(t[i]),int(t[(i+1)%3])))) for t in faces for i in range(3))
     accepted=[]
     exterior=LineString(footprint.exterior.coords)
-    # Width is a conservative supported lower bound, not the inferred full
-    # eave width. Require support in every along-edge bin in two radial bands.
+    # Width is a sampled strip hypothesis, not a measured full eave width.
+    # Require coverage in both radial bands and close to the proposed edge.
+    if not np.isfinite(support_cell) or support_cell<=0:raise ValueError("invalid support scale")
     step=max(.25,min(.5,float(support_cell)/2))
-    if not np.isfinite(step):raise ValueError("invalid support scale")
     for t in faces:
         for i in range(3):
             ia,ib,ic=map(int,(t[i],t[(i+1)%3],t[(i+2)%3]))
@@ -83,6 +83,7 @@ def roof_edge_strips(shell,footprint,raw,*,support_cell,neighbours=()):
                 def occupancy(mask):
                     return len(np.unique(np.minimum(bins-1,np.floor(u[mask]/length*bins).astype(int))))
                 if occupancy(lower&(err<=.35))!=bins or occupancy(upper&(err<=.35))!=bins:break
+                if occupancy(upper&(r>=width-step/2)&(err<=.35))!=bins:break
                 if np.quantile(err[inside],.9)>.35:break
                 chosen=(float(width),points,poly,int(inside.sum()),float(np.quantile(err[inside],.9)))
             if chosen is None:continue
@@ -95,7 +96,7 @@ def roof_edge_strips(shell,footprint,raw,*,support_cell,neighbours=()):
             winding=float(np.linalg.det(np.stack((points[1]-points[0],points[2]-points[0]))))
             local=((0,1,2),(0,2,3)) if winding>0 else ((0,2,1),(0,3,2))
             tri.extend([[base+k for k in f] for f in local])
-            report["edges"].append({"shell_edge":[ia,ib],"supported_width_lower_bound_m":width,
+            report["edges"].append({"shell_edge":[ia,ib],"supported_strip_width_m":width,
                 "length_m":length,"support_bins_per_band":bins,"elevated_returns":count,
                 "residual_p90_m":p90,"authority":"same-campaign-plane-agreement-not-independent-survey"})
     if accepted:

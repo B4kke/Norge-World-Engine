@@ -119,7 +119,9 @@ def summarize(candidate,meshes):
     for b in candidate["buildings"]:
         p=b.get("preview_completion",{})
         q=b.get("multisource_roof_evidence",{})
-        records.append({"source_id":b["source_id"],"status":b["status"],"exported":b["source_id"] in meshes,
+        shell=p.get("shell") if meshes.get(b["source_id"],{}).get("completion_hypothesis") else b.get("shell")
+        shell_digest=sha256_bytes(canonical_bytes({"vertices":shell["vertices"],"triangles":shell["triangles"]})) if b["source_id"] in meshes else None
+        records.append({"source_id":b["source_id"],"exported_shell_sha256":shell_digest,"status":b["status"],"exported":b["source_id"] in meshes,
             "shell_status":b.get("shell",{}).get("status"),"preview_status":p.get("status"),
             "preview_method":p.get("method"),"preview_reason":p.get("reason"),
             "selected_source":meshes.get(b["source_id"],{}).get("selected_source"),
@@ -290,6 +292,11 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                     sample[name+"_lost_closed_ids"]=sorted(before-after)
                     if name in ("E","F","G") and before-after:
                         raise ValueError("additive roof fallback lost an existing preview")
+                    if name=="G":
+                        old={x["source_id"]:x["exported_shell_sha256"] for x in previous["buildings"] if x["exported"]}
+                        new={x["source_id"]:x["exported_shell_sha256"] for x in current["buildings"] if x["exported"]}
+                        if any(new.get(k)!=v for k,v in old.items()):raise ValueError("construction changed existing shell geometry")
+                        sample["G_previous_shell_geometry_identical"]=True
                     previous=current
                 print("EXTENDED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),**{name:sample["variants"][name]["exported_count"] for name in ("C","D","E","F","G")},**{name:sample[name] for name in ("D_new_closed_ids","D_lost_closed_ids","E_new_closed_ids","E_lost_closed_ids","F_new_closed_ids","F_lost_closed_ids","G_new_closed_ids","G_lost_closed_ids")}}),flush=True)
             sample["ground_grid_byte_identical"]=True
