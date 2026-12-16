@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {busPlan,advanceBounded,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget,splitLampTriangles,signalOn,pedestrianCorridorTarget} from './src/explore/npcDriving.mjs';
+import {busPlan,advanceBounded,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget,splitLampTriangles,signalOn,pedestrianCorridorTarget,pedestrianSweepSafe,pedestrianClearance} from './src/explore/npcDriving.mjs';
 import {conditions,stoppingTarget} from './src/explore/trafficLaw.mjs';
 const policy=conditions();
 // Integrate at the real fixed physics timestep, including full dwell and exit.
@@ -50,6 +50,20 @@ assert.equal(splitLampTriangles(null,3,i=>i===0?-1:1),null);
 assert.equal(signalOn('right','right',.1),true);
 assert.equal(signalOn('left','right',.1),false);
 assert.equal(signalOn('right','right',.6),false);
+// Final swept admission catches contacts the braking target alone misses.
+const moving=t=>({...body,z:-4*t});
+assert.equal(pedestrianSweepSafe(moving,4,[{x:0,z:-3}],1/10),false);
+assert.equal(pedestrianSweepSafe(moving,4,[{x:3,z:-3}],1/10),true);
+assert.equal(pedestrianSweepSafe(moving,4,[{x:0,z:2.5}],1/10),true);
+assert.equal(pedestrianSweepSafe(moving,4,[{x:0,z:-2.5}],1/10),false);
+assert.ok(pedestrianClearance(body,{x:0,z:0})<0);
+assert.ok(pedestrianClearance(body,{x:2,z:0})>0);
+// The endpoint is clear, but a crossing pedestrian intersects the sweep.
+const shortBody={...body,halfLength:.2,halfWidth:.2};
+assert.equal(pedestrianSweepSafe(t=>({...shortBody,z:-2*t}),2,[{x:0,z:-1}],.1),false);
+// Moving pedestrian prediction and last-observed position are both checked.
+assert.equal(pedestrianSweepSafe(t=>({...body,z:-t}),1,[{x:1.6,z:-3,vx:-3,vz:0}],.2),false);
+console.log('NPC_PEDESTRIAN_SWEEP_PASS');
 // Inspect real committed GLB primitives, not an invented lamp model.
 // GLTF vehicle scene is rotated pi at load, reversing raw X.
 const ids=['hot-hatchback','executive-sedan','electric-fastback','luxury-suv','city-bus','electric-bus'];

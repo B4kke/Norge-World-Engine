@@ -100,3 +100,40 @@ export function pedestrianCorridorTarget(body,person,policy,stopTarget,ownSpeed)
   return projected>=-body.halfLength&&projected<=policy.sight?
     stopTarget(Math.max(0,Math.min(along,projected)-body.halfLength-2),0,policy.decel):Infinity;
 }
+
+// Signed clearance between an oriented horizontal vehicle footprint and
+// a pedestrian disc. Negative means overlap, including inside the rectangle.
+export function pedestrianClearance(body,person){
+  const dx=person.x-body.x,dz=person.z-body.z;
+  const a=Math.abs(dx*body.fx+dz*body.fz)-body.halfLength;
+  const b=Math.abs(dx*body.fz-dz*body.fx)-body.halfWidth;
+  const radius=Number.isFinite(person.radius)?Math.max(.25,Math.min(1,person.radius)):.35;
+  return Math.hypot(Math.max(0,a),Math.max(0,b))+Math.min(0,Math.max(a,b))-radius;
+}
+// Independent final movement guard. Evaluate the route pose, not a straight
+// heading extrapolation. An approaching person may hit a stationary vehicle;
+// reject movement that makes that contact worse, permit movement away.
+export function pedestrianSweepSafe(bodyAt,distance,people,dt){
+  if(!Number.isFinite(distance)||distance<0||!Number.isFinite(dt)||dt<0)return false;
+  if(distance<1e-8||!people.length)return true;
+  const start=bodyAt(0),end=bodyAt(1);
+  const extent=Math.hypot(start.halfLength,start.halfWidth);
+  const rotation=Math.abs(Math.atan2(start.fx*end.fz-start.fz*end.fx,start.fx*end.fx+start.fz*end.fz));
+  const travel=Math.max(distance,Math.hypot(end.x-start.x,end.z-start.z));
+  const steps=Math.max(4,Math.ceil((travel+extent*rotation)/.10));
+  if(steps>64)return false;
+  const nearby=people.filter(p=>Math.hypot(p.x-start.x,p.z-start.z)<=extent+travel+3+Math.hypot(p.vx??0,p.vz??0)*dt);
+  if(!nearby.length)return true;
+  for(let i=1;i<=steps;i++){
+    const t=i/steps,body=bodyAt(t);
+    for(const p of nearby){
+      const point={x:p.x+(p.vx??0)*dt*t,z:p.z+(p.vz??0)*dt*t,radius:p.radius};
+      const current=pedestrianClearance(start,point),next=pedestrianClearance(body,point);
+      if(next<Math.min(0,current)-1e-6)return false;
+      // Also keep the latest observed position protected; a moving person
+      // may stop before the prediction is realized.
+      if(pedestrianClearance(body,p)<Math.min(0,pedestrianClearance(start,p))-1e-6)return false;
+    }
+  }
+  return true;
+}

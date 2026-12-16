@@ -1500,3 +1500,6 @@ Addressed review findings: NVDB overlay coverage split at projected near-paralle
 
 ### 2026-12-16 — NPC-WAIT-DIAGNOSTICS-11
 Fixed emergency lateral drift and mutable-bucket admission lookup; separated continuous waiting from retry cooldown and added causes, replans, longest wait and per-actor evidence. Headless stress accepts scripted vehicles and measures contact samples; not full vehicle AI. 14922 source-evaluated assertions passed. Prior exact cf785a6 CI: real 256-agent walkways stress 0 new overlaps/7 waiting, all NPC/road/GLB/build checks pass, road SHA and tree HTTP 403 gates remain. New CI pending.
+
+### 2026-12-16 — NPC-VEHICLE-ADMISSION-12
+Added final sampled oriented vehicle/pedestrian clearance gate on actual route movement, checking observed and predicted pedestrian positions, allowing non-worsening escape from existing overlap. Exposed pedestrian stop counter and fallen actor radius; matched padded pedestrian query in runtime. 643 pure driving assertions passed; adapter syntax parsed. Real GLB lamp test and full CI pending. No claim of collision-free physics; sampled horizontal approximation, stale snapshots and player-controlled impacts remain limitations.

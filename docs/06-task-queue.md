@@ -562,3 +562,6 @@ Verify exact-head road overlay/endpoint/parking regressions in CI. Preserve know
 
 ### NPC-WAIT-DIAGNOSTICS-11 — candidate
 Inspect actual-map waiting actor IDs/causes on next CI; target dominant blockage with measured before/after. Scripted vehicle obstruction is not full mixed-traffic evidence. Preserve collision and provenance gates.
+
+### NPC-VEHICLE-ADMISSION-12 — candidate
+Verify exact-head driving/GLB and map stress diagnostics; build full coupled headless traffic+pedestrian run before changing junction policy. Preserve clearance and provenance guards.

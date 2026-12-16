@@ -164,3 +164,5 @@ Handoff review: denied combined movement restores previous path and arc position
 Review fix: goal-less fallback on an outward endpoint of an isolated short walkway selects the opposite endpoint rather than repeatedly arriving in place.
 
 Continuous physical wait now survives retry cooldowns, with reason, maximum duration and replan counts. Emergency stop freezes lateral offset. Admission buckets scan an additional metre for moved records; optional scripted car fixtures expose oriented contact samples and detailed waiting actors in stress diagnostics.
+
+Vehicle admission: independent sampled route-pose clearance against pedestrian discs and predicted positions after normal braking/vehicle collision checks. Counts emergency pedestrian stops; not continuous 3D collision proof. Fallen contacts have larger radius. No player-control change.

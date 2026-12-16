@@ -11,7 +11,7 @@ import {routeVolume} from './nvdbVolume.mjs';
 import {routeBumps} from './nvdbBumps.mjs';
 import {segmentSurface} from './nvdbSurface.mjs';
 import {conditions,routeLookahead,stoppingTarget,dailyPopulation} from './trafficLaw.mjs';
-import {busPlan,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget,pedestrianCorridorTarget} from './npcDriving.mjs';
+import {busPlan,roundaboutController,roundaboutExitSignal,canRecycle,vehicleObstacleTarget,pedestrianCorridorTarget,pedestrianSweepSafe} from './npcDriving.mjs';
 
 // Arc length is in metres. Smooth the bearing across sample joins without
 // rounding the centreline or moving a path across a junction.
@@ -155,7 +155,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
   let pedestrians=[],wet=0,visibility=1,viewer=null,demand=1;
   const junction=roundaboutController(),networkJunctions=junctionReservations();
   let junctionWaiting=0;
-  let waiting=0,occupied=0,recycled=0,clock=0;
+  let waiting=0,occupied=0,recycled=0,clock=0,pedestrianStops=0;
   function playerOnRing(playerBox){
     if(!playerBox)return false;
     return driving.some(p=>p.ring?.arc.some(([x,z],i,arc)=>{
@@ -181,7 +181,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
     contacts:()=>bodies,
     snapshot:()=>actors.map((a,i)=>({id:a.id,role:a.coach?'bus':'driver',vehicle:a.model.name,activity:a.busState.phase==='dwell'?'bus-dwell':a.speed<.05?'stopped':a.braking?'braking':'drive',x:bodies[i].x,z:bodies[i].z,yaw:Math.atan2(bodies[i].fx,-bodies[i].fz),speed:a.speed,signal:a.signal,odometer:a.odometer})),
     setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;demand=Number.isFinite(data.demand)?Math.max(.22,Math.min(1,data.demand)):1;},
-    stats:()=>({demand,delayedDepartures:actors.filter(a=>(a.retryAt??0)>clock).length,junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
+    stats:()=>({demand,delayedDepartures:actors.filter(a=>(a.retryAt??0)>clock).length,junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+p.bumps.length,0),waiting,occupied,recycled,pedestrianStops,busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player,playerBox){
       clock+=dt;
       // Finalize route coordinates before computing admission and headway.
@@ -235,6 +235,7 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
       const admitted=networkJunctions.decide(requests,blocked);
       junctionWaiting=requests.filter(q=>!admitted.has(q.id)).length;
       const proposedBodies=[];
+      const contacts=player.mode==='walk'?[...pedestrians,{x:player.x,z:player.z,vx:player.walkVX??0,vz:player.walkVZ??0,radius:.45}]:pedestrians;
       // Snapshot neighbours; accepted proposals also prevent simultaneous overlaps.
       for(let i=0;i<actors.length;i++){
         const a=actors[i],b=bodies[i],{coach}=a;
@@ -317,6 +318,11 @@ export async function traffic(scene,paths,origin,ground,fleet,personModels,limit
           if(other.id===b.id)continue;
           const next=overlap(proposal,other),current=overlap(b,other);
           if(next&&(!current||next.depth>=current.depth-1e-6)){m=a.m;speed=0;break;}
+        }
+        // Recheck the actual route movement against pedestrian footprints,
+        // independently of the earlier braking target.
+        if(!pedestrianSweepSafe(t=>bodyOf(a,poseOf(a,a.m+(m-a.m)*t)),m-a.m,contacts,dt)){
+          m=a.m;speed=0;pedestrianStops++;
         }
         if(m===a.m&&speed===0)a.motion.accel=0;
         a.braking=a.motion.accel<-.2||speed<a.speed-.05||target<speed-.1||a.busState.phase==='dwell';

@@ -456,11 +456,11 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     const nearCars=crowdIndex(cars,12);
     const admission=createCrowdAdmission(records,cars,blocked,Math.min(.15,dt));
     function perceive(p,pos){
-      return {neighbors:nearby(pos.x,pos.z,4),cars:nearCars(pos.x,pos.z,35),blocked};
+      return {neighbors:nearby(pos.x,pos.z,4,1),cars:nearCars(pos.x,pos.z,35),blocked};
     }
     function motion(p,options){
       const pos=citizenPose(p);
-      const neighbors=nearby(pos.x,pos.z,7);
+      const neighbors=nearby(pos.x,pos.z,7,1);
       const vehicles=cars.filter(c=>Math.hypot(pos.x-c.x,pos.z-c.z)<c.halfLength+5+1.5*Math.hypot(c.vx??0,c.vz??0));
       return walkingDecision(p,{...options,neighbors,cars:vehicles,blocked});
     }
@@ -548,9 +548,9 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
   }
   function trafficContacts(){
     return people.map(p=>{
-      if(p.rag){const pos=p.rag.positions().pelvis;return {x:pos[0],z:pos[2]};}
+      if(p.rag){const pos=p.rag.positions().pelvis;return {x:pos[0],z:pos[2],radius:.8};}
       const pose=citizenPose(p,false);
-      return {...pose,vx:p.vx,vz:p.vz};
+      return {...pose,vx:p.vx,vz:p.vz,radius:.35};
     }).filter(p=>!blocked(p.x,p.z,.29));
   }
   let dialogueBusy=false;
