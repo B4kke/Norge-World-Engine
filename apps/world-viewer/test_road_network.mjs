@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {route} from './src/explore/traffic.mjs';
-import {buildRoadNetwork,networkTrips} from './src/explore/roadNetwork.mjs';
+import {buildRoadNetwork,networkTrips,continuingEdges} from './src/explore/roadNetwork.mjs';
 import {missingSidewalkDetails} from './src/explore/streetAlignment.mjs';
 const road=(points,extra={})=>({road_type:'Enkel bilveg',width_m:6,points,...extra});
 const paths=[road([[0,0],[100,0],[200,0]]),road([[100,0],[100,100],[200,100]]),
@@ -42,3 +42,25 @@ for(const [lo,hi] of [[45,55],[10,20]]){
  assert.ok(buildRoadNetwork([road([[0,0],[100,0]],{source_sequence_ids:[1]}),overlay,conflict],[0,0]).edges.every(e=>e.source===null));
 }
 console.log('NVDB partial overlay extent and route interval regressions passed');
+
+// A directed cycle with a dead-end spur; only the cycle can continue.
+const loop=buildRoadNetwork([
+ road([[0,0],[100,0],[100,100],[0,100],[0,0]],{oneway:true}),
+ road([[100,0],[150,0],[200,0]],{oneway:true})
+],[0,0]);
+const viable=continuingEdges(loop);
+assert.equal(viable.size,4);
+assert.ok(loop.edges.filter(e=>e.b.point[0]>100).every(e=>!viable.has(e.id)));
+const continuous=networkTrips(loop,1)[0];assert.ok(continuous.continuing);
+let current=continuous;
+for(let i=0;i<20;i++){
+ assert.ok(current.chain.every(e=>viable.has(e.id)));
+ const next=current.continuation(i);
+ assert.ok(next?.continuing);assert.equal(current.chain.at(-1).b,next.chain[0].a);
+ for(let j=1;j<next.chain.length;j++)assert.ok(next.chain[j].b!==next.chain[j-1].a);
+ current={...current,...next};
+}
+const finite=buildRoadNetwork([road([[0,0],[100,0],[200,0]])],[0,0]);
+assert.equal(continuingEdges(finite).size,0);
+assert.equal(networkTrips(finite,1)[0].continuing,false);
+console.log('NPC directed continuing routes and dead-end exclusion passed');

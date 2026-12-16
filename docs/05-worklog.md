@@ -1515,3 +1515,6 @@ Exact 6059ecc CI: 30s 256 NPCs 0 waiting/0 new overlaps, 120s 3 waiting/0 new ov
 
 ### 2026-12-16 — NPC-COUPLED-REVIEW-16
 40 s source-evaluated coupled bus fixture passed 5 assertions: 100 m vehicle, 34.35 m pedestrian, 151 dwell ticks, no sampled contact. Review found duplicate test graph binding, fixed; added zero-new-overlap assertions on both actual walkway runs and a two-car junction fixture. Reservation cap now holds a nonadmitted car even in the narrow gap past stop line before conflict-zone occupancy. New junction fixture and exact-head CI still need execution.
+
+### 2026-12-16 — NPC-CONTINUING-ROUTES-17
+Exact ac51560 CI 60s actual-map coupled: 256 walkers/37 vehicles, 17.41km walked/9.17km driven, 0 new pedestrian overlaps/0 sampled car-car and vehicle-person contacts, 19 terminals, 6 waiting vehicles, 29.9s maximum vehicle wait. Added directed non-backtracking viability pruning, preference for graph routes reaching a cycle, continuation allowing real cycle revisits, terminal and extension diagnostics. 190 road assertions passed in source evaluation; added 180s synthetic continuing-route fixture, execution pending. Finite routes remain safe terminal stops; no invented U-turn, no map edits. Long pedestrian waits remain open; road SHA/tree staging still red; baseline recovered.

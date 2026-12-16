@@ -13,7 +13,7 @@ export function createTrafficSimulation({actors,driving,graph={nodes:[],edges:[]
   let pedestrians=[],wet=0,visibility=1,viewer=null,demand=1;
   const junction=roundaboutController(),networkJunctions=junctionReservations();
   let junctionWaiting=0;
-  let waiting=0,occupied=0,recycled=0,clock=0,pedestrianStops=0;
+  let waiting=0,occupied=0,recycled=0,clock=0,pedestrianStops=0,routeExtensions=0;
   function playerOnRing(playerBox){
     if(!playerBox)return false;
     return driving.some(p=>p.ring?.arc.some(([x,z],i,arc)=>{
@@ -41,7 +41,7 @@ export function createTrafficSimulation({actors,driving,graph={nodes:[],edges:[]
     setViewer(position){viewer=position;},
     snapshot:()=>actors.map((a,i)=>({id:a.id,role:a.coach?'bus':'driver',vehicle:a.vehicleId??a.model?.name??'unknown',activity:a.busState.phase==='dwell'?'bus-dwell':a.speed<.05?'stopped':a.braking?'braking':'drive',x:bodies[i].x,z:bodies[i].z,yaw:Math.atan2(bodies[i].fx,-bodies[i].fz),speed:a.speed,signal:a.signal,odometer:a.odometer,waitSeconds:a.waitSeconds??0,maxWaitSeconds:a.maxWaitSeconds??0})),
     setEnvironment(data){pedestrians=data.pedestrians??[];wet=data.wet;visibility=data.visibility;demand=Number.isFinite(data.demand)?Math.max(.22,Math.min(1,data.demand)):1;},
-    stats:()=>({demand,delayedDepartures:actors.filter(a=>(a.retryAt??0)>clock).length,junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+(p.bumps??[]).length,0),waiting,occupied,recycled,pedestrianStops,waitingVehicles:actors.filter(a=>(a.waitSeconds??0)>=2).length,maxVehicleWait:Math.max(0,...actors.map(a=>a.maxWaitSeconds??0)),busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
+    stats:()=>({demand,delayedDepartures:actors.filter(a=>(a.retryAt??0)>clock).length,junctionWaiting,networkNodes:graph.nodes.length,networkEdges:graph.edges.length,networkActors:actors.filter(a=>a.networkTrip).length,continuingActors:actors.filter(a=>a.networkTrip?.continuing).length,routeExtensions,networkTerminals:actors.filter(a=>a.networkTrip&&a.m>=a.path.length-.001).length,fixedTerminals:actors.filter(a=>!a.networkTrip&&a.m>=a.path.length-.001).length,actors:actors.length,volumeRoutes:driving.filter(p=>p.volume).length,bumpRouteMatches:driving.reduce((n,p)=>n+(p.bumps??[]).length,0),waiting,occupied,recycled,pedestrianStops,waitingVehicles:actors.filter(a=>(a.waitSeconds??0)>=2).length,maxVehicleWait:Math.max(0,...actors.map(a=>a.maxWaitSeconds??0)),busDwell:actors.filter(a=>a.busState.phase==='dwell').length,signalling:actors.filter(a=>a.signal).length,signalCapable:actors.filter(a=>a.signalSides?.length===2).length,terminal:actors.filter(a=>a.m>=a.path.length-.001).length}),
     advance(dt,player={mode:'observer',x:0,z:0},playerBox=null){
       clock+=dt;
       // Finalize route coordinates before computing admission and headway.
@@ -61,7 +61,7 @@ export function createTrafficSimulation({actors,driving,graph={nodes:[],edges:[]
             extended.bumps=routeBumps(extended.points,widthFeatures,nvdbFeatures,origin);
             extended.volume=routeVolume(extended.points,volumes);
             a.path=extended;a.m-=trim;a.networkTrip={...a.networkTrip,...next};a.previewAge=1;
-            extendedAny=true;
+            extendedAny=true;routeExtensions++;
           }else a.noSuccessor=true;
         }
       }

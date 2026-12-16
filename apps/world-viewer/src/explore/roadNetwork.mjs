@@ -90,20 +90,49 @@ export function buildRoadNetwork(paths,origin,limits=new Map(),surfaces=new Map(
   return {nodes,edges};
 }
 const hash=n=>((Math.imul(n+17,2654435761)>>>0)/4294967296);
+// Directed non-backtracking viability. Repeatedly remove edges with no
+// legal forward successor. Surviving edges can reach a directed cycle;
+// no inferred U-turn, private road, or geometric crossing is introduced.
+export function continuingEdges(graph){
+  const active=new Set(graph.edges.map(e=>e.id)),remaining=new Map(),incoming=new Map(),queue=[];
+  for(const e of graph.edges){
+    const count=e.b.out.filter(x=>x.b!==e.a).length;
+    remaining.set(e.id,count);if(!count)queue.push(e);
+    if(!incoming.has(e.b))incoming.set(e.b,[]);incoming.get(e.b).push(e);
+  }
+  for(let i=0;i<queue.length;i++){
+    const e=queue[i];if(!active.delete(e.id))continue;
+    for(const prior of incoming.get(e.a)??[]){
+      if(!active.has(prior.id)||prior.a===e.b)continue;
+      const count=remaining.get(prior.id)-1;remaining.set(prior.id,count);
+      if(!count)queue.push(prior);
+    }
+  }
+  return active;
+}
 export function networkTrips(graph,limit=26){
+  const viable=continuingEdges(graph);
   const used=new Set(),trips=[];
   // One seed per 110 m cell before choosing another; parking aisles have
   // much lower selection probability and never monopolize the actor budget.
   const cells=new Set();
   const order=graph.edges.filter(e=>e.b.out.some(x=>x.b!==e.a))
-    .sort((a,b)=>(hash(a.id)+(a.parking?1.5:0))-(hash(b.id)+(b.parking?1.5:0)));
+    .sort((a,b)=>Number(!viable.has(a.id))-Number(!viable.has(b.id))||(hash(a.id)+(a.parking?1.5:0))-(hash(b.id)+(b.parking?1.5:0)));
+  function successors(last,seed,seen){
+    const all=last.b.out.filter(e=>e.b!==last.a);
+    const forward=all.filter(e=>viable.has(e.id));
+    // Prefer continuing routes; revisiting a real directed cycle is valid.
+    // Finite routes still use unused edges only and stop safely at the end.
+    const choices=forward.length?forward:all.filter(e=>!seen.has(e.id));
+    return choices.sort((a,b)=>(Number(seen.has(a.id))-Number(seen.has(b.id)))||
+      (hash(a.id+seed)+(a.parking?2:0))-(hash(b.id+seed)+(b.parking?2:0)));
+  }
   function extend(first,seed,previous=[]){
     const chain=[first],seen=new Set(previous);seen.add(first.id);let length=first.length;
     while(length<420&&chain.length<180){
       const last=chain.at(-1);
-      const choices=last.b.out.filter(e=>e.b!==last.a&&!seen.has(e.id));
+      const choices=successors(last,seed,seen);
       if(!choices.length)break;
-      choices.sort((a,b)=>(hash(a.id+seed)+(a.parking?2:0))-(hash(b.id+seed)+(b.parking?2:0)));
       const e=choices[0];chain.push(e);seen.add(e.id);length+=e.length;
     }
     return {chain,length};
@@ -119,13 +148,12 @@ export function networkTrips(graph,limit=26){
     const {chain,length}=extend(e,e.id);
     if(length<65)continue;
     cells.add(key);chain.forEach(x=>used.add(x.id));
-    trips.push({points:points(chain),parking:chain.every(x=>x.parking),chain,
+    trips.push({points:points(chain),parking:chain.every(x=>x.parking),chain,continuing:viable.has(chain.at(-1).id),
       continuation(seed){
-        const last=this.chain.at(-1), choices=last.b.out.filter(x=>x.b!==last.a);
+        const last=this.chain.at(-1),previous=new Set(this.chain.map(x=>x.id)),choices=successors(last,seed,previous);
         if(!choices.length)return null;
-        choices.sort((a,b)=>(hash(a.id+seed)+(a.parking?2:0))-(hash(b.id+seed)+(b.parking?2:0)));
         const next=extend(choices[0],seed,this.chain.map(x=>x.id));
-        return {points:points(next.chain),chain:next.chain};
+        return {points:points(next.chain),chain:next.chain,continuing:viable.has(next.chain.at(-1).id)};
       }});
   }
   return trips;

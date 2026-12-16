@@ -3,6 +3,7 @@ import {route} from './src/explore/trafficRoute.mjs';
 import {createTrafficSimulation} from './src/explore/trafficSimulation.mjs';
 import {npcVehicle,npcState} from './src/explore/npcMotion.mjs';
 import {stressCitizens} from './src/explore/citizenStress.mjs';
+import {buildRoadNetwork,networkTrips} from './src/explore/roadNetwork.mjs';
 function testActor(path,id,m=0,coach=false){
   path.bumps??=[];
   const vehicleId=coach?'city-bus':'hot-hatchback';
@@ -31,3 +32,15 @@ assert.equal(junctionResult.traffic.carOverlapTicks,0);
 assert.equal(junctionResult.traffic.terminal,2,'both conflicting approaches must eventually clear');
 assert.ok(junctionResult.traffic.maxJunctionWaiting>0,'fixture must exercise reservation');
 console.log('NPC_COUPLED_JUNCTION',JSON.stringify(junctionResult.traffic));
+
+// Real route extension mechanism, using a synthetic directed circuit.
+const circuit=buildRoadNetwork([{road_type:'Enkel bilveg',oneway:true,width_m:6,points:[[0,0],[100,0],[100,100],[0,100],[0,0]]}],[0,0]);
+const trip=networkTrips(circuit,1)[0],circuitPath=route(trip.points);circuitPath.networkTrip=trip;
+const loopCar=testActor(circuitPath,3,10);
+const loopSimulation=createTrafficSimulation({actors:[loopCar],driving:[circuitPath],graph:circuit});
+const loopResult=stressCitizens([],[],{seconds:180,hz:30,traffic:loopSimulation});
+assert.equal(loopResult.traffic.networkTerminals,0);
+assert.ok(loopResult.traffic.routeExtensions>=1);
+assert.ok(loopResult.traffic.travelled>450,'must drive beyond one circuit');
+assert.equal(loopResult.traffic.continuingActors,1);
+console.log('NPC_COUPLED_CONTINUING_ROUTE',JSON.stringify(loopResult.traffic));

@@ -172,3 +172,5 @@ Mapped retreat candidate: only mutually waiting opposing pedestrians on the same
 Side-by-side refuge candidate: bounded lateral preference away from a waiting peer within mapped walkway, three-second hold, normal collision admission. Ordinary walk targets spread along path interior. Long test 120 s reports accumulated wait, retreats/refuges and overlap counts. No claim of full collision physics.
 
 Shared trafficSimulation/trafficRoute modules are used by viewer and headless coupled tests. Vehicle step executes before pedestrian step; sampled contact counts and queue waits exposed. Actual-map fixture uses synthetic vehicles and flat terrain, no scene colliders. Runtime rendering remains separate.
+
+Network trip planner prunes non-backtracking dead-end branches for continuing-trip selection. Directed cycle revisits are permitted within bounded route chunks. Finite routes remain supported but are lower-priority seeds; terminal reason split into network/fixed counts and route extensions. No invented U-turn or access permission.

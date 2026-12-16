@@ -577,3 +577,6 @@ Inspect actual-map coupled contact counts, vehicle waits and long pedestrian wai
 
 ### NPC-COUPLED-REVIEW-16 — candidate
 Run junction fixture and exact-head coupled map test. Review long waits and actual traffic bottlenecks; retain draft until verified.
+
+### NPC-CONTINUING-ROUTES-17 — candidate
+Compare continuing/network/fixed terminals and waits in real-map coupled CI; preserve finite-route safety and verify route-extension fixture. Investigate pedestrian wait causes separately; no claim of all deadlocks eliminated.
