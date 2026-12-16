@@ -1,3 +1,4 @@
+import {visualContact} from './citizenSenses.mjs';
 import {crowdIndex,walkingDecision} from './crowdMotion.mjs';
 import {createCitizenNetwork,initCitizen,citizenPose,stepCitizen,citizenSnapshot,socialEncounters} from './citizenLife.mjs';
 import {footPlacement} from './footPlacement.mjs';
@@ -443,7 +444,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     const nearby=crowdIndex(records);
     const nearCars=crowdIndex(cars,12);
     function perceive(p,pos){
-      return {neighbors:nearby(pos.x,pos.z,4),cars:nearCars(pos.x,pos.z,35)};
+      return {neighbors:nearby(pos.x,pos.z,4),cars:nearCars(pos.x,pos.z,35),blocked};
     }
     function motion(p,options){
       const pos=citizenPose(p);
@@ -464,7 +465,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
       }
       if(p.activity==='wait-bus'&&p.timer>0){
         const pos=citizenPose(p);
-        const bus=carContacts.find(b=>b.busDwell&&Math.hypot(b.x-pos.x,b.z-pos.z)<14);
+        const bus=carContacts.filter(b=>b.busDwell&&visualContact(pos,b,blocked,14,Math.PI*2)).sort((a,b)=>Math.hypot(a.x-pos.x,a.z-pos.z)-Math.hypot(b.x-pos.x,b.z-pos.z))[0];
         if(bus){p.busObserved=bus.id;p.lookYaw=Math.atan2(bus.x-pos.x,pos.z-bus.z);}
         else if(p.busObserved){p.busObserved=null;p.lookYaw=null;}
       }

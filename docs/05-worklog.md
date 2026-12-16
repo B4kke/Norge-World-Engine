@@ -1470,3 +1470,6 @@ Bruker: «Jobb grundigere med bilfysikken. Den skal være avansert, finn inspira
 - Added renderer-neutral citizenBrain with staggered nearby perception, bounded attention and failed-goal memory, cautious speed preference, utility intent and fatigue hysteresis. Integrated in logical citizen step independently of render slots; no changes to safety guards.
 - Evidence: existing citizen/sign/gait suite and new brain scenarios evaluated from edited source in JS (14845 assertions); adapter syntax parsed. Full Node/CI/browser performance pending.
 - Next: real-map diagnostics and profiling, genuine occlusion-aware perception, conversation lifecycle and route-level obstacle memory. No production merge.
+
+### 2026-12-16 — NPC-SENSES-02
+Added bounded visual/occlusion and synthetic auditory perception; fixed relative velocity reset and stale/occluded bus observation. Review: planar proxy cannot prove eye-height visibility or acoustic fidelity; collision logic unchanged. 14852 JS assertions passed including previous suite; adapter syntax passed. CI/browser pending.

@@ -1,5 +1,6 @@
 // Renderer-neutral bounded citizen decisions. All input is synthetic world
 // state, not real residents or inferred private activity. No safety override.
+import {visualContact,audibleContact,vehicleSound} from './citizenSenses.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.z-b.z);
@@ -10,7 +11,7 @@ export function initBrain(p){
 }
 // Proximity/prediction heuristic, not line-of-sight or a collision solver.
 // Threats are closing vehicle centres with an expanded footprint.
-export function senseCitizen(p,pose,{cars=[],neighbors=[]}={}){
+export function senseCitizen(p,pose,{cars=[],neighbors=[],blocked=null,events=[]}={}){
   let threat=null;
   for(const c of cars){
     const dx=c.x-pose.x,dz=c.z-pose.z;
@@ -21,18 +22,23 @@ export function senseCitizen(p,pose,{cars=[],neighbors=[]}={}){
     const gap=Math.hypot(dx+vx*time,dz+vz*time);
     const extent=Math.hypot(finite(c.halfLength,2.35),finite(c.halfWidth,.98))+.7;
     if(gap>extent)continue;
+    const visual=!blocked||visualContact(pose,c,blocked);
+    const sound=vehicleSound(c);
+    if(!visual&&!(sound&&audibleContact(pose,sound,blocked)))continue;
     const risk=(1-time/3)*clamp(1-(gap/extent)*.5,0,1);
     if(!threat||risk>threat.risk||(risk===threat.risk&&String(c.id)<String(threat.id)))
-      threat={id:String(c.id??'vehicle'),kind:'traffic',yaw:yawTo(pose,c),risk};
+      threat={id:String(c.id??'vehicle'),kind:'traffic',channel:visual?'vision':'hearing',yaw:yawTo(pose,c),risk};
   }
   let crowd=0,person=null;
   for(const n of neighbors){
     if(n.id===p.style||n.id==='citizen:'+p.style)continue;
     const d=Math.hypot(n.x-pose.x,n.z-pose.z);
     if(d<3)crowd++;
-    if(d>.65&&d<4&&(!person||d<person.distance||(d===person.distance&&String(n.id)<person.id)))
+    if(d>.65&&d<4&&(!blocked||visualContact(pose,n,blocked,4))&&(!person||d<person.distance||(d===person.distance&&String(n.id)<person.id)))
       person={id:String(n.id),kind:n.id==='player'?'player':'person',yaw:yawTo(pose,n),distance:d};
   }
+  const heard=events.filter(e=>audibleContact(pose,e,blocked)).sort((a,b)=>Math.hypot(a.x-pose.x,a.z-pose.z)-Math.hypot(b.x-pose.x,b.z-pose.z)||String(a.id).localeCompare(String(b.id)))[0];
+  if(!person&&heard)person={id:String(heard.id),kind:'sound',channel:'hearing',yaw:yawTo(pose,heard)};
   return {threat,person,crowd};
 }
 export function tickAwareness(p,dt,pose,perceive){
@@ -89,7 +95,7 @@ export function brainSpeed(p){
 }
 export function brainSnapshot(p){
   const b=p.brain;
-  return {reason:b.reason,attention:b.attention?.kind??null,attentionId:b.attention?.id??null,
+  return {reason:b.reason,attention:b.attention?.kind??null,attentionId:b.attention?.id??null,channel:b.attention?.channel??(b.attention?'vision':null),
     crowd:b.crowd,restLatch:b.restLatch,blockedGoals:b.blockedGoals.map(g=>g.id),
     samples:b.samples,decisions:b.decisions,scores:{...b.scores}};
 }

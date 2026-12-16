@@ -532,3 +532,6 @@ PR #90: logical tick updates gait and idle gestures on every branch; actor-stabl
 ### NPC-BRAIN-01 — candidate
 
 PR #90: pure local perception, utility/commitment, fatigue and bounded memory. Next: exact-head CI plus sustained 3×3 km crowd evaluation with attention expiry, decision frequency, route retry and CPU budgets; expand social interaction and event perception only after evidence. Preserve navigation and collision authority.
+
+### NPC-SENSES-02 — candidate
+Validate planar obstacle coverage and audio/vision performance on actual world; integrate event producers and profile before promotion.

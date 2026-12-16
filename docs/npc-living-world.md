@@ -137,3 +137,6 @@ Logical ticks update gait, running blend and idle gesture weights on every branc
 ## Citizen brain v1 (PR #90)
 
 The pure citizenBrain module receives bounded nearby observations (35 m vehicles, 4 m people), samples at ~2 Hz staggered by actor, retains traffic attention for up to 1.2 s after detection, and computes only a caution speed multiplier and stationary facing. Actual collision avoidance stays per movement step. Utility intent scores combine existing synthetic schedule and needs; ordinary intent changes have 12 s commitment, urgent fatigue/home bypasses it, fatigue latch releases above .55 energy. Failed destinations receive temporary penalties (8 records, 15–60 s), never new navigation links. Snapshot exposes decision reason, attention, scores and memory. No LLM, external calls, true vision/audio, route hazard truth or cross-session persistence. Parameters are initial hypotheses pending real-map tuning.
+
+## NPC senses candidate (2026-12-16)
+Vision tests field of view and sampled planar obstruction; moving vehicles emit synthetic audible proximity signals. Collision guards remain independent. Bus observation selects nearest visible bus. Relative velocity uses previous accepted tick. Hearing is an approximation, not acoustic propagation; no general event producers yet.

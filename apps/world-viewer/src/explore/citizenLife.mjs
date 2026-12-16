@@ -129,9 +129,9 @@ export function stepCitizen(p,network,dt,context={}){
 }
 function advanceCitizen(p,network,dt,context){
   const before=citizenPose(p);
-  p.vx=0;p.vz=0;
   updateNeeds(p,dt);
   tickAwareness(p,dt,before,context.perceive);
+  p.vx=0;p.vz=0;
   {
     const scheduled=Number.isFinite(context.hour)?routineIntent(p,context.hour,context.rain??0):null;
     const intent=chooseIntent(p,{...context,scheduled});

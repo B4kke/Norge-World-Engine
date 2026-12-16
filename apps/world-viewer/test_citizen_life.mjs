@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {visualContact,audibleContact} from './src/explore/citizenSenses.mjs';
 import {senseCitizen,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './src/explore/citizenBrain.mjs';
 import {walkingDecision,walkingPose,crowdIndex} from './src/explore/crowdMotion.mjs';
 import {worldClock,routineIntent,trafficDemand,updateNeeds} from './src/explore/citizenRoutine.mjs';
@@ -168,3 +169,16 @@ const old=observer.m;
 for(let i=0;i<60;i++)stepCitizen(observer,simpleNetwork,1/60,{perceive:()=>({neighbors:[{id:'player',x:8,z:2}]})});
 assert.equal(observer.m,old);assert.equal(brainSnapshot(observer).attention,'player');assert.ok(Number.isFinite(observer.face));
 console.log('NPC brain perception, reaction expiry, intent hysteresis, bounded memory and stationary attention passed');
+
+{
+const eye={x:0,z:0,yaw:0},senseWall=(x,z)=>z< -2&&z> -3;
+assert.equal(visualContact(eye,{x:0,z:-5},()=>false),true);
+assert.equal(visualContact(eye,{x:0,z:5},()=>false),false);
+assert.equal(visualContact(eye,{x:0,z:-5},senseWall),false);
+assert.equal(audibleContact(eye,{x:0,z:-5,range:12},senseWall),false);
+assert.equal(audibleContact(eye,{x:0,z:5,range:12},()=>false),true);
+const rearCar={id:'rear',x:0,z:8,vx:0,vz:-5,halfLength:2,halfWidth:1};
+assert.equal(senseCitizen(mindful,eye,{cars:[rearCar],blocked:()=>false}).threat.channel,'hearing');
+assert.equal(senseCitizen(mindful,eye,{neighbors:[{id:'rear',x:0,z:3}],blocked:()=>false}).person,null);
+}
+console.log('NPC visual field, planar occlusion and synthetic hearing passed');
