@@ -121,7 +121,8 @@ def summarize(candidate,meshes):
         q=b.get("multisource_roof_evidence",{})
         shell=p.get("shell") if meshes.get(b["source_id"],{}).get("completion_hypothesis") else b.get("shell")
         shell_digest=sha256_bytes(canonical_bytes({"vertices":shell["vertices"],"triangles":shell["triangles"]})) if b["source_id"] in meshes else None
-        records.append({"source_id":b["source_id"],"exported_shell_sha256":shell_digest,"status":b["status"],"exported":b["source_id"] in meshes,
+        detail_digests={key:sha256_bytes(canonical_bytes(b[key]["geometry"])) for key in ("roof_construction","roof_upstands") if b["source_id"] in meshes and b.get(key,{}).get("status")=="candidate"}
+        records.append({"source_id":b["source_id"],"exported_shell_sha256":shell_digest,"construction_geometry_sha256":detail_digests,"status":b["status"],"exported":b["source_id"] in meshes,
             "shell_status":b.get("shell",{}).get("status"),"preview_status":p.get("status"),
             "preview_method":p.get("method"),"preview_reason":p.get("reason"),
             "selected_source":meshes.get(b["source_id"],{}).get("selected_source"),
@@ -308,6 +309,11 @@ def probe(archive,output,*,osm_replay=None,extended=False):
                         new={x["source_id"]:x["exported_shell_sha256"] for x in current["buildings"] if x["exported"]}
                         if any(new.get(k)!=v for k,v in old.items()):raise ValueError("construction changed existing shell geometry")
                         sample[name+"_previous_shell_geometry_identical"]=True
+                        old_details={x["source_id"]:x["construction_geometry_sha256"] for x in previous["buildings"] if x["exported"]}
+                        new_details={x["source_id"]:x["construction_geometry_sha256"] for x in current["buildings"] if x["exported"]}
+                        if any(new_details.get(k,{}).get(role)!=sha for k,d in old_details.items() for role,sha in d.items()):
+                            raise ValueError("construction changed or lost existing detail geometry")
+                        sample[name+"_previous_detail_geometry_identical"]=True
                     previous=current
                 print("EXTENDED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),**{name:sample["variants"][name]["exported_count"] for name in ("C","D","E","F","G","H","I","J")},**{name:sample[name] for name in ("D_new_closed_ids","D_lost_closed_ids","E_new_closed_ids","E_lost_closed_ids","F_new_closed_ids","F_lost_closed_ids","G_new_closed_ids","G_lost_closed_ids","H_new_closed_ids","H_lost_closed_ids","I_new_closed_ids","I_lost_closed_ids","J_new_closed_ids","J_lost_closed_ids")}}),flush=True)
             sample["ground_grid_byte_identical"]=True
