@@ -180,3 +180,9 @@ Independent content review: opacity audit previously converted RGBA to RGB and c
 - Checked the road pin instead of assuming it was stale: the pinned snapshot commit `ca5287b866c99e7e054377dd2908f69802538ab9` serves `road-network/34b9cd....json` hashing exactly to `34b9cd4594230df111f4563ee79e6d0a919c1c33be3502dbbcadf1afa5a6db8a`, and the building footprint file to `678c5960...23f7cd`, matching `snapshot.lock.json` and the smoke constants. No pin was changed, and `PROFILE_SMOKE_SHA: roads` could not be reproduced without staging the full snapshot and running the Chrome smoke.
 - `tools/preview/stage_nannestad_tree_asset.py` still calls the provider path; a passthrough for the offline options is a LUMEN/preview-owned follow-up.
 - Limits: the offline path is tested with synthetic pinned source data; the real pinned source is unavailable, so no real tree asset was baked. No browser/GPU run was made.
+
+## 2026-12-16 • FORGE binding documentation reconciled with the reviewed adapter
+
+- Rewrote `forge-material-binding.md` so the body matches the reviewed adapter at `39daf19` instead of contradicting its appendix: exact area/photo/variant identity and byte sizes, fail-closed on missing models or reports, oriented topology comparison, RFC 8785 candidate identity with the pinned `rfc8785==0.1.4`, known-scale requirement for illustrative binding, texture byte/dimension budgets, WebP to core glTF PNG, packed metallic/roughness factors set to 1, retained source hashes and required `KHR_texture_transform`.
+- Recorded the corrected rerun counts (6 bound models, 12 illustrative materials, 6 unknown floors, 48 maps, 0 errors) and kept a short review history rather than a contradictory appendix. Added the headless Blender presentation evidence as explicitly non-LUMEN.
+- Docs only; no code or runtime behavior changed.
