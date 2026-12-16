@@ -651,6 +651,35 @@ class RoofConstructionTests(unittest.TestCase):
 
 
 class RoofUpstandTests(unittest.TestCase):
+    def test_native_positive_returns_hidden_by_median_are_measured(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_roof_upstands import propose_details
+        p=box(0,0,8,6);origin=np.array([0.,0.]);cell=.25
+        x,y=np.meshgrid(np.arange(.125,8,.25),np.arange(.125,6,.25))
+        roof=np.column_stack((x.ravel(),y.ravel(),np.full(x.size,106.)))
+        # One elevated return amid three main-roof returns per occupied bin.
+        # No median component should be fabricated from this sparse evidence.
+        high=roof[(roof[:,0]>=3)&(roof[:,0]<4)&(roof[:,1]>=2)&(roof[:,1]<3)].copy()
+        high[:,2]=108.
+        raw=np.concatenate([roof,roof,roof,high])
+        d={}
+        base=lambda a,b:106.
+        self.assertEqual(propose_details(raw,p,base,origin,cell,diagnostics=d),[])
+        self.assertEqual(propose_details(raw,p,base,origin,cell),[])
+        self.assertEqual(d["raw_positive_points"],16)
+        self.assertEqual(d["raw_positive_bins"],16)
+        self.assertEqual(d["median_positive_bins"],0)
+        self.assertEqual(d["positive_bins_lost_to_median"],16)
+        self.assertEqual(d["proposed_components"],0)
+        # Wide, consistently elevated geometry is rejected for size, not
+        # mistaken for a chimney or blamed on median masking.
+        wide=roof.copy()
+        wide[(wide[:,0]>=2)&(wide[:,0]<6)&(wide[:,1]>=2)&(wide[:,1]<4),2]=108.
+        d={}
+        self.assertEqual(propose_details(wide,p,base,origin,cell,diagnostics=d),[])
+        self.assertEqual(d["rejected_components"],{"component-size":1})
+        self.assertEqual(d["positive_bins_lost_to_median"],0)
+
     def test_compound_holdout_and_geometry(self):
         from shapely.geometry import box
         from nwe_compiler.reconstruction_roof import closed_building_shell
