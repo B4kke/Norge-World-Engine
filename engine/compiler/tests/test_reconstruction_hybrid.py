@@ -814,4 +814,41 @@ class PiecewiseRoofAttachmentTests(unittest.TestCase):
         self.assertEqual(new["attachment"],"piecewise-roof")
         self.assertLessEqual(new["validation"]["all_rmse_m"],.35)
 
+class SecondaryRoofTests(unittest.TestCase):
+    def test_independent_secondary_roof_and_current_photo_vetoes(self):
+        from shapely.geometry import box
+        from shapely import contains_xy
+        from nwe_compiler.reconstruction_secondary_roof import secondary_roof_preview
+        g=Grid(0,12,.25,48,48);x,y=g.xy();p=box(2,2,10,10)
+        inside=contains_xy(p,x,y)
+        ground=np.full(g.shape,100.)
+        donor=np.where(inside,106.,np.nan)
+        # Sparse but distributed current observations, never passed to fit.
+        observed=inside&(np.indices(g.shape)[0]%2==0)&(np.indices(g.shape)[1]%2==0)
+        photo=np.where(observed,106.,np.nan)
+        raw=np.column_stack((x[observed],y[observed],photo[observed]))
+        older={"start":"2015-01-01","end":"2015-12-31"}
+        newer={"start":"2022-01-01","end":"2022-12-31"}
+        kwargs=dict(photo_scale=.5,donor_scale=.5,lidar_scale=.5,
+                    epochs={"photogeometry":newer,"roof_dom_secondary":older},
+                    donor_name="roof_dom_secondary",ground_control={"status":"consistent"})
+        def check(photo=photo,raw=raw,dtm=ground,lidar=raw,**overrides):
+            return secondary_roof_preview(g,p,ground,photo,donor,dtm,raw,lidar,**{**kwargs,**overrides})
+        a=check()
+        self.assertEqual(a["status"],"preview-candidate",a)
+        self.assertEqual(a["source_residual_audit"]["authority"],"photo-not-used-for-donor-fit")
+        self.assertLess(a["photo_validation"]["native_returns"]["rmse_m"],1e-5)
+        self.assertEqual(check(dtm=ground+.5)["reason"],"secondary-ground-disagreement")
+        self.assertEqual(check(ground_control={"status":"insufficient-control"})["reason"],"unverified-photo-ground-alignment")
+        shifted=raw.copy();shifted[:,2]+=2.
+        self.assertEqual(check(photo=photo+2.,raw=shifted)["reason"],"current-photo-model-disagreement")
+        self.assertEqual(check(lidar=shifted)["reason"],"secondary-lidar-model-disagreement")
+        self.assertEqual(check(photo=np.where(observed,100.,np.nan))["reason"],"current-photo-nonroof-veto")
+        subset=raw[raw[:,0]<4.]
+        self.assertEqual(check(raw=subset)["reason"],"insufficient-current-photo-spatial-support")
+        self.assertEqual(check(epochs={"photogeometry":older,"roof_dom_secondary":newer})["reason"],"unknown-or-newer-donor-epoch")
+        np.testing.assert_array_equal(ground,np.full(g.shape,100.))
+        self.assertEqual(check(lidar=np.empty((0,3)))["secondary_lidar"]["status"],"insufficient-support-not-corroborated")
+
+
 if __name__=="__main__": unittest.main()
