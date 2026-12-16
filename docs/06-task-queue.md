@@ -400,3 +400,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 
 
 **NWE-RECON-33 (experiment, CI pending):** J retries only failed planar attachment with piecewise roof clipping and ridge/valley perimeter segmentation. Preserve prior I geometry, verify actual G/H/I/J evidence before further production claims.
+
+**NWE-RECON-34 (implemented diagnostic, new CI pending):** measure native positive returns hidden by median bins and separate component-rejection stages in existing H/I/J paths, without changing any acceptance or geometry. Phase 33 synthetic CI green; real workflow pending at inspection. Next inspect real H/I/J rejection/masking distributions before designing any upper-mode proposal fallback; do not classify chimney or promote runtime geometry without source-backed validation. Standard extent remains 3 × 3 km; current proof windows are diagnostic only.
