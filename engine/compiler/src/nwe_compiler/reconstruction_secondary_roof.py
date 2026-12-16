@@ -5,10 +5,25 @@ search. The secondary DTM is a datum/ground check, not a replacement floor.
 Same-project LiDAR is descriptive consistency evidence, not independent truth.
 """
 import numpy as np
+from datetime import date
 from scipy.spatial import cKDTree
 from shapely import contains_xy
 from .reconstruction_segmented_roof import segmented_roof_preview, _design
 from .reconstruction_roof_fusion import _bins, _epoch_compatible
+
+
+def donor_provenance_independent(photo_provenance, donor_provenance):
+    """A donor must be a distinct source artifact, not a photo-derived layer.
+
+    The compiler cannot authenticate actual flight separation from project
+    metadata; it can refuse candidates that share any declared dataset,
+    snapshot or source digest with the validating photogeometry.
+    """
+    fields=("dataset","snapshot","sha256")
+    if not all(isinstance(d.get(k),str) and d[k].strip()
+               for d in (photo_provenance,donor_provenance) for k in fields):
+        return False
+    return all(photo_provenance[k]!=donor_provenance[k] for k in fields)
 
 
 def secondary_roof_preview(grid, footprint, ground, photo, donor, donor_ground,
@@ -20,6 +35,10 @@ def secondary_roof_preview(grid, footprint, ground, photo, donor, donor_ground,
     def reject(reason):return {**report,"reason":reason}
     if not _epoch_compatible(epochs,"photogeometry",donor_name):
         return reject("unknown-or-newer-donor-epoch")
+    # Photo validation is independent only when the donor is strictly older,
+    # not the same or merely touching acquisition interval.
+    if date.fromisoformat(epochs[donor_name]["end"])>=date.fromisoformat(epochs["photogeometry"]["start"]):
+        return reject("donor-epoch-not-strictly-older")
     if ground_control.get("status")!="consistent":
         return reject("unverified-photo-ground-alignment")
     ground,photo,donor,donor_ground=map(lambda a:np.asarray(a,float),(ground,photo,donor,donor_ground))

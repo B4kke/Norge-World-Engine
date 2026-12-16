@@ -596,14 +596,16 @@ def compile_candidate(manifest, root, *, grid_output=None):
                 and record["status"]!="historical-roof-withheld"
                 and record.get("shell",{}).get("status")!="candidate"
                 and record.get("preview_completion",{}).get("status")!="preview-candidate"):
-            from .reconstruction_secondary_roof import secondary_roof_preview
-            candidates=[]
+            from .reconstruction_secondary_roof import secondary_roof_preview, donor_provenance_independent
+            candidates=[];dependent_donor=False
             for name,role in donor_roles.items():
                 if role!="dom" or name not in supplemental_roofs:continue
                 suffix=name.removeprefix("roof_dom_")
                 dtm="roof_dtm_"+suffix;lidar="roof_lidar_"+suffix
                 if dtm not in supplemental_ground:continue
                 if provenance[name]["dataset"]!=provenance[dtm]["dataset"] or epochs.get(name)!=epochs.get(dtm):continue
+                if not donor_provenance_independent(provenance["photogeometry"],provenance[name]):
+                    dependent_donor=True;continue
                 candidates.append((max(.5,source_scales[name]),name,dtm,lidar))
             if candidates:
                 scale,name,dtm,lidar=min(candidates)
@@ -622,7 +624,7 @@ def compile_candidate(manifest, root, *, grid_output=None):
                     alternative.update(original_status=record["status"],prior_completion_failure=record.get("preview_completion",{}))
                     record["preview_completion"]=alternative
                 else:record["secondary_dom_roof_attempt"]=alternative
-            else:record["secondary_dom_roof_attempt"]={"status":"unresolved","reason":"no-paired-secondary-dom-dtm"}
+            else:record["secondary_dom_roof_attempt"]={"status":"unresolved","reason":"secondary-donor-not-independent-of-photogeometry" if dependent_donor else "no-paired-secondary-dom-dtm"}
         if manifest.get("measure_completed_facades") is True:
             from .reconstruction_completed_facade import completed_facade_evidence
             record["completed_facade_evidence"]=completed_facade_evidence(

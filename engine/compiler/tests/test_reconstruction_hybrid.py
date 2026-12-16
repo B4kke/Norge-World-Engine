@@ -847,8 +847,19 @@ class SecondaryRoofTests(unittest.TestCase):
         subset=raw[raw[:,0]<4.]
         self.assertEqual(check(raw=subset)["reason"],"insufficient-current-photo-spatial-support")
         self.assertEqual(check(epochs={"photogeometry":older,"roof_dom_secondary":newer})["reason"],"unknown-or-newer-donor-epoch")
+        self.assertEqual(check(epochs={"photogeometry":older,"roof_dom_secondary":older})["reason"],"donor-epoch-not-strictly-older")
         np.testing.assert_array_equal(ground,np.full(g.shape,100.))
         self.assertEqual(check(lidar=np.empty((0,3)))["secondary_lidar"]["status"],"insufficient-support-not-corroborated")
+
+    def test_donor_provenance_must_be_separate_artifact(self):
+        from nwe_compiler.reconstruction_secondary_roof import donor_provenance_independent
+        photo={"dataset":"survey-a","snapshot":"photo-a","sha256":"a"*64}
+        self.assertFalse(donor_provenance_independent(photo,{**photo,"snapshot":"dom-a"}))
+        self.assertFalse(donor_provenance_independent(photo,{**photo,"sha256":"b"*64}))
+        self.assertFalse(donor_provenance_independent(photo,{**photo,"dataset":"survey-b"}))
+        self.assertFalse(donor_provenance_independent(photo,{"dataset":"survey-b","snapshot":"dom-b","sha256":""}))
+        distinct={"dataset":"survey-b","snapshot":"dom-b","sha256":"b"*64}
+        self.assertTrue(donor_provenance_independent(photo,distinct))
 
 
 if __name__=="__main__": unittest.main()
