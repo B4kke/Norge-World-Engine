@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {route} from './src/explore/traffic.mjs';
 import {buildRoadNetwork,networkTrips} from './src/explore/roadNetwork.mjs';
 import {missingSidewalkDetails} from './src/explore/streetAlignment.mjs';
 const road=(points,extra={})=>({road_type:'Enkel bilveg',width_m:6,points,...extra});
@@ -24,3 +25,20 @@ assert.ok(repairs.some(f=>f.source_type_id===48));
 assert.ok(repairs.some(f=>f.source_type_id===9));
 assert.ok(repairs.filter(f=>f.source_type_id===9).every(f=>f.points.every(p=>p[1]>=3-1e-8)));
 console.log('road network and mapped sidewalk regression passed');
+
+for(const [lo,hi] of [[45,55],[10,20]]){
+ const overlay={road_type:'source-width-overlay',source_sequence_ids:[1],width_source_object_id:'width',width_m:7,points:[[lo,0],[hi,0]]};
+ const g=buildRoadNetwork([road([[0,0],[100,0]],{source_sequence_ids:[1]}),overlay],[0,0],new Map([['width',30]]),new Map([['width','gravel']]));
+ const covered=g.edges.filter(e=>e.source==='width');
+ assert.equal(covered.length,2);assert.ok(covered.every(e=>e.length===10&&e.speed===30&&e.width===7&&e.surface==='gravel'));
+ assert.ok(g.edges.filter(e=>e.source===null).every(e=>e.speed===null&&e.width===6&&e.surface===null));
+ const trips=networkTrips(g,10);
+ assert.ok(trips.length);
+ for(const trip of trips){
+   const p=route(trip.points);let m=0;
+   for(const e of trip.chain){assert.equal(p.speedLimit(m+e.length/2),e.speed);assert.equal(p.surface(m+e.length/2),e.surface);m+=e.length;}
+ }
+ const conflict={...overlay,width_source_object_id:'other',width_m:8};
+ assert.ok(buildRoadNetwork([road([[0,0],[100,0]],{source_sequence_ids:[1]}),overlay,conflict],[0,0]).edges.every(e=>e.source===null));
+}
+console.log('NVDB partial overlay extent and route interval regressions passed');

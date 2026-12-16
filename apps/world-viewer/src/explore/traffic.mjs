@@ -44,7 +44,7 @@ export function route(points){
   const ringIndices=line.map((p,i)=>p[5]==='ring'?i:-1).filter(i=>i>=0);
   const ring=ringIndices.length>1?{entry:lengths[Math.max(0,ringIndices[0]-1)],exit:lengths[Math.min(line.length-1,ringIndices.at(-1)+1)],arc: ringIndices.map(i=>line[i].slice(0,2))}:null;
   const junctions=line.flatMap((p,i)=>p[8]!=null?[{id:p[8],m:lengths[i],x:p[0],z:p[1]}]:[]);
-  return {length,pose,ring,junctions,points:line,advisorySpeed(m){const i=segmentAt(m);return Math.min(line[i-1]?.[7]??Infinity,line[i]?.[7]??Infinity)/3.6;},surface(m){const i=segmentAt(m);return segmentSurface(line[i-1],line[i]);},speedLimit(m){const i=segmentAt(m);return segmentSpeed(line[i-1],line[i]);}};
+  return {length,pose,ring,junctions,points:line,advisorySpeed(m){const i=segmentAt(m);return (line[i]?.[9]===true?(line[i]?.[7]??Infinity):Math.min(line[i-1]?.[7]??Infinity,line[i]?.[7]??Infinity))/3.6;},surface(m){const i=segmentAt(m);return line[i]?.[9]===true?segmentSurface(line[i],line[i]):segmentSurface(line[i-1],line[i]);},speedLimit(m){const i=segmentAt(m);return line[i]?.[9]===true?segmentSpeed(line[i],line[i]):segmentSpeed(line[i-1],line[i]);}};
 }
 
 export function trafficPaths(paths,origin,limits=new Map(),surfaces=new Map()){

@@ -216,7 +216,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       const bytes=await read('/nwe-hybrid/trees.json',hybridSha);
       if(bytes.byteLength>32*1024*1024)throw Error('NWE_HYBRID_TREE_BUDGET');
       const plan=JSON.parse(new TextDecoder().decode(bytes));
-      const pavement=createPavementClearance([{coords:district.surfaces_cm_from_nw.street,bounds:terrain.mesh.metadata.bounds},{coords:ring.street,bounds:ring.bounds}]);
+      const pavement=createPavementClearance([{coords:district.surfaces_cm_from_nw.street,bounds:terrain.mesh.metadata.bounds},{coords:district.surfaces_cm_from_nw.parking,bounds:terrain.mesh.metadata.bounds},{coords:ring.street,bounds:ring.bounds}]);
       const buildings=colliders([...features,...ring.buildings],origin);
       const [west,south,east,north]=ring.bounds;
       const matched=matchTreePlan(streetDistrict.crowns,plan,{
@@ -247,7 +247,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       return [e+(x-e)*scale,n+(y-n)*scale];
     });
     curbs(scene,[...streetFeatures,...teieCurbs(origin),schoolKerb(origin),{source_type_id:9,properties:{Materialtype:'Granitt'},points:rim}],origin,ground);
-    const pavedClearance=createPavementClearance([{coords:district.surfaces_cm_from_nw.street,bounds:terrain.mesh.metadata.bounds},{coords:ring.street,bounds:ring.bounds}]);
+    const pavedClearance=createPavementClearance([{coords:district.surfaces_cm_from_nw.street,bounds:terrain.mesh.metadata.bounds},{coords:district.surfaces_cm_from_nw.parking,bounds:terrain.mesh.metadata.bounds},{coords:ring.street,bounds:ring.bounds}]);
     function streetLayer(data,terrainPayload){
       const artifact={...data,features:data.features.filter(f=>![9,87,181].includes(f.source_type_id))};
       const layer=createThreeStreetDetailLayer({artifact,terrainPayload,profile,roadsArtifact:{paths,buildingFootprints:[...features,...ring.buildings],worldBounds:ring.bounds,ground,pavedClearance}});

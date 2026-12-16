@@ -163,7 +163,11 @@ function advanceCitizen(p,network,dt,context){
   if(!p.itinerary.length){
     p.serial++;const plan=network.choose(p,context);
     if(plan){p.goal=plan.goal;p.itinerary=plan.itinerary;}
-    else {p.goal=null;p.itinerary=[{path:p.path,end:p.dir>0?p.path.length:0,dir:p.dir}];}
+    else {
+      p.goal=null;
+      const dir=(p.dir>0&&p.path.length-p.m<.006)||(p.dir<0&&p.m<.006)?-p.dir:p.dir;
+      p.itinerary=[{path:p.path,end:dir>0?p.path.length:0,dir}];
+    }
   }
   let leg=p.itinerary[0];
   const previousRoute={path:p.path,m:p.m,dir:p.dir};

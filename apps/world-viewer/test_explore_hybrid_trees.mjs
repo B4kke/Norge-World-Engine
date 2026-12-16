@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createPavementClearance} from './src/signPlacement.mjs';
 import {matchTreePlan,validateTreePlan,fitKind,sourceEnvelope,treeWarp} from './src/explore/hybridTrees.mjs';
 const fit={crown_id:1,root_xy:[611000.1,6678000.1],anchor_xy:[611000,6678000],root_ground_z_m:99,
   anchor_ground_z_m:100,height_m:17,crown_base_m:4,crown_top_m:17,crown_diameter_major_m:4.5,trunk_radius_m:.36,
@@ -37,3 +38,12 @@ const width=w=>Math.hypot(...[0,2].map(i=>w.point(.2,y,0)[i]-w.point(-.2,y,0)[i]
 assert.ok(Math.abs(width(wide)/width(warp)-2)<1e-10);
 assert.ok(Math.abs(wide.point(.02,0,0)[0]-stem[0])<1e-12);
 console.log('EXPLORE_HYBRID_TREES_PASS');
+
+{
+ const shifted={...fit,root_xy:[611000.7,6678000.1]};
+ const parking={coords:[50,0,200,0,50,200],bounds:[611000,6677998,611002,6678001]};
+ const clearance=createPavementClearance([parking]);
+ assert.equal(matchTreePlan(crowns,{...plan,trees:[shifted]},opts).stats.matched,1);
+ assert.equal(matchTreePlan(crowns,{...plan,trees:[shifted]},{...opts,clear:(e,n,r)=>clearance([e,n],r)}).stats.blocked,1);
+}
+console.log('Hybrid tree parking clearance regression passed');

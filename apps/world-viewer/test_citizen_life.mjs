@@ -286,3 +286,13 @@ console.log('NPC final admission: conflicting plans, overlap recovery and swept 
   assert.equal(actor.path,b);assert.ok(Math.abs(actor.travelled-Math.hypot(citizenPose(actor).x-previous.x,citizenPose(actor).z-previous.z))<1e-8);
 }
 console.log('NPC route handoff rollback and displacement accounting passed');
+
+{
+ const short=line([0,0],[10,0]),net=createCitizenNetwork([short]);
+ for(const dir of [1,-1]){
+  const p={path:short,m:dir===1?10:0,style:0,dir,offset:0,speed:1.4};initCitizen(p);
+  for(let i=0;i<120;i++)stepCitizen(p,net,1/60,{});
+  assert.ok(p.travelled>1);assert.ok(dir===1?p.m<9:p.m>1);
+ }
+}
+console.log('NPC isolated outward endpoint recovery passed');

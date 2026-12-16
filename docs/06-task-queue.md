@@ -556,3 +556,6 @@ Run actual-map headless diagnostic; inspect overlap and stalls, then integrate s
 
 ### NPC-ADMISSION-REVIEW-09 — candidate
 Verify exact head Node/GLB and real walkway stress outputs, then extend to mixed traffic/scene colliders and quantify stall causes before promotion.
+
+### PR90-REVIEW-10 — candidate
+Verify exact-head road overlay/endpoint/parking regressions in CI. Preserve known artifact SHA and tree staging gates; investigate seven waiting actors using mixed-traffic diagnostics. Projection is a conservative geometry proxy, not validated linear-reference reconstruction.

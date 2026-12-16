@@ -1494,3 +1494,6 @@ Added final sequential movement admission, rotating contention priority and reus
 
 ### 2026-12-16 — NPC-ADMISSION-REVIEW-09
 Cross-module review of 6578b07 found incomplete route handoff rollback/accounting and frame-rate-dependent priority rotation. Fixed both; vehicle admission broad phase retains footprint and motion margin. 14906 source-evaluated assertions passed, including handoff rejection/acceptance and 8-agent 30 s stress (217.36 m travel, 0 new overlaps, 0 stalled at end). Actual-map test/CI pending. No approval.
+
+### 2026-12-16 — PR90-REVIEW-10
+Addressed review findings: NVDB overlay coverage split at projected near-parallel intervals, ambiguous or incomplete coverage unknown, network route tuples carry incoming-edge semantics; isolated outward endpoint fallback turns around; tree/sign clearance includes mapped district parking. Road/tree JS source regression checks: 2111; pedestrian regression added to Node suite. Prior exact head bd8ffb4 CI: 256 actors/30s/30Hz real walkway geometry, 0 new overlaps, 7 stalled at end, 8572.53 m travel; Vite and actual rigs pass, road SHA and tree staging still fail. No provenance waiver, no merge.

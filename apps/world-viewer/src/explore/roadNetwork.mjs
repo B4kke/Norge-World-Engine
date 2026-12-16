@@ -39,17 +39,49 @@ export function buildRoadNetwork(paths,origin,limits=new Map(),surfaces=new Map(
     const mapped=(p.source_sequence_ids??[]).flatMap(s=>widths.get(String(s))??[]);
     for(let i=1;i<p.points.length;i++){
       const a=p.points[i-1],b=p.points[i];if(!a?.slice(0,2).every(Number.isFinite)||!b?.slice(0,2).every(Number.isFinite))continue;
-      const midpoint=[(a[0]+b[0])/2,(a[1]+b[1])/2];let match=null,best=1.5;
-      for(const q of mapped)for(let j=1;j<q.points.length;j++){
-        const u=q.points[j-1],v=q.points[j],dx=v[0]-u[0],dy=v[1]-u[1];
-        const t=Math.max(0,Math.min(1,((midpoint[0]-u[0])*dx+(midpoint[1]-u[1])*dy)/(dx*dx+dy*dy||1)));
-        const d=dist(midpoint,[u[0]+t*dx,u[1]+t*dy]);if(d<best){best=d;match=q;}
+      // Project only near-parallel, nearby overlay segments onto this
+      // centreline segment. Split at coverage endpoints, not at a midpoint
+      // chosen for the entire source segment. No extrapolation past coverage.
+      const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+      if(length<.05)continue;
+      const along=p=>((p[0]-a[0])*dx+(p[1]-a[1])*dy)/length;
+      const cross=p=>((p[0]-a[0])*dy-(p[1]-a[1])*dx)/length;
+      const coverage=[],cuts=[0,length];
+      for(const q of mapped)for(let j=1;j<(q.points?.length??0);j++){
+        const u=q.points[j-1],v=q.points[j];
+        if(!u?.slice(0,2).every(Number.isFinite)||!v?.slice(0,2).every(Number.isFinite))continue;
+        const seg=dist(u,v),x=along(u),y=along(v);
+        if(seg<.05||Math.abs(y-x)/seg<.95||Math.max(Math.abs(cross(u)),Math.abs(cross(v)))>1.5)continue;
+        const lo=Math.max(0,Math.min(x,y)),hi=Math.min(length,Math.max(x,y));
+        if(hi-lo<.35)continue;
+        coverage.push({lo,hi,q});cuts.push(lo,hi);
       }
-      const width=Math.max(2.4,Math.min(12,Number(match?.width_m??p.width_m)||4.6));
-      const source=match?.width_source_object_id==null?null:String(match.width_source_object_id);
-      const n=node([a[0]-origin[0],origin[1]-a[1]]),m=node([b[0]-origin[0],origin[1]-b[1]]);
-      if(direction!==-1)add(n,m,p,parking,width,source);
-      if(direction!==1)add(m,n,p,parking,width,source);
+      // Avoid manufacturing sub-weld-length edges. Such tiny slivers are
+      // conservative unknown rather than extending an admitted interval.
+      const split=[0];
+      for(const x of cuts.sort((a,b)=>a-b))if(x-split.at(-1)>=.35&&length-x>=.35)split.push(x);
+      split.push(length);
+      const point=x=>[a[0]+dx*x/length-origin[0],origin[1]-a[1]-dy*x/length];
+      for(let j=1;j<split.length;j++){
+        const lo=split[j-1],hi=split[j];
+        const overlaps=coverage.filter(x=>x.hi>lo+1e-6&&x.lo<hi-1e-6);
+        // Merge adjacent fragments from the same overlay object before
+        // testing full coverage; conflicting source objects stay unknown.
+        const candidates=[...new Set(overlaps.map(x=>x.q))];
+        let match=null;
+        if(candidates.length===1){
+          let cursor=lo;
+          for(const x of overlaps.sort((a,b)=>a.lo-b.lo)){
+            if(x.lo>cursor+1e-6)break;cursor=Math.max(cursor,x.hi);
+          }
+          if(cursor>=hi-1e-6)match=candidates[0];
+        }
+        const width=Math.max(2.4,Math.min(12,Number(match?.width_m??p.width_m)||4.6));
+        const source=match?.width_source_object_id==null?null:String(match.width_source_object_id);
+        const n=node(point(lo)),m=node(point(hi));
+        if(direction!==-1)add(n,m,p,parking,width,source);
+        if(direction!==1)add(m,n,p,parking,width,source);
+      }
     }
   }
   const neighbours=new Map(nodes.map(n=>[n.id,new Set()]));
@@ -77,7 +109,7 @@ export function networkTrips(graph,limit=26){
     return {chain,length};
   }
   function points(chain){
-    const tuple=(node,e)=>[...node.point,e.width>=5.6?e.width*.23:0,e.speed,e.source,null,e.surface,e.advisory,node.junction?node.id:null];
+    const tuple=(node,e)=>[...node.point,e.width>=5.6?e.width*.23:0,e.speed,e.source,null,e.surface,e.advisory,node.junction?node.id:null,true];
     return [tuple(chain[0].a,chain[0]),...chain.map(e=>tuple(e.b,e))];
   }
   for(const e of order){
