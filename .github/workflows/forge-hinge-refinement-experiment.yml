@@ -1,0 +1,30 @@
+name: forge-hinge-refinement-experiment
+on:
+  push:
+    branches: [agent/forge-phase36-hinge-refinement]
+    paths:
+      - 'engine/compiler/**'
+      - 'prototypes/forge-hinge-refinement/**'
+      - '.github/workflows/forge-hinge-refinement-experiment.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./engine/compiler
+      - run: python -m unittest discover -s prototypes/forge-hinge-refinement -v
+      - run: python -m unittest discover -s engine/compiler/tests -p test_multisource_reconstruction.py -v
+      - run: python -m unittest discover -s engine/compiler/tests -p test_reconstruction_terrain.py -v
+      - run: python -m unittest discover -s engine/compiler/tests -p test_reconstruction_tin.py -v
+      - run: python -m unittest discover -s engine/compiler/tests -p test_reconstruction_hybrid.py -v
