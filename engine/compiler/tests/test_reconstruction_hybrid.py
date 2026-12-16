@@ -851,4 +851,55 @@ class SecondaryRoofTests(unittest.TestCase):
         self.assertEqual(check(lidar=np.empty((0,3)))["secondary_lidar"]["status"],"insufficient-support-not-corroborated")
 
 
+class RefinedSegmentedRoofTests(unittest.TestCase):
+    def test_paired_actual_coarse_search_and_refined(self):
+        from shapely.geometry import box
+        from nwe_compiler.reconstruction_segmented_roof import segmented_roof_preview
+        from collections import Counter
+        import json,time
+        g=Grid(0,18,.25,72,72);x,y=g.xy()
+        p=box(3,3,15,15)
+        inside=(x>3)&(x<15)&(y>3)&(y<15)
+        ground=np.full(g.shape,100.)
+        # Predeclared matrix, not selected using test residuals.
+        cases=[]
+        for angle,offset in ((7.,.38),(22.,-.34),(37.,.42),(52.,.17)):
+            a=np.deg2rad(angle)
+            u=(x-9)*np.cos(a)+(y-9)*np.sin(a)-offset
+            cases.append((f"ridge-{angle:g}",114.-.65*np.abs(u)+.01*np.sin(x*3)))
+        cases.extend([("two-breaks",114.-.6*np.abs(x-9.4)-.3*np.maximum(y-8.6,0)),
+                      ("flat",110.+.07*x)])
+        stats=[]
+        for label,z in cases:
+            surface=np.where(inside,z,np.nan)
+            results=[]
+            for enabled in (False,True):
+                start=time.perf_counter()
+                result=segmented_roof_preview(g,p,surface,ground,support_cell=.5,refine_hinges=enabled)
+                results.append(result)
+                stats.append({"case":label,"refined":enabled,"status":result["status"],
+                    "reason":result.get("reason"),"rmse_m":result.get("holdout_rmse_m"),
+                    "p90_m":result.get("holdout_p90_m"),"hinges":result.get("hinges"),
+                    "development":result.get("hinge_refinement"),"seconds":round(time.perf_counter()-start,4)})
+                if result["status"]=="preview-candidate":
+                    self.assertLessEqual(result["holdout_rmse_m"],.35)
+                    self.assertLessEqual(result["holdout_p90_m"],.35)
+                    edges=Counter(tuple(sorted((a,b))) for face in result["shell"]["triangles"]
+                                  for a,b in zip(face,face[1:]+face[:1]))
+                    self.assertTrue(edges and all(v==2 for v in edges.values()))
+            a,b=results
+            if label=="flat":self.assertEqual(a,b)
+            if b.get("hinge_refinement",{}).get("selected"):
+                self.assertLess(b["selection_rmse_m"],a["selection_rmse_m"])
+        print("HINGE_REFINEMENT_MATRIX "+json.dumps(stats),flush=True)
+        self.assertTrue(any(v["refined"] and (v["development"] or {}).get("selected") for v in stats))
+        np.testing.assert_array_equal(ground,np.full(g.shape,100.))
+        # No extrapolation across a large missing interior region.
+        roof=np.where(inside,110.+.07*x,np.nan)
+        roof[(x>6)&(x<12)&(y>6)&(y<12)]=np.nan
+        for enabled in (False,True):
+            self.assertEqual(segmented_roof_preview(g,p,roof,ground,support_cell=.5,
+                refine_hinges=enabled)["status"],"unresolved")
+
+
 if __name__=="__main__": unittest.main()
