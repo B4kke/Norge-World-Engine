@@ -60,6 +60,8 @@ export function chooseIntent(p,{hour,rain=0,scheduled}={}){
   const urgent=b.restLatch||scheduled==='home';
   // No simulation hour means preserve the existing sandbox behavior.
   if(!Number.isFinite(hour)&&!b.restLatch)return p.intent;
+  if(!urgent&&(b.time<b.nextThink||b.time<b.commitUntil))return p.intent;
+  if(urgent&&p.intent==='home'&&b.time<b.nextThink)return p.intent;
   const scores={explore:.35,home:b.restLatch?2:0,transit:0,work:0,
     retail:.15+.7*n.errand,social:.15+.7*n.social*p.profile.sociability,
     exercise:p.role==='jogger'&&rain<.7?.3*n.energy:0};
@@ -68,8 +70,6 @@ export function chooseIntent(p,{hour,rain=0,scheduled}={}){
   if(rain>.7)scores.exercise=0;
   if(p.intent in scores)scores[p.intent]+=.12;
   b.scores=scores;
-  if(!urgent&&(b.time<b.nextThink||b.time<b.commitUntil))return p.intent;
-  if(urgent&&p.intent==='home'&&b.time<b.nextThink)return p.intent;
   b.nextThink=b.time+2;b.decisions++;
   const next=urgent?'home':Object.keys(scores).sort((a,c)=>scores[c]-scores[a]||a.localeCompare(c))[0];
   b.reason=b.restLatch?'low-energy':scheduled==='home'?'routine-home':next===scheduled?'routine':'needs';

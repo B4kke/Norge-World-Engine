@@ -149,3 +149,6 @@ Opt in with npc-persist=1. Save bounded needs, social memory, visit history and 
 
 ## Turn and foot placement candidate
 Stationary facing changes now have separate rotational step phase and limited step strength; runtime turns before moving in a substantially different direction. NPC IK reuses the two-link Eirik solver with MakeHuman bone names and approximate sole dimensions; opt-in npc-ik=1 and within 12 m only, never used for ragdoll recovery. Added actual-cast finite-pose test to CI; not executed here. No foot-lock/no-sliding or photorealism claim.
+
+## Group coordination and dialogue candidate
+Eligible stationary social pairs can share a reachable destination, with independent paths and spread arrival coordinates. Intent, danger, expiry and loss of partner dissolve coordination. No physical family or group-following claim. Opt-in npc-dialog=1 adds a local player dialogue button for stationary nearby visible NPCs; replies use bounded role/intent/weather context and textContent. Provider-neutral async dialogue helper has a timeout/fallback and cannot mutate simulation state; no actual LLM provider is connected. npc-proof=1 exposes brain diagnostics. Utility score computation now respects decision cadence, and NPC IK setup is opt-in even at rig construction.

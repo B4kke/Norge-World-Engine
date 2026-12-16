@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {coordinateGroup,updateGroups} from './src/explore/citizenSocial.mjs';
+import {dialogueContext,localDialogue} from './src/explore/citizenDialogue.mjs';
 import {turnToward} from './src/explore/gait.mjs';
 import {completeActivity,encodeProfiles,restoreProfiles,localProfileStore,profileScope} from './src/explore/citizenPersistence.mjs';
 import {beginConversation,updateConversations} from './src/explore/citizenSocial.mjs';
@@ -230,3 +232,16 @@ for(let i=0;i<180;i++)stepCitizen(a,simpleNetwork,1/60,{turnInPlace:true});
 assert.ok(a.m<7);assert.ok(Math.abs(turnToward(3.13,-3.13,1/60)-3.13)<.04);
 }
 console.log('NPC stationary turn and restart regressions passed');
+
+{
+const a={path:routes[0],m:5,style:5,dir:1,offset:0,speed:1.4},b={...a,style:2,m:6.5};
+initCitizen(a);initCitizen(b);a.intent=b.intent='social';
+assert.ok(coordinateGroup(a,b,network,0));assert.equal(a.group.id,b.group.id);
+assert.equal(network.choose(a).goal.id,network.choose(b).goal.id);
+b.intent='home';updateGroups([a,b],1);assert.equal(a.group,null);assert.equal(b.group,null);
+const separated={...b,path:routes[3],m:8};initCitizen(separated);separated.intent='social';
+assert.equal(coordinateGroup(a,separated,network,0),false);
+assert.equal(localDialogue(dialogueContext(a,'weather',{rain:1})),'Det er godt å ha regnjakke i dag.');
+a.brain.attention={kind:'traffic'};assert.equal(localDialogue(dialogueContext(a,'destination')),'Pass på trafikken!');
+}
+console.log('NPC shared reachable destination, group cancellation and local dialogue passed');

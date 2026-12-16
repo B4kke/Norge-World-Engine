@@ -298,6 +298,13 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
       getCars:()=>roadTraffic.contacts(),places:activityPlaces,
       getPerspective:()=>ui.get('[data-action=perspective]').dataset.perspective});
     travel.mode(params.get("mode"));
+    if(params.get('npc-dialog')==='1'&&!params.has('bench')){
+      const button=document.createElement('button'),message=document.createElement('div');
+      button.textContent='Snakk med NPC';button.style.cssText='position:absolute;right:12px;bottom:24%;z-index:6;background:#172526;color:white;border:1px solid #fff5;border-radius:10px;padding:10px';
+      message.setAttribute('role','status');message.style.cssText='position:absolute;right:12px;bottom:30%;max-width:220px;z-index:6;background:#172526;color:white;padding:10px;border-radius:10px';message.hidden=true;
+      let topic=0;button.onclick=()=>{const reply=people.interact(travel.state,['greeting','destination','weather'][topic%3]);if(reply)topic++;message.textContent=reply?.text??'Ingen tilgjengelig NPC innen 3 meter.';message.hidden=false;};
+      app.append(button,message);
+    }
     places.onchange=()=>{
       Object.assign(start,cameraAt(landmarks.places[places.value],ground));
       travel.reset();places.blur();
@@ -435,6 +442,7 @@ export async function explore(app,params,report=()=>{},progress=()=>{}){
         app.dataset.citizenAnchors=String(pedestrians.anchors);
         app.dataset.citizenNetworkNodes=String(pedestrians.networkNodes);
         app.dataset.citizenSocialEncounters=String(pedestrians.encounters);
+        if(params.has('npc-proof'))app.dataset.npcBrainState=JSON.stringify({samples:pedestrians.brainSamples,alerts:pedestrians.trafficAlert,groups:pedestrians.activeGroups,stalled:pedestrians.stalledWalkers,restored:pedestrians.restoredProfiles,saved:pedestrians.profileSaved});
         if(params.has('npc-proof'))app.dataset.npcWorldSnapshot=JSON.stringify({schema:'nwe.npc-world/1',crs:'EPSG:25832',origin,axes:'x-east,z-south,y-up',units:'metres-seconds-radians',hour:npcHour,citizens:people.snapshot(),vehicles:roadTraffic.snapshot()});
         app.dataset.walkAvatar=pedestrians.avatar;
         if(params.has('people-proof')){

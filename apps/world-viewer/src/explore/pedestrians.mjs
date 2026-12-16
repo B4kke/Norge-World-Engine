@@ -1,4 +1,5 @@
-import {updateConversations} from './citizenSocial.mjs';
+import {dialogueContext,localDialogue} from './citizenDialogue.mjs';
+import {updateConversations,updateGroups} from './citizenSocial.mjs';
 import {localProfileStore} from './citizenPersistence.mjs';
 import {visualContact} from './citizenSenses.mjs';
 import {crowdIndex,walkingDecision} from './crowdMotion.mjs';
@@ -60,7 +61,7 @@ function skinCut(body,threshold){
   return geometry;
 }
 
-function initModel(source,player=false,fieldRig=false,variation=0){
+function initModel(source,player=false,fieldRig=false,variation=0,npcIK=false){
   const root=new T.Group(), model=clone(source);
   root.add(model);
   model.updateMatrixWorld(true);
@@ -109,7 +110,7 @@ function initModel(source,player=false,fieldRig=false,variation=0){
   if(bodyLayers.some(layer=>!layer.cut))throw new Error('Figuren mangler førstepersonsgeometri');
   const motion=makeMotion(rig,variation);
   const hipOffset=new T.Vector3().fromArray(motion.anchors().pelvis);
-  const placeFeet=fieldRig&&player?footPlacement(rig,floor):!player&&!fieldRig?
+  const placeFeet=fieldRig&&player?footPlacement(rig,floor):!player&&!fieldRig&&npcIK?
     footPlacement(rig,floor,{names:['upperleg01','lowerleg01','foot'],heel:-.07,toe:.17}):null;
   let landing=null;
   let firstPerson=false;
@@ -337,7 +338,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
   function getSlot(id,slot){
     const pool=crowd.get(id);
     if(!pool[slot]){
-      pool[slot]=initModel(models[id],false,false,slot*3+cast.indexOf(id));
+      pool[slot]=initModel(models[id],false,false,slot*3+cast.indexOf(id),npcIK);
       scene.add(pool[slot].root);
     }
     return pool[slot];
@@ -439,7 +440,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     crowdTime+=dt;socialClock+=dt;
     if(profiles&&crowdTime-lastSave>=30){lastSave=crowdTime;profileSaved=profiles.save(people);}
     updateConversations(people,crowdTime,citizenPose,blocked);
-    if(socialClock>=1){socialClock%=1;encounters+=socialEncounters(people,crowdTime,blocked);}
+    if(socialClock>=1){socialClock%=1;updateGroups(people,crowdTime);encounters+=socialEncounters(people,crowdTime,blocked,network);}
     const records=people.map(p=>{
       if(p.rag){const pos=p.rag.positions().pelvis;return {id:p.style,x:pos[0],z:pos[2],vx:0,vz:0,radius:.8};}
       return {id:p.style,...citizenPose(p),vx:p.vx,vz:p.vz,radius:.55};
@@ -546,7 +547,15 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
       return {...pose,vx:p.vx,vz:p.vz};
     }).filter(p=>!blocked(p.x,p.z,.29));
   }
-  return {trafficContacts,activePlayer,cycleAvatar,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,restoredProfiles,profileSaved,
-    ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,busObservers:people.filter(p=>p.busObserved).length,stalledWalkers:people.filter(p=>p.stall>2).length,trafficAlert:people.filter(p=>p.brain.attention?.kind==='traffic').length,brainSamples:people.reduce((n,p)=>n+p.brain.samples,0),intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
+  function interact(player,topic='greeting'){
+    if(player?.mode!=='walk')return null;
+    const candidates=people.filter(p=>!p.rag&&!p.getup&&p.actualSpeed<.2).map(p=>({p,pos:citizenPose(p)}))
+      .filter(({pos})=>visualContact(player,pos,blocked,3,Math.PI*2))
+      .sort((a,b)=>Math.hypot(a.pos.x-player.x,a.pos.z-player.z)-Math.hypot(b.pos.x-player.x,b.pos.z-player.z)||a.p.style-b.p.style);
+    const chosen=candidates[0];if(!chosen)return null;
+    return {id:'citizen:'+chosen.p.style,text:localDialogue(dialogueContext(chosen.p,topic,simulationEnvironment))};
+  }
+  return {trafficContacts,activePlayer,cycleAvatar,interact,setEnvironment(data){simulationEnvironment={...simulationEnvironment,...data};},snapshot:()=>people.map(p=>citizenSnapshot(p,network)),playerAnchors:()=>avatar?.anchors(),stepCrowd,stats:()=>({population:people.length,visible:visibleCount,restoredProfiles,profileSaved,
+    ragdolls:people.filter(p=>p.rag).length,anchors:network.anchors.length,networkNodes:network.nodes.length,encounters,activeConversations:people.filter(p=>p.socialPartner).length/2,activeGroups:new Set(people.filter(p=>p.group).map(p=>p.group.id)).size,busObservers:people.filter(p=>p.busObserved).length,stalledWalkers:people.filter(p=>p.stall>2).length,trafficAlert:people.filter(p=>p.brain.attention?.kind==='traffic').length,brainSamples:people.reduce((n,p)=>n+p.brain.samples,0),intents:Object.fromEntries([...new Set(people.map(p=>p.intent))].map(k=>[k,people.filter(p=>p.intent===k).length])),activities:Object.fromEntries([...new Set(people.map(p=>p.activity))].map(k=>[k,people.filter(p=>p.activity===k).length])),
     avatar:lastMode==='walk'?avatarId:'',eye:avatar?.eyeHeight??0}),bodyInView:camera=>Boolean(avatar?.bodyInView(camera)),dispose(){profiles?.save(people);portraitFill.removeFromParent();avatar?.dispose();}};
 }

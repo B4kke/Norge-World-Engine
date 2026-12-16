@@ -544,3 +544,6 @@ Next: stable authoritative entity/world identity, group destinations, verified h
 
 ### NPC-MOTION-05 — candidate
 Run exact-head GLB tests and browser gait/turn/IK A/B; measure actual sole gap, stance slip, slopes and frame cost. Do not enable IK by default until verified.
+
+### NPC-GROUP-DIALOG-06 — candidate
+Verify group arrival/following and dialogue UI in browser; add validated local-model provider only when available. Still open: authoritative households, jobs/ownership, boarding, body/face/prop assets, mocap, full-map performance and collision evidence.

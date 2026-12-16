@@ -36,3 +36,26 @@ export function updateConversations(people,time,pose,blocked){
 export function socialProfile(p){
   return {household:'synthetic-household:'+Math.floor(p.style/3),affinity:p.profile.sociability};
 }
+
+// Groups are opportunistic social pairs, not claims about real households.
+// Only a destination both can reach on existing routes is admitted.
+export function coordinateGroup(a,b,network,time){
+  if(a.group||b.group||a.intent!==b.intent||!['social','retail','explore'].includes(a.intent))return false;
+  const selected=network.choose(a,{});
+  if(!selected||selected.goal.kind==='home'||!network.plan(b,selected.goal))return false;
+  const id='group:'+Math.min(a.style,b.style)+':'+Math.max(a.style,b.style)+':'+Math.floor(time);
+  for(const [p,other] of [[a,b],[b,a]])p.group={id,partner:key(other),goalId:selected.goal.id,until:time+180,arrived:false,intent:p.intent};
+  return true;
+}
+export function updateGroups(people,time){
+  const byId=new Map(people.map(p=>[key(p),p]));
+  for(const p of people){
+    const g=p.group;if(!g)continue;
+    const other=byId.get(g.partner);
+    if(!other||other.group?.id!==g.id||time>=g.until||p.rag||other.rag||
+      p.intent!==g.intent||other.intent!==g.intent||p.brain?.attention?.kind==='traffic'||
+      other.brain?.attention?.kind==='traffic'||(g.arrived&&other.group.arrived)){
+      p.group=null;if(other?.group?.id===g.id)other.group=null;
+    }
+  }
+}

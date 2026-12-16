@@ -4,7 +4,7 @@
 import {advanceGait,activityWeights,gaitVariation,advanceTurn,turnToward} from './gait.mjs';
 import {walkingPose} from './crowdMotion.mjs';
 import {initLivelihood,completeActivity} from './citizenPersistence.mjs';
-import {beginConversation,endConversation,socialProfile} from './citizenSocial.mjs';
+import {beginConversation,endConversation,socialProfile,coordinateGroup} from './citizenSocial.mjs';
 import {initBrain,tickAwareness,chooseIntent,rememberBlockedGoal,goalPenalty,brainSpeed,brainSnapshot} from './citizenBrain.mjs';
 import {initRoutine,routineIntent,updateNeeds,recordVisit,rememberEncounter} from './citizenRoutine.mjs';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -84,6 +84,11 @@ export function createCitizenNetwork(routes,places=[]){
       const home={...p.home,edge:links.get(p.home.path)};
       if(home.edge){const itinerary=plan(p,home);if(itinerary)return {goal:home,itinerary};}
     }
+    if(p.group&&!p.group.arrived&&p.group.intent===intent&&!goalPenalty(p,p.group.goalId)){
+      const a=all.find(a=>a.id===p.group.goalId);
+      if(a){const goal={...a,m:clamp(a.m+((p.style%5)-2)*.6,0,a.edge.path.length)};
+        const itinerary=plan(p,goal);if(itinerary)return {goal,itinerary};}
+    }
     const preferred=intent==='transit'?'transit':intent==='retail'?'retail':intent==='social'||intent==='work'?'public':intent==='exercise'?'walk':p.role==='commuter'?'transit':p.role==='shopper'?'retail':null;
     const pool=all.filter(a=>a.id!==p.goal?.id&&(a.edge!==edge||Math.abs(a.m-p.m)>5));
     if(!pool.length)return null;
@@ -98,7 +103,7 @@ export function createCitizenNetwork(routes,places=[]){
     }
     return null;
   }
-  return {nodes,links,anchors,choose};
+  return {nodes,links,anchors,choose,plan};
 }
 export function initCitizen(p){
   p.role=roles[p.style%roles.length];p.serial=0;p.activity='walk';p.timer=p.style===0?0:hash(p.style)*2;
@@ -107,7 +112,7 @@ export function initCitizen(p){
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   p.lateral=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
   p.turnPhase=0;p.turnStrength=0;p.idleWeights=activityWeights('walk');p.gaitVariation=gaitVariation(p.style);
-  initRoutine(p);initBrain(p);p.social=socialProfile(p);p.conversation=null;initLivelihood(p);
+  initRoutine(p);initBrain(p);p.social=socialProfile(p);p.conversation=null;p.group=null;initLivelihood(p);
 }
 export function citizenPose(p,useFace=true){
   // Fade lateral placement near joins to avoid snapping sides across paths.
@@ -118,6 +123,7 @@ export function citizenPose(p,useFace=true){
 function arrive(p){
   const kind=p.goal?.kind;
   recordVisit(p,p.goal);p.busObserved=null;
+  if(p.group&&p.goal?.id===p.group.goalId)p.group.arrived=true;
   p.activity=kind==='home'?'rest-home':kind==='transit'?'wait-bus':kind==='retail'?'browse':p.intent==='work'&&kind==='public'?'work-break':p.role==='social'?'social-pause':p.role==='jogger'?'recover':'look-around';
   p.timer=(kind==='home'?25:kind==='transit'?18:kind==='retail'?8:p.activity==='work-break'?20:3)+hash(p.style*31+p.serial)*12;
   p.itinerary=[];p.actualSpeed=0;
@@ -227,13 +233,13 @@ function recordStall(p,dt,metres){
 export function citizenSnapshot(p,network){
   const pose=citizenPose(p);
   return {id:'citizen:'+p.style,role:p.role,activity:p.rag?'fallen':p.activity,
-    destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,conversation:p.conversation?{...p.conversation}:null,household:p.social.household,livelihood:{...p.livelihood},path:network.links.get(p.path)?.id??null,
+    destination:p.goal?.id??null,intent:p.intent,busObserved:p.busObserved,needs:{...p.needs},knownPeople:Object.keys(p.acquaintances).length,socialPartner:p.socialPartner,conversation:p.conversation?{...p.conversation}:null,household:p.social.household,group:p.group?{...p.group}:null,livelihood:{...p.livelihood},path:network.links.get(p.path)?.id??null,
     m:p.m,x:pose.x,z:pose.z,yaw:pose.yaw,speed:p.actualSpeed??0,gaitStrength:p.gaitStrength,runBlend:p.runBlend,stalledSeconds:p.stall,turnStrength:p.turnStrength,brain:brainSnapshot(p)};
 }
 
 // Pair already stationary citizens only, never teleport a character to a
 // conversation or interrupt a road crossing. Partner IDs survive LOD changes.
-export function socialEncounters(people,clock,blocked){
+export function socialEncounters(people,clock,blocked,network=null){
   const candidates=people.filter(p=>!p.rag&&p.timer>2&&['social-pause','look-around','browse'].includes(p.activity)&&!p.socialPartner);
   const paired=new Set();
   for(let i=0;i<candidates.length;i++){
@@ -251,6 +257,7 @@ export function socialEncounters(people,clock,blocked){
     const {b,bp}=best;
     const duration=6+hash(a.style+b.style+Math.floor(clock))*6;
     beginConversation(a,b,clock,duration);
+    if(network)coordinateGroup(a,b,network,clock);
     rememberEncounter(a,b);rememberEncounter(b,a);
     a.lookYaw=Math.atan2(bp.x-ap.x,ap.z-bp.z);b.lookYaw=Math.atan2(ap.x-bp.x,bp.z-ap.z);
     paired.add(a);paired.add(b);
