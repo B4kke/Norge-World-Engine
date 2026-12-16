@@ -273,3 +273,16 @@ console.log('NPC final admission: conflicting plans, overlap recovery and swept 
   assert.equal(result.newOverlaps,0);assert.ok(result.travelled>100);assert.ok(result.maxStep<1);
   console.log('NPC_SYNTHETIC_STRESS',JSON.stringify(result));
 }
+
+{
+  const a=line([0,0],[10,0]),b=line([10.2,0],[20,0]);
+  const actor={path:a,m:a.length,style:0,dir:1,offset:0,speed:1.4};
+  initCitizen(actor);actor.itinerary=[{path:b,end:5,dir:1}];
+  const net=createCitizenNetwork([a,b]);
+  const previous=citizenPose(actor);let calls=0;
+  stepCitizen(actor,net,1/30,{acceptMove:()=>++calls===1});
+  assert.equal(actor.path,a);assert.equal(actor.m,a.length);assert.equal(actor.travelled,0);
+  stepCitizen(actor,net,1/30,{acceptMove:()=>true});
+  assert.equal(actor.path,b);assert.ok(Math.abs(actor.travelled-Math.hypot(citizenPose(actor).x-previous.x,citizenPose(actor).z-previous.z))<1e-8);
+}
+console.log('NPC route handoff rollback and displacement accounting passed');

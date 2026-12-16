@@ -87,6 +87,7 @@ export function createCrowdAdmission(records,cars=[],blocked=()=>false,dt=1/60){
     if(!Number.isFinite(span)||span>1){denied++;return false;}
     if(span<1e-8)return true;
     const neighbors=nearby(from.x,from.z,2.5);
+    const vehicles=cars.filter(car=>Math.hypot(car.x-from.x,car.z-from.z)<=Math.hypot(car.halfLength,car.halfWidth)+span+.48+Math.hypot(car.vx??0,car.vz??0)*dt);
     const steps=Math.max(1,Math.ceil(span/.08));
     for(let i=1;i<=steps;i++){
       const t=i/steps,point={x:from.x+dx*t,z:from.z+dz*t};
@@ -97,7 +98,7 @@ export function createCrowdAdmission(records,cars=[],blocked=()=>false,dt=1/60){
         const gap=Math.hypot(point.x-n.x,point.z-n.z);
         if(gap<Math.min(initial,n.radius??.55)-1e-6){denied++;return false;}
       }
-      for(const car of cars){
+      for(const car of vehicles){
         const initial=vehicleGap(from,car,0);
         const gap=vehicleGap(point,car,dt*t);
         // A car that advances into a stationary actor is not a pedestrian

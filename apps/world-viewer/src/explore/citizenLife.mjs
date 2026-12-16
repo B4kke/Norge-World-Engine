@@ -166,7 +166,9 @@ function advanceCitizen(p,network,dt,context){
     else {p.goal=null;p.itinerary=[{path:p.path,end:p.dir>0?p.path.length:0,dir:p.dir}];}
   }
   let leg=p.itinerary[0];
-  if(leg.path!==p.path){
+  const previousRoute={path:p.path,m:p.m,dir:p.dir};
+  const handoff=leg.path!==p.path;
+  if(handoff){
     const endpoint=leg.path.pose(leg.dir>0?0:leg.path.length);
     if(context.acceptMove&&!context.acceptMove(p,before,endpoint)){
       p.actualSpeed=0;p.activity='yield';recordStall(p,dt,0);return;
@@ -174,13 +176,19 @@ function advanceCitizen(p,network,dt,context){
     p.path=leg.path;p.m=leg.dir>0?0:p.path.length;
   }
   p.dir=leg.dir;
+  // A handoff may be accepted even if this tick only turns or arrives.
+  function accountHandoff(){
+    if(!handoff)return;
+    const after=citizenPose(p),metres=dist(before,after);
+    p.travelled+=metres;p.vx=(after.x-before.x)/dt;p.vz=(after.z-before.z)/dt;
+  }
   // Turn before starting in a substantially different direction, rather than
   // walking backwards while the body catches up. Keep obstacle guards.
   const heading=citizenPose(p,false).yaw;
   if(context.turnInPlace&&p.actualSpeed<.12&&Number.isFinite(p.face)&&Math.abs(angle(heading,p.face))>.65&&!context.blocked?.(before.x,before.z,.28)){
-    p.face=turnToward(p.face,heading,dt);p.actualSpeed=0;p.activity='turn';return;
+    p.face=turnToward(p.face,heading,dt);p.actualSpeed=0;p.activity='turn';accountHandoff();return;
   }
-  if(p.itinerary.length===1&&Math.abs(p.m-leg.end)<.006){arrive(p);return;}
+  if(p.itinerary.length===1&&Math.abs(p.m-leg.end)<.006){accountHandoff();arrive(p);return;}
   const maxOffset=Math.max(0,Math.min(1.5,(p.path.walkWidth??1.6)/2-.33));
   const desiredOffset=clamp(p.offset*(p.dir>0?1:-1),-maxOffset,maxOffset);
   const previousLateral=p.lateral;
@@ -206,7 +214,10 @@ function advanceCitizen(p,network,dt,context){
   const m=p.m+p.dir*Math.min(Math.abs(leg.end-p.m),p.actualSpeed*dt);
   const next=walkingPose(p,m);
   if(context.blocked?.(next.x,next.z,.28)||(context.acceptMove&&!context.acceptMove(p,before,next))){
-    p.lateral=previousLateral;p.actualSpeed=0;p.activity='yield';recordStall(p,dt,0);return;
+    p.lateral=previousLateral;
+    // Roll back the whole path handoff if the combined movement is denied.
+    if(handoff)Object.assign(p,previousRoute);
+    p.actualSpeed=0;p.activity='yield';recordStall(p,dt,0);return;
   }
   const metres=dist(before,next);
   p.travelled+=metres;

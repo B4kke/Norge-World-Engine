@@ -553,3 +553,6 @@ Run exact-head CI; resolve road artifact SHA provenance against approved source 
 
 ### NPC-ADMISSION-STRESS-08 — candidate
 Run actual-map headless diagnostic; inspect overlap and stalls, then integrate sustained mixed traffic, scene colliders and render measurements. Resolve SHA and tree staging with artifact owners; preserve gates. No approval without real-world evidence.
+
+### NPC-ADMISSION-REVIEW-09 — candidate
+Verify exact head Node/GLB and real walkway stress outputs, then extend to mixed traffic/scene colliders and quantify stall causes before promotion.

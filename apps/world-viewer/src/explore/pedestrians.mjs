@@ -330,7 +330,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
   const restoredProfiles=profiles?.load(people)??0;let lastSave=0,profileSaved=false;
   const reach=compact?115:185,visibleMax=compact?10:22;
   const npcIK=new URLSearchParams(globalThis.location?.search??'').get('npc-ik')==='1';
-  let simulationEnvironment={rain:0,light:'day'},socialClock=0,crowdTime=0,encounters=0,admissionDenials=0;
+  let simulationEnvironment={rain:0,light:'day'},socialClock=0,crowdTime=0,crowdTick=0,encounters=0,admissionDenials=0;
   const forward=new T.Vector3();
   for(const id of cast)crowd.set(id,[]);
   let avatarId,avatar,lastMode,clock=0,visibleCount=0;
@@ -466,7 +466,7 @@ export function createPedestrians({scene,models,routes,ground,blocked,compact=fa
     }
     camera.getWorldDirection(forward);
     // Rotate the first actor for fair deterministic contention resolution.
-    const start=Math.floor(crowdTime*60)%Math.max(1,people.length);
+    const start=crowdTick++%Math.max(1,people.length);
     for(let i=0;i<people.length;i++){
       const p=people[(start+i)%people.length];
       if(p.rag){

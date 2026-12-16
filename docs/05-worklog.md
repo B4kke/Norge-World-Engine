@@ -1491,3 +1491,6 @@ Reviewed all five preceding candidate commits and their interactions. Corrected 
 
 ### 2026-12-16 — NPC-ADMISSION-STRESS-08
 Added final sequential movement admission, rotating contention priority and reusable headless stress diagnostic. Latest previous CI 7f420f4: Node dialogue-provider, Vite and five GLB rigs passed; exact-real road SHA and tree staging gates still red. 14901 source-evaluated JS assertions passed including synthetic stress; actual walkway stress added to existing GLB test, pending CI. No geometry/provenance changes, merge or deploy.
+
+### 2026-12-16 — NPC-ADMISSION-REVIEW-09
+Cross-module review of 6578b07 found incomplete route handoff rollback/accounting and frame-rate-dependent priority rotation. Fixed both; vehicle admission broad phase retains footprint and motion margin. 14906 source-evaluated assertions passed, including handoff rejection/acceptance and 8-agent 30 s stress (217.36 m travel, 0 new overlaps, 0 stalled at end). Actual-map test/CI pending. No approval.

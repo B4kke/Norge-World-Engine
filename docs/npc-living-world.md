@@ -158,3 +158,5 @@ Local cache namespace includes the world origin in addition to route fingerprint
 
 ## Final movement admission and stress diagnostic
 Sequential latest-position admission samples accepted motion at <=8 cm intervals, rejects worsening pedestrian overlap/static obstruction and vehicle-gap degradation, permits escape from existing overlaps. Predictive planning remains; no collision-free guarantee for moving cars, initial overlap, ragdoll or geometry joins. Deterministic rotating actor order. Headless stress reports new overlap pairs, max step, visits, stalls and travel with real or synthetic walkways; actual-map CI uses 30 s/30 Hz without live vehicles or scene colliders. Long mixed-traffic browser evidence remains open.
+
+Handoff review: denied combined movement restores previous path and arc position; accepted early-return handoffs account for displacement. Contention priority rotates once per crowd update, not by assumed 60 Hz wall time. Vehicle broad phase includes swept margin.
