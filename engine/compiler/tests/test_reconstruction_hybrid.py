@@ -815,6 +815,16 @@ class PiecewiseRoofAttachmentTests(unittest.TestCase):
         self.assertLessEqual(new["validation"]["all_rmse_m"],.35)
 
 class SecondaryRoofTests(unittest.TestCase):
+    def test_control_context_expands_without_reselecting_core(self):
+        from nwe_compiler.reconstruction_release_building_probe import expand_control_window
+        release=(0.,0.,1000.,1000.)
+        original=(188.,388.,412.,612.)
+        self.assertEqual(expand_control_window(original,release,12),original)
+        self.assertEqual(expand_control_window(original,release,40),(160.,360.,440.,640.))
+        self.assertEqual(expand_control_window((0.,0.,212.,212.),release,40),(0.,0.,240.,240.))
+        for bad in (11,81,40.5,float("nan")):
+            with self.assertRaises(ValueError):expand_control_window(original,release,bad)
+
     def test_rank_only_strictly_older_donors(self):
         from nwe_compiler.reconstruction_secondary_roof import rank_secondary_donors, donor_epoch_rejection
         anchor={"start":"2022-06-01","end":"2022-08-01"}
