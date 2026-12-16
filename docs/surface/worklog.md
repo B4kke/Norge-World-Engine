@@ -112,3 +112,10 @@ separate. CI pending.
 - Generated two reviewable text patches instead of editing files SURFACE does not own: `docs/surface/patches/lumen-material-scale.patch` (roofLines UV divisor 2.4 -> 8.0, landmarks brick repeat 4/3 -> 1, architecture school brick multiplier 2.38 -> 4/3) and `docs/surface/patches/model-embedded-material-scale.patch` (Smedstuvegen bake scales 2.2 -> 8.0, 1.1 -> 1.57). Both pass `git apply --check` and neither is applied.
 - No renderer source, model GLB, collision, world coordinate or material source identity was changed. The two patches are the reviewable handoff; the catalog change is the only applied correction.
 - Limits: no visual render after the catalog change, so the physical correction is not yet visually accepted; LUMEN and the model owner must apply and validate their patches.
+
+## 2026-12-16 • Layer-stack presets and validation
+
+- Extended `nwe.surface.layer-stack/1` validation: `blend` enum (mix/multiply/overlay/screen/add), `space` (srgb/linear), unique layer `id`, and `mask` with source (geometry/vertex_color/texture/slope/height/ao/curvature/noise), optional RGBA channel and an ordered [0,1] range.
+- Added seven renderer-neutral presets: wet-asphalt, snow-roof, moss-stone, worn-facade, seasonal-grass, snow-ground and shop-decal. All validate with zero errors and stable canonical digests; `--preset NAME` prints one and `--presets DIR` writes all. They reference verified material IDs but make no world-object claim.
+- 9/9 contract tests (7 existing + 2 new), including rejection of an unknown blend, an invalid mask source/range and a duplicate layer id.
+- Limits: these are material descriptions and fixtures, not shader code or visual evidence; LUMEN owns realization and no GPU/VRAM measurement is involved.

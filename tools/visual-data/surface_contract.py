@@ -392,6 +392,84 @@ LAYER_KINDS = {
     "decal": {"material_required": True, "params": {"opacity": (0, 1)}},
 }
 MAX_LAYERS = 16
+LAYER_BLENDS = {"mix", "multiply", "overlay", "screen", "add"}
+MASK_SOURCES = {"geometry", "vertex_color", "texture", "slope", "height", "ao",
+                "curvature", "noise"}
+LAYER_SPACES = {"srgb", "linear"}
+
+# Renderer-neutral examples. They reference verified material IDs but make no
+# claim about a specific world object; LUMEN decides how to realize them.
+LAYER_PRESETS = {
+    "wet-asphalt": {
+        "schema": LAYER_SCHEMA, "material_id": "surface:ambientcg:asphalt007",
+        "layers": [
+            {"id": "micro", "kind": "micro_detail", "blend": "overlay",
+             "params": {"scale_m": 0.35, "strength": 0.25}, "seed": 11},
+            {"id": "wet", "kind": "wetness", "blend": "multiply",
+             "params": {"amount": 0.45, "roughness_scale": 0.6},
+             "mask": {"source": "texture", "range": [0.2, 0.8]}, "seed": 11},
+            {"id": "puddles", "kind": "puddle", "blend": "mix",
+             "params": {"amount": 0.3, "mask_threshold": 0.55}, "seed": 11},
+        ]},
+    "snow-roof": {
+        "schema": LAYER_SCHEMA, "material_id": "surface:ambientcg:roofingtiles006",
+        "layers": [
+            {"id": "snow", "kind": "snow", "blend": "mix",
+             "params": {"amount": 0.8, "age": 0.2},
+             "mask": {"source": "slope", "range": [0.55, 1.0]}, "seed": 21},
+            {"id": "dirt", "kind": "dirt", "blend": "multiply",
+             "params": {"amount": 0.15, "height_bias": -0.2}, "seed": 21},
+        ]},
+    "moss-stone": {
+        "schema": LAYER_SCHEMA, "material_id": "surface:ambientcg:rock020",
+        "layers": [
+            {"id": "macro", "kind": "macro_color", "blend": "multiply",
+             "params": {"scale_m": 6.0, "contrast": 0.3}, "seed": 31},
+            {"id": "moss", "kind": "moss", "blend": "mix",
+             "params": {"amount": 0.5, "moisture": 0.7},
+             "mask": {"source": "height", "range": [0.0, 0.35]}, "seed": 31},
+            {"id": "age", "kind": "aging", "blend": "overlay",
+             "params": {"amount": 0.25, "fade": 0.1}, "seed": 31},
+        ]},
+    "worn-facade": {
+        "schema": LAYER_SCHEMA, "material_id": "surface:ambientcg:bricks105",
+        "layers": [
+            {"id": "normal", "kind": "detail_normal", "blend": "mix",
+             "material_id": "surface:ambientcg:bricks105",
+             "params": {"scale_m": 1.2, "strength": 0.4}, "seed": 41},
+            {"id": "dirt", "kind": "dirt", "blend": "multiply",
+             "params": {"amount": 0.3, "height_bias": -0.4}, "seed": 41},
+            {"id": "wear", "kind": "wear", "blend": "overlay",
+             "params": {"amount": 0.4, "edge_bias": 0.7}, "seed": 41},
+            {"id": "age", "kind": "aging", "blend": "overlay",
+             "params": {"amount": 0.2, "fade": 0.15}, "seed": 41},
+        ]},
+    "seasonal-grass": {
+        "schema": LAYER_SCHEMA, "material_id": "surface:ambientcg:grass001",
+        "layers": [
+            {"id": "macro", "kind": "macro_color", "blend": "multiply",
+             "params": {"scale_m": 4.0, "contrast": 0.2}, "seed": 51},
+            {"id": "season", "kind": "season", "blend": "mix",
+             "params": {"amount": 0.5, "phase": 0.25}, "seed": 51},
+        ]},
+    "snow-ground": {
+        "schema": LAYER_SCHEMA, "material_id": "surface:ambientcg:snow004",
+        "layers": [
+            {"id": "snow", "kind": "snow", "blend": "mix",
+             "params": {"amount": 0.9, "age": 0.1}, "seed": 61},
+            {"id": "dirt", "kind": "dirt", "blend": "multiply",
+             "params": {"amount": 0.1, "height_bias": -0.1}, "seed": 61},
+        ]},
+    "shop-decal": {
+        "schema": LAYER_SCHEMA, "material_id": "surface:ambientcg:paintedwood001",
+        "layers": [
+            {"id": "sign", "kind": "decal", "blend": "mix",
+             "material_id": "surface:ambientcg:plastic006",
+             "params": {"opacity": 0.9}, "seed": 71},
+            {"id": "age", "kind": "aging", "blend": "overlay",
+             "params": {"amount": 0.15, "fade": 0.2}, "seed": 71},
+        ]},
+}
 
 
 def validate_layer_stack(document):
@@ -406,8 +484,34 @@ def validate_layer_stack(document):
         layers = []
     if len(layers) > MAX_LAYERS:
         errors.append(f"at most {MAX_LAYERS} layers")
+    seen = set()
     for index, layer in enumerate(layers):
         kind = layer.get("kind")
+        if layer.get("id") is not None:
+            if not isinstance(layer["id"], str) or not layer["id"]:
+                errors.append(f"layer {index}: id must be a non-empty string")
+            elif layer["id"] in seen:
+                errors.append(f"layer {index}: duplicate id {layer['id']}")
+            else:
+                seen.add(layer["id"])
+        if "blend" in layer and layer["blend"] not in LAYER_BLENDS:
+            errors.append(f"layer {index}: unknown blend mode {layer['blend']!r}")
+        if "space" in layer and layer["space"] not in LAYER_SPACES:
+            errors.append(f"layer {index}: unknown color space {layer['space']!r}")
+        mask = layer.get("mask")
+        if mask is not None:
+            if not isinstance(mask, dict):
+                errors.append(f"layer {index}: mask must be an object")
+            else:
+                if mask.get("source") not in MASK_SOURCES:
+                    errors.append(f"layer {index}: invalid mask source")
+                value = mask.get("range", [0, 1])
+                if not (isinstance(value, list) and len(value) == 2
+                        and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in value)
+                        and value[0] <= value[1]):
+                    errors.append(f"layer {index}: mask range must be two ordered values in [0,1]")
+                if "channel" in mask and mask["channel"] not in ("r", "g", "b", "a"):
+                    errors.append(f"layer {index}: invalid mask channel")
         rule = LAYER_KINDS.get(kind)
         if not rule:
             errors.append(f"layer {index}: unknown kind {kind!r}")
@@ -448,6 +552,9 @@ def main():
     parser.add_argument("--validate", type=pathlib.Path, help="validate a contract document")
     parser.add_argument("--layers", type=pathlib.Path, help="layer stack to validate")
     parser.add_argument("--validate-layers", action="store_true")
+    parser.add_argument("--preset", help="print one built-in layer preset and its digest")
+    parser.add_argument("--presets", type=pathlib.Path,
+                        help="write all built-in layer presets into this directory")
     args = parser.parse_args()
     if args.source:
         if not args.output:
@@ -477,6 +584,29 @@ def main():
         print("layers", "PASS" if not errors else "FAIL", len(errors), "errors",
               layer_digest(document))
         return 0 if not errors else 1
+    if args.preset or args.presets:
+        preset_dir = args.presets.resolve() if args.presets else None
+        if preset_dir:
+            preset_dir.mkdir(parents=True, exist_ok=True)
+        failed = 0
+        names = [args.preset] if args.preset else sorted(LAYER_PRESETS)
+        for name in names:
+            if name not in LAYER_PRESETS:
+                parser.error(f"unknown preset: {name}")
+            document = LAYER_PRESETS[name]
+            errors = validate_layer_stack(document)
+            failed += bool(errors)
+            for error in errors[:10]:
+                print("ERROR", name, error)
+            digest = layer_digest(document)
+            if preset_dir:
+                with (preset_dir / (name + ".json")).open("x", encoding="utf-8") as f:
+                    json.dump(document, f, indent=2, sort_keys=True)
+                    f.write("\n")
+            else:
+                print(json.dumps({"preset": name, "digest": digest,
+                                  "layers": len(document["layers"])}, sort_keys=True))
+        return 0 if not failed else 1
     parser.error("nothing to do")
 
 

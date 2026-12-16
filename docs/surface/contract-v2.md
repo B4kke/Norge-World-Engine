@@ -84,10 +84,23 @@ a working-set measurement.
 blending, wetness, puddles, snow, dirt, wear, aging, moss, season and decals as
 bounded parameters over a material ID. Each layer has an integer seed; the
 canonical digest makes the stack deterministic across tiles, sessions and
-renderers. The validator rejects unknown kinds, missing material references,
-non-numeric or out-of-range parameters, non-integer seeds and renderer-specific
+renderers. Layers may also declare a `blend` mode (`mix`, `multiply`, `overlay`,
+`screen`, `add`), a `space` (`srgb`, `linear`), a unique `id` and a `mask`
+(`source` in geometry/vertex_color/texture/slope/height/ao/curvature/noise,
+optional `channel`, ordered `range` in [0,1]). The validator rejects unknown
+kinds, missing material references, non-numeric or out-of-range parameters,
+non-integer seeds, duplicate ids, invalid masks/blends and renderer-specific
 keys. LUMEN owns the shader realization; SURFACE delivers only the description,
 parameter bounds and fixtures.
+
+Seven validated presets ship as examples: `wet-asphalt`, `snow-roof`,
+`moss-stone`, `worn-facade`, `seasonal-grass`, `snow-ground` and `shop-decal`.
+They reference verified material IDs but describe no specific world object.
+
+```bash
+python3 tools/visual-data/surface_contract.py --preset wet-asphalt
+python3 tools/visual-data/surface_contract.py --presets /tmp/layer-presets
+```
 
 ## Consumer handoff
 

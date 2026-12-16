@@ -113,5 +113,24 @@ class ContractTest(unittest.TestCase):
         self.assertTrue(any("renderer-specific" in e for e in sc.validate_layer_stack(stack)))
 
 
+    def test_layer_presets_validate_and_have_stable_digests(self):
+        self.assertEqual(len(sc.LAYER_PRESETS), 7)
+        for name, document in sc.LAYER_PRESETS.items():
+            self.assertEqual(sc.validate_layer_stack(document), [], name)
+            self.assertEqual(sc.layer_digest(document),
+                             sc.layer_digest(copy.deepcopy(document)), name)
+
+    def test_layer_preset_rejects_invalid_mask_and_blend(self):
+        document = copy.deepcopy(sc.LAYER_PRESETS["wet-asphalt"])
+        document["layers"][0]["blend"] = "invert"
+        document["layers"][1]["mask"] = {"source": "nope", "range": [0.8, 0.2]}
+        document["layers"][2]["id"] = document["layers"][1]["id"]
+        errors = sc.validate_layer_stack(document)
+        self.assertTrue(any("blend mode" in e for e in errors))
+        self.assertTrue(any("mask source" in e for e in errors))
+        self.assertTrue(any("mask range" in e for e in errors))
+        self.assertTrue(any("duplicate id" in e for e in errors))
+
+
 if __name__ == "__main__":
     unittest.main()
