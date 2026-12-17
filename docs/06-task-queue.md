@@ -426,3 +426,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 **NWE-RECON-45 (experiment, CI pending):** P scoped exterior mixed-height veto, O/P focused no-loss gate. Frozen shape hypotheses audited on unclassified LiDAR and paired DOM-DTM separately from classified support; no shape promotion. Inspect actual local conflict distribution and roof-plane/detail components next.
 
 **NWE-RECON-46 (prototype, CI pending):** P remains 8/13 Ramstad, older DOM/LiDAR oppose three photo shape proposals. Native connected planar graph, holdout XY-only assignment, raw per-node residuals, adjacency and unclassified compact components on exact Ramstad inputs. Inspect real graph before polygon/mesh admission. No footprint shift or FKB geometry use.
+
+**NWE-RECON-46 correction:** initial gable contact regression failed; analytic intersection vs spatial contact support now used, same roof residual gates. Verify both continuous and step controls and real run; no geometry claim.

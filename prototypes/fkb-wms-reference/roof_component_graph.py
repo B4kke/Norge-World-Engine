@@ -138,9 +138,28 @@ def component_graph(raw,cell=.24,max_planes=16):
         q=np.array([s[0] for s in samples]);dz=np.array([s[1] for s in samples])
         slope=float(np.linalg.norm(coef[u,1:]-coef[v,1:]))
         p90=float(np.quantile(np.abs(dz),.9));median=float(np.median(dz))
-        typ="possible-continuous-break" if p90<=.35 and slope>.15 else "possible-height-step" if abs(median)>.5 and np.quantile(np.abs(dz-median),.9)<=.35 else "ambiguous-contact"
+        # Contact pairs span finite support bins and need not lie exactly
+        # on the mathematical intersection. Test the analytic intersection
+        # against XY contact support, rather than interpreting the vertical
+        # difference between two extrapolated planes as a step.
+        intersection=None
+        if slope>.15:
+            normal=(coef[u,1:]-coef[v,1:])/slope
+            offset=-(coef[u,0]-coef[v,0])/slope
+            tangent=np.array([-normal[1],normal[0]])
+            gap=np.abs(q@normal-offset)
+            span=q@tangent
+            lo,hi=float(span.min()),float(span.max())
+            distance_p90=float(np.quantile(gap,.9))
+            intersection={"distance_p90_m":distance_p90,"support_span_m":hi-lo,
+                          "line_xy_m":[(normal*offset+tangent*t+origin[:2]).tolist() for t in (lo,hi)],
+                          "xy_budget_m":min(.5,2*cell)}
+        continuous=(intersection is not None and intersection["distance_p90_m"]<=intersection["xy_budget_m"]
+                    and intersection["support_span_m"]>=2*cell)
+        typ="possible-continuous-break" if continuous else "possible-height-step" if abs(median)>.5 and np.quantile(np.abs(dz-median),.9)<=.35 else "ambiguous-contact"
         edges.append({"nodes":[u,v],"kind":typ,"contact_pairs":len(samples),"height_difference_median_m":median,
                       "height_difference_abs_p90_m":p90,"gradient_difference":slope,
+                      "analytic_intersection":intersection,
                       "contact_center_xy_m":(q.mean(axis=0)+origin[:2]).tolist()})
     details=[]
     for node in nodes:

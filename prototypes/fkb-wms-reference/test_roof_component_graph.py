@@ -12,14 +12,15 @@ class GraphTests(unittest.TestCase):
         raw=self.roof()
         r=component_graph(raw)
         self.assertGreaterEqual(len(r.get("nodes",[])),2,r.get("reason"))
-        self.assertTrue(any(e["kind"]=="possible-continuous-break" for e in r["edges"]))
+        self.assertTrue(any(e["kind"]=="possible-continuous-break" for e in r["edges"]),r["edges"])
         self.assertGreater(r["holdout_assigned_fraction"],.9)
         self.assertLess(r["holdout"]["p90_m"],.35)
         self.assertFalse(r["geometry_exported"])
     def test_step_and_contradictory_raw(self):
         raw=self.roof(True)
         r=component_graph(raw)
-        self.assertTrue(any(e["kind"]=="possible-height-step" for e in r.get("edges",[])),r.get("reason"))
+        self.assertTrue(any(e["kind"]=="possible-height-step" for e in r.get("edges",[])),r.get("edges",[]))
+        self.assertFalse(any(e["kind"]=="possible-continuous-break" for e in r.get("edges",[])),r.get("edges",[]))
         bad=raw.copy();bad[:,2]+=2.
         combined=np.vstack((raw,bad))
         result=component_graph(combined)
