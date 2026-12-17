@@ -1485,3 +1485,6 @@ FKB 5.1.1 vocabulary distinguishes roof boundary (Takkant), wall/foundation (Fas
 
 ### Phase 45 scoped exterior conflict
 P only retries O global mixed-height failures. Retains all conflicting exterior return positions, vetoes a used two-sided edge fit if any such return lies within its radius, and preserves all O geometry and interior gates. Shape sensitivity separately reports the already selected photo hypothesis against unclassified LiDAR and DOM-DTM proxies, not semantic building labels. No FKB geometry enters either path.
+
+### Phase 46 component graph prototype
+The native-only experimental graph uses local training planar hypotheses with connected support, spatial holdout assigned by XY (not height), per-region and raw residual checks, and train-only adjacency. Contact types are hypotheses, not surveyed roof breaklines or chimney labels. The own-source support map and JSON do not represent closed roof surfaces. Older source proxies oppose all three photo-favoured unresolved outline hypotheses, so canonical OSM geometry stays unchanged. No WMS-derived coordinates are used.
