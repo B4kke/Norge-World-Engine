@@ -41,7 +41,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Reference comparison unit tests
-        run: python -m unittest discover -s prototypes/fkb-wms-reference -p 'test_*.py' -v
+        run: python -m unittest discover -s prototypes/fkb-wms-reference -p test_ramstad_review.py -v
       - name: Fetch exact prior Ramstad evidence
         run: |
           set -euo pipefail
@@ -55,5 +55,30 @@ jobs:
         with:
           name: ramstad-fkb-reference-review
           path: ${{ runner.temp }}/ramstad-fkb-review
+          retention-days: 7
+          if-no-files-found: warn
+
+  layer-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s prototypes/fkb-wms-reference -p test_layer_audit.py -v
+      - name: Fetch pinned Ramstad evidence
+        run: gh run download 49934374741 --repo "$GITHUB_REPOSITORY" --name focused-building-evidence-ramstad --dir "$RUNNER_TEMP/ramstad-evidence"
+      - name: Audit every relevant FKB map layer
+        run: python prototypes/fkb-wms-reference/layer_audit.py --evidence "$RUNNER_TEMP/ramstad-evidence" --output "$RUNNER_TEMP/fkb-layer-audit"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ramstad-fkb-layer-audit
+          path: ${{ runner.temp }}/fkb-layer-audit
           retention-days: 7
           if-no-files-found: warn

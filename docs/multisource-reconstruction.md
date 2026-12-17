@@ -1479,3 +1479,6 @@ O is an additive retry of N edge failures. Uses native returns up to 1m outside 
 ### Phase 43 native footprint sensitivity
 
 Separate prototype uses verified prior Ramstad evidence and raw release points to compare fixed bounded translation/buffer hypotheses on spatially withheld photo elevated/low support and independent older classified LiDAR. No FKB pixels/coordinates enter the computation; existing FKB reference remains view-only. The result is a shape sensitivity hypothesis, not proof of wall/roof reference or registration. Canonical footprint unchanged.
+
+### Semantic roof reconstruction direction (experiment)
+FKB 5.1.1 vocabulary distinguishes roof boundary (Takkant), wall/foundation (Fasadeliv/Grunnmur), roof breaks (Mønelinje/Taksprang/Bygningslinje), auxiliary lines and attachments (Veranda/TrappBygg/Låvebru). Do not interpret an arbitrary map line as a chimney. Phase 44 enumerates live WMS layer hierarchy/styles and verifies reference responses. The source map stays separate from compiler geometry; no extraction rights assumed. Photo sensitivity 50060924234 has no classified roof-bin LiDAR corroboration in the tested windows; evaluate DOM and unclassified native evidence independently instead of treating missing class as contradiction.
