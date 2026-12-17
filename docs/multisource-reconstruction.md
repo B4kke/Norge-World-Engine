@@ -1491,3 +1491,6 @@ The native-only experimental graph uses local training planar hypotheses with co
 
 ### Phase 47 diagnostic reset
 Observed native photo geometry is a separate deliverable from a closed building shell. Build open surface directly from original return representatives with short supported triangles, preserve raw points and mixed-height barriers. OSM identifies reporting areas only after meshing, historical 2015 clouds remain separate. FKB remains unchanged reference pending permission and per-object date/geometry evidence. PLY coordinate origin is recorded in report.json (EPSG:25832/NN2000). This is not a new runtime format or production decision.
+
+### Phase 48 observed surface patches
+Reuse pinned phase 47 PLY, preserve native triangles, select elevated whole faces within a bounded attribution domain with neighbour and hole exclusions. Report exact footprint intersection area, edge-connected components and open boundaries. Individual PLY and own-source SVG permit direct visual comparison with unmodified live FKB. These are open elevated surfaces, not classified roof or surveyed wall geometry, and no WMS geometry is imported.

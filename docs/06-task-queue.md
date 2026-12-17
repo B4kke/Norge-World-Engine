@@ -432,3 +432,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 **NWE-RECON-47 (P0 diagnostic reset, CI pending):** photo-first raw and open-surface baseline without map clipping or historical veto; separate older clouds, exact provenance. Component graph 99/111 but no new shells. Stop stacking fallback variants until raw/mesh reference reviewed; licensed FKB vector sample and datafangstdato required for semantic constraints. No canonical changes.
 
 **NWE-RECON-47 correction:** synthetic gap/mixed tests passed; reference square exceeded old grid. Expand ingestion lattice for diagnostic only; rerun real PLY export.
+
+**NWE-RECON-48 (prototype, CI pending):** photo-first successful 977541 triangles, 26.3s, five missing shells have 9847 original returns. Extract exact elevated surface faces with DTM and bounded map attribution, compare area/components/open boundaries; PLY and own SVG vs unchanged FKB. No canonical geometry modification. Verify actual patch evidence before closure.
