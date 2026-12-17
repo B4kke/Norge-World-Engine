@@ -1488,3 +1488,6 @@ P only retries O global mixed-height failures. Retains all conflicting exterior 
 
 ### Phase 46 component graph prototype
 The native-only experimental graph uses local training planar hypotheses with connected support, spatial holdout assigned by XY (not height), per-region and raw residual checks, and train-only adjacency. Contact types are hypotheses, not surveyed roof breaklines or chimney labels. The own-source support map and JSON do not represent closed roof surfaces. Older source proxies oppose all three photo-favoured unresolved outline hypotheses, so canonical OSM geometry stays unchanged. No WMS-derived coordinates are used.
+
+### Phase 47 diagnostic reset
+Observed native photo geometry is a separate deliverable from a closed building shell. Build open surface directly from original return representatives with short supported triangles, preserve raw points and mixed-height barriers. OSM identifies reporting areas only after meshing, historical 2015 clouds remain separate. FKB remains unchanged reference pending permission and per-object date/geometry evidence. PLY coordinate origin is recorded in report.json (EPSG:25832/NN2000). This is not a new runtime format or production decision.
