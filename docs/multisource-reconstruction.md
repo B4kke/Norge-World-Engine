@@ -1505,3 +1505,6 @@ The bounded regional follow-up permits independent local planar validation inste
 
 ### Phase 51 additive local support
 Fixed local XY blocks fit only training core observations and audit separate validation/test and edge-band measurements. A triangle may span blocks only when all involved planes agree within .2m and all vertices pass existing .35m residual and .65m support limits. The union with phase50 faces uses exact measured vertex/triangle lineage. Partial observed support increases without claiming independent roof semantics, closed volumes or new canonical geometry.
+
+### Phase 52 measured-face continuation
+Fixed overlapping .8m-spaced, 1.2m-radius local windows fit training returns; validation, heldout and all-window residual checks and separate edge-band audit. Candidate original faces require bounded training proximity, agreement with the local plane, shared-edge connectivity to fixed phase51 faces and compatible aggregate anchor normal. No iterative propagation, inferred triangles or outline changes. Local replay increases partial observed support but visual evidence still contains facade transitions. No geometry or collision admission; same-source validation is not independent surveying.
