@@ -430,3 +430,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 **NWE-RECON-46 correction:** initial gable contact regression failed; analytic intersection vs spatial contact support now used, same roof residual gates. Verify both continuous and step controls and real run; no geometry claim.
 
 **NWE-RECON-47 (P0 diagnostic reset, CI pending):** photo-first raw and open-surface baseline without map clipping or historical veto; separate older clouds, exact provenance. Component graph 99/111 but no new shells. Stop stacking fallback variants until raw/mesh reference reviewed; licensed FKB vector sample and datafangstdato required for semantic constraints. No canonical changes.
+
+**NWE-RECON-47 correction:** synthetic gap/mixed tests passed; reference square exceeded old grid. Expand ingestion lattice for diagnostic only; rerun real PLY export.

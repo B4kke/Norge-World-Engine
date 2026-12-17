@@ -20,8 +20,17 @@ def main():
     if sha!=prior["archive_sha256"]:raise ValueError("release mismatch")
     grid=Grid(**sample["grid"])
     w,s,e,n=square_bbox([xy for f in features.values() for xy in xy_points(f)],margin=8.,minimum=100.)
-    if w<grid.west or e>grid.west+grid.width*grid.cell or n>grid.north or s<grid.north-grid.height*grid.cell:
-        raise ValueError("reference window outside verified grid")
+    # The reference review's square includes context beyond the earlier
+    # reconstruction grid. Expand only the ingestion grid on its original
+    # 0.2 m lattice; the release reader does not extrapolate observations.
+    import math
+    gw=min(grid.west,grid.west+math.floor((w-grid.west)/grid.cell)*grid.cell)
+    gn=max(grid.north,grid.north+math.ceil((n-grid.north)/grid.cell)*grid.cell)
+    ge=max(e,grid.west+grid.width*grid.cell)
+    gs=min(s,grid.north-grid.height*grid.cell)
+    width=math.ceil((ge-gw)/grid.cell);height=math.ceil((gn-gs)/grid.cell)
+    if max(width,height)>3000:raise ValueError("expanded source window budget")
+    grid=Grid(west=gw,north=gn,cell=grid.cell,width=width,height=height)
     output=a.output;output.mkdir(parents=True,exist_ok=True)
     with TemporaryDirectory() as tmp,zipfile.ZipFile(a.archive) as z:
         m,files=extract_release_layers(z,Path(tmp))
