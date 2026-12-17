@@ -416,3 +416,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 **NWE-RECON-40 (experiment, CI pending):** focused Ramstad 63.891 s compiler time, 8/13 unchanged. N three unstable edge estimates, one real .8108m gap. Adaptive local hinge estimator with independent validation and exact failure XY; retain all previous geometry caps. Verify centre/next focused results and compare new edge stages before exterior support experiment.
 
 **NWE-RECON-41 (experiment, CI pending):** O two-sided native exterior edge support only; N/O fast regression. FKB WMS reference capability/map smoke probe separate from compilation. Confirm discovered layers, usage rights and real O evidence. No WMS vectorization or production promotion.
+
+**NWE-RECON-42 (reference experiment, CI pending):** N/O completed 14/53, no loss. Ramstad FKB as-is reference review from pinned actual OSM/edge evidence, exact shared extents, specific building layer requests, no FKB-derived geometry. Inspect reference artifact and clarify rights for downstream use. Current source geometry unchanged.

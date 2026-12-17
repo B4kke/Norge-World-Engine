@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   reference:
     runs-on: ubuntu-latest
@@ -24,5 +25,35 @@ jobs:
         with:
           name: fkb-wms-reference-metadata
           path: ${{ runner.temp }}/fkb-reference
+          retention-days: 7
+          if-no-files-found: warn
+
+  ramstad-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reference comparison unit tests
+        run: python -m unittest discover -s prototypes/fkb-wms-reference -p 'test_*.py' -v
+      - name: Fetch exact prior Ramstad evidence
+        run: |
+          set -euo pipefail
+          gh run view 49934374741 --repo "$GITHUB_REPOSITORY" --json headSha,conclusion > "$RUNNER_TEMP/prior-run.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["headSha"]=="c2ff979af0517b8158123fca361373f7dacb9e21" and r["conclusion"]=="success"' "$RUNNER_TEMP/prior-run.json"
+          gh run download 49934374741 --repo "$GITHUB_REPOSITORY" --name focused-building-evidence-ramstad --dir "$RUNNER_TEMP/ramstad-evidence"
+      - name: Compare Ramstad footprints with live FKB reference
+        run: python prototypes/fkb-wms-reference/ramstad_review.py --evidence "$RUNNER_TEMP/ramstad-evidence" --output "$RUNNER_TEMP/ramstad-fkb-review"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ramstad-fkb-reference-review
+          path: ${{ runner.temp }}/ramstad-fkb-review
           retention-days: 7
           if-no-files-found: warn
