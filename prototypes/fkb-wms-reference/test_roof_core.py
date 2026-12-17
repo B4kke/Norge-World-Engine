@@ -24,4 +24,17 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(selected.tolist(),[[0,1,2]])
         self.assertEqual(r["footprint_projected_coverage"],.5)
         self.assertEqual(r["rejected_faces"],1)
+    def test_partition_step_and_contradictory_core(self):
+        from roof_regions import region_hypotheses
+        x,y=np.meshgrid(np.arange(.1,10,.2),np.arange(.1,8,.2))
+        z=10+np.where(x<5,.4*x,2.8-.3*(x-5))
+        raw=np.c_[x.ravel(),y.ravel(),z.ravel()];poly=box(0,0,10,8)
+        report,_=region_hypotheses(raw,poly)
+        self.assertEqual(report["validated_regions"],2)
+        self.assertAlmostEqual(report["core_validated_fraction"],1.)
+        self.assertLess(report["holdout"]["rmse_m"],1e-6)
+        raw[:,2]+=np.where(np.arange(len(raw))%2,2,-2)
+        report,_=region_hypotheses(raw,poly)
+        self.assertEqual(report["status"],"unresolved")
+        self.assertEqual(report["validated_regions"],0)
 if __name__=="__main__":unittest.main()

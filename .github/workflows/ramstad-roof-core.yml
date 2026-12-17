@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'prototypes/fkb-wms-reference/roof_core.py'
+      - 'prototypes/fkb-wms-reference/roof_regions.py'
       - 'prototypes/fkb-wms-reference/ramstad_roof_core.py'
       - 'prototypes/fkb-wms-reference/test_roof_core.py'
       - '.github/workflows/ramstad-roof-core.yml'

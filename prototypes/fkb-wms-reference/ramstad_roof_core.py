@@ -8,6 +8,7 @@ from ramstad_review import read_evidence
 from photo_surface_patches import read_ply,svg_preview
 from photo_first_surface import write_ply
 from roof_core import core_hypothesis,supported_faces
+from roof_regions import region_hypotheses,region_supported_faces
 
 def digest(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
@@ -44,11 +45,22 @@ def main():
             (a.output/(name+"-before.svg")).write_text(svg_preview(v,t,poly,oblique=True))
             (a.output/(name+"-after.svg")).write_text(svg_preview(v,sel,poly,oblique=True))
             row["ply_sha256"]=digest(out)
+        regions,_=region_hypotheses(raw,poly)
+        region_sel,region_stats=region_supported_faces(v,t,poly,regions)
+        row["region_analysis"]={**regions,"supported_faces":region_stats}
+        if len(region_sel):
+            name=ident.rsplit(":",1)[-1];used=np.unique(region_sel.ravel());remap=np.full(len(v),-1,int);remap[used]=np.arange(len(used))
+            out=a.output/(name+"-region-supported-open.ply")
+            write_ply(out,v[used],remap[region_sel],np.zeros(3))
+            (a.output/(name+"-regions.svg")).write_text(svg_preview(v,region_sel,poly,oblique=True))
+            row["region_analysis"]["ply_sha256"]=digest(out)
         rows.append(row);print("ROOF_CORE",json.dumps(row,allow_nan=False),flush=True)
     report={"authority":"local-coordinate-diagnostic-only","geometry_admitted":False,
             "origin_xyz_epsg25832_nn2000":origin.tolist(),"archive_sha256":prior["archive_sha256"],
             "photo_source_sha256":digest(source),"buildings":rows,"seconds":time.perf_counter()-start}
     (a.output/"report.json").write_text(json.dumps(report,indent=2,allow_nan=False)+"\n")
     print("ROOF_CORE_SUMMARY",json.dumps({"seconds":report["seconds"],"validated":sum(r["status"]=="validated-core-hypothesis" for r in rows),
-          "previously_unresolved_validated":sum(r["status"]=="validated-core-hypothesis" and not r["previous_exported"] for r in rows)}),flush=True)
+          "previously_unresolved_validated":sum(r["status"]=="validated-core-hypothesis" and not r["previous_exported"] for r in rows),
+          "unresolved_with_validated_regions":sum(r["region_analysis"]["status"]=="partial-validated-regions" and not r["previous_exported"] for r in rows),
+          "unresolved_validated_regions":sum(r["region_analysis"].get("validated_regions",0) for r in rows if not r["previous_exported"])}),flush=True)
 if __name__=="__main__":main()

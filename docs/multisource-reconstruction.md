@@ -1500,3 +1500,5 @@ The largest edge-connected surface patch is kept unchanged, projected onto sampl
 
 ### Phase 50 local roof-core experiment
 A fixed 0.8m inward map-domain erosion separates interior validation from ambiguous boundary observations; it is not a wall offset or roof boundary. Robust plane/continuous asymmetric gable hypotheses are selected on spatial training/validation only, and frozen against heldout raw core and per-side residuals. All remaining raw discrepancies are reported. Original patch triangles are selected only if all their vertices agree within .35m with the frozen model; no inferred fill or wall. Local Ramstad replay validated one of five missing cores, not five roofs. This prototype is not admitted to the compiler or collision.
+
+The bounded regional follow-up permits independent local planar validation instead of whole-core rejection. It uses train/validation split selection and test-only final residuals, per-region spatial block audits, and preserves only faces wholly supported by one validated region; faces crossing partitions are not inferred. Partial support is not building completeness, and the original patches are retained.
