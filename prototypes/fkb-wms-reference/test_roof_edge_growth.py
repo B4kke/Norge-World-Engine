@@ -24,4 +24,14 @@ class GrowthTests(unittest.TestCase):
         self.assertGreater(r['added_faces'],0);self.assertFalse((new & (v[t,0]>=4).any(axis=1)).any())
     def test_no_anchor(self):
         v,t,old=self.sample();new,r=grow(v,v,t,box(0,0,8,6),np.zeros_like(old));self.assertFalse(new.any())
+
+    def test_every_window_has_outcome(self):
+        v,t,old=self.sample()
+        _,r=grow(v,v,t,box(0,0,8,6),old)
+        centers=np.unique(np.floor((v[:,:2]-[4,3])/.8),axis=0)
+        self.assertEqual(len(r['windows']),len(centers))
+        self.assertTrue(any(w['status']=='insufficient-anchors' for w in r['windows']))
+        self.assertEqual(sum(w['added_faces'] for w in r['windows']),r['added_faces'])
+        self.assertNotIn('holdout',str(r))
+
 if __name__=='__main__':unittest.main()

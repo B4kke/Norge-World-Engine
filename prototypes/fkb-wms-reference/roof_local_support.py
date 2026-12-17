@@ -25,26 +25,37 @@ def local_support(raw,v,t,poly,*,cell=.2,block=1.6):
     origin=np.array(poly.centroid.coords[0]);xy=raw[:,:2]-origin
     core=distance(points(raw[:,:2]),poly.boundary)>=.8
     keys=np.floor(xy/cell+1e-8).astype(int);fold=(keys[:,0]+2*keys[:,1])%7
-    # Fit and select with training/validation; final test Z is never used in fitting.
-    train=core&(fold>1);val=core&(fold==1);test=core&(fold==0)
+    # Both non-training folds participate in acceptance.
+    train=core&(fold>1);val=core&(fold==1);accept=core&(fold==0)
     bkeys=np.floor(xy/block).astype(int);nodes={};reports=[]
     for key in np.unique(bkeys[core],axis=0):
         center=(key+.5)*block
         region=(bkeys==key).all(axis=1)
         # Fixed square support, extending half a block outside the cell.
         near=(np.abs(xy-center)<=block).all(axis=1)&train
-        if near.sum()<16:continue
+        attempt=dict(block=key.tolist(),center_xy=center.tolist(),training_points=int(near.sum()))
+        reports.append(attempt)
+        if near.sum()<16:
+            attempt['status']='insufficient-training'
+            continue
         a=np.c_[np.ones(len(raw)),xy-center]
         c=fit(a[near],raw[near,2])
-        if c is None:continue
+        if c is None:
+            attempt['status']='fit-failed'
+            continue
         res=raw[:,2]-a@c
-        vm=metric(res[region&val]);tm=metric(res[region&test]);cm=metric(res[region&core])
-        if not passes(vm,4) or not passes(tm,4) or not passes(cm,12):continue
-        # Edge-band evidence was entirely withheld from fitting and selection.
+        vm=metric(res[region&val])
+        am=metric(res[region&accept])
+        cm=metric(res[region&core])
+        attempt.update(coefficients=c.tolist(),validation=vm,acceptance=am,core=cm)
+        if not passes(vm,4) or not passes(am,4) or not passes(cm,12):
+            attempt['status']='core-rejected'
+            continue
+        # Edge residuals gate edge vertices even when the core passes.
         em=metric(res[region&~core]);edge_ok=passes(em,8)
         trxy=xy[near];tree=cKDTree(trxy)
         key=tuple(map(int,key));nodes[key]=(center,c,tree,edge_ok)
-        reports.append({'block':list(key),'center_xy':center.tolist(),'coefficients':c.tolist(),'validation':vm,'holdout':tm,'core':cm,'edge_holdout':em,'edge_supported':edge_ok})
+        attempt.update(status='accepted',edge_acceptance=em,edge_supported=edge_ok)
     # Assign by XY only, require each vertex to agree with its own block and
     # any other block touched by the triangle. Never bridge a height step.
     vx=v[:,:2]-origin;vk=np.floor(vx/block).astype(int)
@@ -68,7 +79,7 @@ def local_support(raw,v,t,poly,*,cell=.2,block=1.6):
             predictions.append(z)
         if keep[i] and np.max(np.ptp(predictions,axis=0))>.2:keep[i]=False
     sel=t[keep];coverage=float(area(intersection(polygons(v[sel,:2]),poly)).sum()/poly.area)
-    return keep,{'status':'partial-local-support','geometry_admitted':False,'blocks':reports,'validated_blocks':len(nodes),'faces':int(keep.sum()),'coverage':coverage,'block_m':block,'cell_m':cell}
+    return keep,{'status':'partial-local-support','geometry_admitted':False,'evidence':'same-source-selection','blocks':reports,'validated_blocks':len(nodes),'faces':int(keep.sum()),'coverage':coverage,'block_m':block,'cell_m':cell}
 
 def previous_face_mask(v,t,old_v,old_t):
     """Exact old face lineage; reject any unrecognized previous face."""

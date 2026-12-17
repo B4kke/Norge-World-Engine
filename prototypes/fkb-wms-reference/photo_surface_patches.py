@@ -32,6 +32,16 @@ def read_ply(path,origin,*,max_vertices=1_500_000,max_faces=3_000_000):
         if not np.isfinite(v).all() or np.any(t<0) or np.any(t>=nv):raise ValueError("invalid geometry")
     return v,t
 
+def photo_grid(bounds):
+    """Use the complete photo extent for both extraction and closure."""
+    from nwe_compiler.reconstruction_grid import Grid
+    w,s,e,n=bounds
+    cell=.2
+    grid=Grid(west=w,north=n,cell=cell,width=int(np.ceil((e-w)/cell)),height=int(np.ceil((n-s)/cell)))
+    if max(grid.shape)>3000:
+        raise ValueError("grid budget")
+    return grid
+
 def terrain_at(vertices,grid,ground):
     if ground.shape!=grid.shape:raise ValueError("unaligned ground")
     col=np.floor((vertices[:,0]-grid.west)/grid.cell).astype(int)
@@ -52,6 +62,18 @@ def face_components(t):
     graph=coo_matrix((np.ones(2*len(a),bool),(np.r_[a,b],np.r_[b,a])),shape=(len(t),len(t))).tocsr()
     _,labels=connected_components(graph,directed=False)
     return labels,edges[starts[counts==1]],int(len(starts))
+
+def missing_support(raw,relative,poly,v,t):
+    """Audit original returns in uncovered footprint area, without changing selection."""
+    from shapely import contains_xy,union_all
+    inside=contains_xy(poly,raw[:,0],raw[:,1])
+    xy=raw[inside,:2]
+    missing=poly.difference(union_all(polygons(v[t,:2]))) if len(t) else poly
+    h=relative[inside][contains_xy(missing,xy[:,0],xy[:,1])]
+    finite=h[np.isfinite(h)]
+    return dict(area_m2=float(missing.area),returns=len(h),unknown=len(h)-len(finite),
+                at_or_below_1_8m=int((finite<=1.8).sum()),
+                median_height_m=float(np.median(finite)) if len(finite) else None)
 
 def extract_patch(v,t,relative,poly,neighbours=(),margin=.8):
     if not isinstance(poly,Polygon) or not poly.is_valid or poly.is_empty:raise ValueError("invalid map attribution polygon")
@@ -76,13 +98,23 @@ def extract_patch(v,t,relative,poly,neighbours=(),margin=.8):
     from shapely import covers
     geom=polygons(v[tri,:2])
     covered=covers(domain.buffer(eps),geom)
+    # Account for missing area before selecting faces. Keep missing terrain
+    # distinct from finite samples outside the elevation range.
+    candidate_core=area(intersection(geom,poly))
+    known=np.isfinite(z).all(axis=1)
+    rejected_area={
+        "outside_attribution":float(candidate_core[~covered].sum()),
+        "unknown_terrain":float(candidate_core[covered&~known].sum()),
+        "outside_height_range":float(candidate_core[covered&known&~high].sum()),
+        "without_candidate":max(0.,float(poly.area-candidate_core.sum())),
+    }
     selected=high&covered
     face_ids=face_ids[selected];tri=tri[selected];geom=geom[selected]
-    if not len(tri):return np.empty((0,3)),np.empty((0,3),int),{"status":"no-elevated-patch","faces":0},face_ids
+    if not len(tri):return np.empty((0,3)),np.empty((0,3),int),{"status":"no-elevated-patch","faces":0,"rejected_core_m2":rejected_area},face_ids
     # Delaunay source is single-valued in XY: triangle interiors are
     # disjoint. Sum exact intersections rather than counting centres.
     a=np.asarray(area(geom),float)
-    core=np.asarray(area(intersection(geom,poly)),float)
+    core=candidate_core[selected]
     labels,boundary,edge_count=face_components(tri)
     comp_area=np.bincount(labels,weights=core)
     counts=np.bincount(labels)
@@ -98,7 +130,7 @@ def extract_patch(v,t,relative,poly,neighbours=(),margin=.8):
             "largest_component_core_coverage":float(comp_area.max()/poly.area),
             "exterior_projected_area_m2":float((a-core).sum()),"projected_area_m2":float(a.sum()),
             "open_boundary_edges":len(boundary),"open_boundary_length_m":perimeter,
-            "source_face_candidates":len(selected),"rejected_non_elevated_or_unknown":int((covered&~high).sum()),
+            "rejected_core_m2":rejected_area,"source_face_candidates":len(selected),"rejected_non_elevated_or_unknown":int((covered&~high).sum()),
             "closed_shell":False,"margin_m":margin}
     return v[used],remap[tri],report,face_ids
 

@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'prototypes/fkb-wms-reference/photo_patch_closure.py'
+      - 'prototypes/fkb-wms-reference/photo_surface_patches.py'
       - 'prototypes/fkb-wms-reference/ramstad_photo_closure.py'
       - 'prototypes/fkb-wms-reference/test_photo_patch_closure.py'
       - '.github/workflows/ramstad-photo-patch-closure.yml'
@@ -41,8 +42,11 @@ jobs:
           gh run view 50087196569 --repo "$GITHUB_REPOSITORY" --json headSha,conclusion > "$RUNNER_TEMP/patch-run.json"
           python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["headSha"]=="12441ad7e06e19bf5f427092a414d391967b93d9" and r["conclusion"]=="success"' "$RUNNER_TEMP/patch-run.json"
           gh run download 50087196569 --repo "$GITHUB_REPOSITORY" --name ramstad-photo-patch-evidence --dir "$RUNNER_TEMP/patches"
+          gh run view 50073897748 --repo "$GITHUB_REPOSITORY" --json headSha,conclusion > "$RUNNER_TEMP/photo-run.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["headSha"]=="b71b668d322999ac4a6b1ac6609cf04267f81dfa" and r["conclusion"]=="success"' "$RUNNER_TEMP/photo-run.json"
+          gh run download 50073897748 --repo "$GITHUB_REPOSITORY" --name ramstad-photo-first-evidence --dir "$RUNNER_TEMP/photo"
       - name: Close observed top against terrain with explicit inferred walls
-        run: python prototypes/fkb-wms-reference/ramstad_photo_closure.py --evidence "$RUNNER_TEMP/ramstad-evidence" --archive "$RUNNER_TEMP/releases/ramstad-kartverket-1km.zip" --patches "$RUNNER_TEMP/patches" --output "$RUNNER_TEMP/closure-evidence"
+        run: python prototypes/fkb-wms-reference/ramstad_photo_closure.py --evidence "$RUNNER_TEMP/ramstad-evidence" --archive "$RUNNER_TEMP/releases/ramstad-kartverket-1km.zip" --photo-first "$RUNNER_TEMP/photo" --patches "$RUNNER_TEMP/patches" --output "$RUNNER_TEMP/closure-evidence"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

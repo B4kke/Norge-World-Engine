@@ -1504,7 +1504,71 @@ A fixed 0.8m inward map-domain erosion separates interior validation from ambigu
 The bounded regional follow-up permits independent local planar validation instead of whole-core rejection. It uses train/validation split selection and test-only final residuals, per-region spatial block audits, and preserves only faces wholly supported by one validated region; faces crossing partitions are not inferred. Partial support is not building completeness, and the original patches are retained.
 
 ### Phase 51 additive local support
-Fixed local XY blocks fit only training core observations and audit separate validation/test and edge-band measurements. A triangle may span blocks only when all involved planes agree within .2m and all vertices pass existing .35m residual and .65m support limits. The union with phase50 faces uses exact measured vertex/triangle lineage. Partial observed support increases without claiming independent roof semantics, closed volumes or new canonical geometry.
+Fixed local XY blocks fit only training core observations and use validation, acceptance and edge-band measurements for selection. A triangle may span blocks only when all involved planes agree within .2m and all vertices pass existing .35m residual and .65m support limits. The union with phase50 faces uses exact measured vertex/triangle lineage. Partial observed support increases without claiming independent roof semantics, closed volumes or new canonical geometry.
 
 ### Phase 52 measured-face continuation
-Fixed overlapping .8m-spaced, 1.2m-radius local windows fit training returns; validation, heldout and all-window residual checks and separate edge-band audit. Candidate original faces require bounded training proximity, agreement with the local plane, shared-edge connectivity to fixed phase51 faces and compatible aggregate anchor normal. No iterative propagation, inferred triangles or outline changes. Local replay increases partial observed support but visual evidence still contains facade transitions. No geometry or collision admission; same-source validation is not independent surveying.
+Fixed overlapping .8m-spaced, 1.2m-radius local windows fit training returns; validation, acceptance and all-window residual checks and separate edge-band audit. Candidate original faces require bounded training proximity, agreement with the local plane, shared-edge connectivity to fixed phase51 faces and compatible aggregate anchor normal. No iterative propagation, inferred triangles or outline changes. Local replay increases partial observed support but visual evidence still contains facade transitions. No geometry or collision admission; same-source validation is not independent surveying.
+
+### Ramstad diagnostic replay from b9abef7
+
+Extraction and closure share the 20 cm grid from the phase 47 bounds in EPSG:25832, NN2000. The closure CLI now requires `--photo-first` pointing to the same artifact as extraction. The new patch report records the grid and finite cell count. For older patches the verified photo input supplies the bounds. Moving the patch extent no longer shifts terrain sampling.
+
+Where a vertical extrusion would share a single edge between two walls on each side of a pinch, keep the largest projected edge-connected fan at that vertex. Recheck connectivity and repeat within eight passes. Record excluded zero-based source face indices and projected area. Reapply the 85% floor, manifold and volume checks to the subset. Preserve the complete input PLY. Trimmed shells remain diagnostic even when a gap now opens to the exterior.
+
+Local replay used runs 49934374741, 50073897748 and 50087196569 and the matching Kartverket release. Compared with 50167808491, closure went from 5/13 to 11/13. One recovery came from terrain alignment and five from pinch handling. Four of the five previously unexported buildings now close with 17 triangles excluded across those four. None qualify for building review. Both 1006506069 and 488144987 fail dominant area coverage. For the latter, 570 of 613 original returns in the uncovered 30.30 m² lie at or below 1.8 m above the DTM. The observation alone cannot distinguish map extent, acquisition date or building use.
+
+Phases 51 and 52 now report every attempted block/window with status. The acceptance and edge acceptance residuals affect selection. They measure same-source agreement only. All five phase 52 output PLY hashes match run 50167808552.
+
+### Native Ramstad cross-check, 2026-12-18
+
+Run from prototypes/fkb-wms-reference with the compiler installed. The local evidence directory is the unpacked focused-building-evidence-ramstad artifact from 49934374741.
+
+```sh
+python ramstad_native.py --root "$KARTVERKET_LOCAL" --archives "$ORDER_ZIP_DIRECTORY" \
+  --evidence "$EVIDENCE" --address "$RAMSTAD/geodata/vector/building_footprints.json" \
+  --output "$OUTPUT"
+```
+
+The 161 m PR sample and 215 m address sample are distinct. The latter includes seven complete local OSM outlines around [Åsvegen 159](https://ws.geonorge.no/adresser/v1/sok?kommunenummer=3238&adressenavn=%C3%85svegen&nummer=159&utkoordsys=25832). North up, EPSG:25832, NN2000 per project metadata, metres. The diagnostic PLY uses east, north, up from the JSON origin. HTML requests live FKB Bygning WMS at matching bounds. Map content is neither stored nor traced. The northwestern small OSM outline beside the large northern building at the address needs reconciliation against FKB before counting reference buildings.
+
+The five order directories were checked against 4,068 ZIP data members. Selection uses indexed bounds, size and CRC checks before decoding, SHA-256 per selected member. A second overlapping tile of one layer requires a seam policy. Zero padding is masked only for these positive-elevation NDH windows. Local project 5997 in order 1876031 adds 101,761 and 180,625 usable points respectively, missing from the earlier release clip. All eight layers have samples inside every PR footprint. At the address, 417 has empty rasters and no overlapping laser tile. Orders outside the bounds supply no measurements.
+
+5679 drives local triangulation and roof fitting, 416 DTM supplies terrain. Primary triangles are retained in a separate agreement mesh when their centroid height agrees within 35 cm with 5997 and at least one paired DOM and LiDAR project (416 or 417). Both historical observations must exceed their own terrain by 1.8 m. Point matching uses nearest XY within 45 cm. This is a conservative diagnostic influenced by time, density and slope. It cannot prove correctness. The closed volume audit is separate from this mask. Ground and walls remain inferred.
+
+Local replay of 13 + 7 footprints produced 11 + 7 diagnostic closures, 4 + 0 full-footprint model fits and 8 + 5 separate interior fits (fixed 0.8 m inset). Three full fits have some externally supported continuation inside the 0.8 m search margin. There is no measured wall line. Zero compact upstands passed. Low platform screening found one candidate per site (at least 16 connected 25 cm cells, 35–180 cm above terrain, height range at most 25 cm, both photo sources within 35 cm). The screening does not establish terraces or absence of chimneys. For 488144987 the locally recomputed gap has 201/231 and 204/223 elevated historical returns versus 41/612 and 32/120 photo returns. Avoid historical filling until the discrepancy is resolved. No runtime admission or centre expansion.
+
+### Isolated envelope trial R7, 2026-12-18
+
+Run with the same verified inputs as the native cross-check, using a new output directory. Blender 4.5.17 was used locally. These files are diagnostic only.
+
+```sh
+python ramstad_trial.py --root "$KARTVERKET_LOCAL" --archives "$ORDER_ZIP_DIRECTORY" \
+  --evidence "$EVIDENCE" --address "$RAMSTAD/geodata/vector/building_footprints.json" \
+  --output "$TRIAL"
+blender -b -t 4 --factory-startup -P render_ramstad_envelopes.py -- "$TRIAL"
+python ramstad_trial_report.py "$TRIAL"
+```
+
+The mapped boundary is a wall proxy. Roof continuation outside it stays in the separate native report. Fit 5679 on six of seven spatial folds using 40 cm cells in absolute EPSG:25832. Test 0.5 m and 0.8 m interior models on training data. LiDAR 416 proposes ridge fits along bounding rectangle axes, refitted to 5679 and checked on both slopes. Thus 416 is used in selection. Other source agreement remains diagnostic. Local moving planes may extrapolate up to 1 m from supported anchors, analytic models up to 1.25 m from a matching return. These are inferred surfaces with no authority over canonical geometry. Report the complete source agreement including low returns. Reject missing coverage at the existing 85% floor. Score only the retained top after closure. The spatial fold is withheld from fitting but has informed development. It is not a blind test of generalization.
+
+R7, 13 + 7 buildings. Twelve + seven serialized shells passed roundtrip edge, winding and volume checks and a separate Trimesh check. OSM 488144987 remained below the coverage floor. 1006506065 and 1006506266 retain interior voids. As a diagnostic criterion, require no interior void, at least 90% of the evaluation points within 35 cm including misses in the denominator, and RMSE at most 35 cm on predicted points. Nine + two meet this on points above 1.8 m AGL. Five + zero meet it on all points. This is a measurement of agreement with 5679, not a count of correct buildings. Short ridge artifacts, irregular surfaces and missing roof details remain visible. Neither material nor collision nor runtime admission is authorized by these metrics.
+
+### R7 edge audit and FKB WMS review, 2026-12-18
+
+Run `ramstad_edge_audit.py` with the same source arguments as `ramstad_trial.py`, passing `--trial` for the completed R7 folder and `--output` for a separate review directory. Open its index.html. Left shows the live WMS layer at the right panel's exact north-up EPSG:25832 bounds. A click opens one GetFeatureInfo response directly from the provider. No map image or identify values are persisted. The right panel shades the retained PLY top and marks 5679 evaluation residuals above 35 cm. STRtree lookup and plane interpolation use only serialized faces. Holes stay missing. The trial's 0.8 m inset defines edge versus core. Elevation uses 416 DTM and a 1.8 m threshold. All points remain in the denominator.
+
+The 19 exported candidates contain 8,835 evaluation points. Of 2,045 edge points, 81.7% are within 35 cm versus 93.7% of 6,790 core points. For hits only, pooled RMSE is 1.45 m and 0.22 m respectively. Edge residuals account for 92.9% of the sum of squared errors, low edge returns alone 63.8%. Missing hits total 22. The failed candidate 488144987 has no R7 surface and stays outside those statistics. These are point-weighted same-project results. They do not measure building accuracy.
+
+1006506266 alone contributes 47.9% of the squared errors. Its single straight ridge baseline fits one independent pitch per side along the oriented bounding box using robust interior training points only. On the same 3,352 photo evaluation points it covers 58.7% within 35 cm versus 91.3% for R7. This rejects a global two-plane replacement. The next experiment should partition connected planar sections, explicitly label uncertain facade, low and roof observations, solve discontinuous height steps separately from continuous ridges and evaluate edge displacement as well as height. Keep lower points, holes and disagreement visible. Report each building and each epoch separately.
+
+[FKB WMS metadata](https://kartkatalog.geonorge.no/no/metadata/84178e68-f40d-4bb4-b9f6-9bfdee2bcc7a) and [Kartverket service terms](https://www.kartverket.no/api-og-data/vilkar-for-bruk) distinguish map display from additional use of Geovekst content. The 55 named layers include groups. The legend for bygningsavgrensning lists Takkant, Mønelinje, Taksprang, Veranda, Takoverbyggkant, Bygningslinje, Grunnmur, Låvebru and Trappbygg. Use the live map to review hypotheses. For machine constraints use a rights-cleared vector delivery with object types, date, Z semantics and accuracy. Never label the combined tower/tank/silo/pipe point symbol a domestic chimney by default.
+
+Review order after buildings: veg and vegavgrensning for kerbs, parking and pedestrian separation, bygnanlegglinje and bygnanleggomrade for fences, steps and retaining structures, ledning_punkt and ledning_linje for poles and wires, naturinfo for hedges and avenues, vannkontur for streams and ditches, arealbruk for land-use context. Legends do not guarantee local registration. The centre 500 m map check showed road and structure features but the combined utility and nature view was blank at the tested scale. No centre geometry was generated.
+
+### Area comparison and independent edge profiles, 2026-12-18
+
+The R7 edge audit command above also produces two local north-up area views. Choose a source in the review and combine themes in the fieldset. All 19 named sublayers must advertise EPSG:25832 and query support in the live capabilities inventory. The client displays server-composed maps directly and opens point queries on demand. It does not trace pixels or store WMS responses as assets. The local 25 cm cells show DTM hillshade or height above terrain (417 for 417, 416 otherwise). Laser and photo cells retain the highest valid point with no gap filling. Grey marks missing values. Source digests, counts, bounds and the capabilities digest are in audit.json.
+
+For each exterior edge at least 2 m long, sample at 1 m intervals starting 1 m from a corner, keeping at least 1 m to the next corner. Test a 1.2 m wide strip extending 2 m each way. Exclude the reserved 5679 evaluation cells. Require a persistent drop of at least 1.8 m between outer bands, a unique split within 1 m of the mapped line, a local drop of at least 1 m and no more than 45 cm between bracketing observations. Accept a diagnostic point only where at least one laser and one photo profile agree and the total spread is at most 35 cm. Offsets are signed outward relative to OSM. Overlapping strips are correlated. Vegetation and different acquisition dates remain confounders.
+
+70 of 735 sections on 15 of 20 buildings had dual support. Six were more than 35 cm outside the OSM line and four more than 35 cm inside. The median offset of supported sections was +0.038 m. Neither the mapped line nor the drop establishes a wall location. No uniform roof extension, change to R7, or promotion follows from this check.

@@ -1,6 +1,6 @@
 """Experimental terrain-closed observed surface, not surveyed building walls.
 
-Preserve the largest connected observed patch exactly. Unmapped interior holes
+Retain exact source triangles. Report any exclusions at pinched boundaries. Unmapped interior holes
 remain explicit vertical voids in the diagnostic volume, never silently capped.
 Only a simple single-boundary surface can qualify for further building review.
 """
@@ -16,6 +16,30 @@ def edge_audit(t):
     sign=np.where(e[:,0]<e[:,1],1,-1)
     balance=np.bincount(inv,weights=sign,minlength=len(unique))
     return unique,counts,balance,e[counts[inv]==1]
+
+def trim_pinches(t, core, projected):
+    """Keep one edge-connected fan per pinch, without adding or moving vertices."""
+    active=np.arange(len(t))
+    for _ in range(8):
+        current=t[active]
+        labels,boundary,_=face_components(current)
+        if labels.max()>0:
+            main=np.argmax(np.bincount(labels,weights=core[active]))
+            active=active[labels==main]
+            continue
+        pinches=np.flatnonzero(np.bincount(boundary.ravel())>2)
+        if not len(pinches):
+            return active
+        keep=np.ones(len(current),bool)
+        for vertex in pinches:
+            incident=np.flatnonzero((current==vertex).any(axis=1))
+            fans,_,_=face_components(current[incident])
+            scores=np.bincount(fans,weights=projected[active[incident]])
+            keep[incident[fans!=np.argmax(scores)]]=False
+        if not keep.any() or keep.all():
+            break
+        active=active[keep]
+    return None
 
 def close_patch(v,t,ground,footprint,*,min_coverage=.85):
     """No fit, no fill, no roof movement. Ground sampled at every roof vertex."""
@@ -64,7 +88,20 @@ def close_patch(v,t,ground,footprint,*,min_coverage=.85):
     # Each boundary vertex must have one entering and one leaving edge.
     if not len(boundary):return reject("no-open-boundary")
     incoming=np.bincount(boundary[:,1],minlength=n);outgoing=np.bincount(boundary[:,0],minlength=n)
-    if np.any(incoming!=outgoing) or np.any(incoming>1):return reject("pinched-boundary")
+    if np.any(incoming!=outgoing):return reject("unbalanced-boundary")
+    if np.any(incoming>1):
+        active=trim_pinches(t,core[take],np.abs(cross)/2)
+        if active is None:return reject("pinched-boundary")
+        excluded=np.ones(len(t),bool)
+        excluded[active]=False
+        # Re-run all gates on the subset. No welding, gap filling or lower coverage floor.
+        verts,faces,result=close_patch(top,t[active],g,footprint,min_coverage=min_coverage)
+        result.update(input_faces=len(take),separate_component_faces=int((~take).sum()),
+                      original_core_coverage=coverage,original_reason="pinched-boundary",
+                      excluded_source_faces=np.flatnonzero(take)[excluded].tolist(),
+                      excluded_projected_m2=float(np.abs(cross[excluded]).sum()/2),
+                      building_review_eligible=False,review_reason="trimmed-pinched-boundary")
+        return verts,faces,result
     bottom=top.copy();bottom[:,2]=g
     verts=np.vstack((top,bottom))
     a,b=boundary.T

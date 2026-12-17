@@ -36,7 +36,7 @@ def passes(m,n):return m is not None and m['n']>=n and m['rmse_m']<=.35 and m['p
 def grow(raw,v,t,poly,old,*,cell=.2,spacing=.8,radius=1.2):
     """Fixed overlapping windows, measured face continuity, no semantic roof claim.
 
-    New windows use all raw in the footprint including boundary band. Test
+    New windows use all raw in the footprint including boundary band. Acceptance
     values are never used to fit or define candidate windows, only admission.
     Same-source folds have been used in earlier development, so these are
     not a blind survey test.
@@ -49,7 +49,7 @@ def grow(raw,v,t,poly,old,*,cell=.2,spacing=.8,radius=1.2):
     if not 40<=len(raw)<=25000 or not len(t):return old.copy(),{'status':'budget-or-empty','windows':[],'added_faces':0,'edge_added_faces':0}
     origin=np.array(poly.centroid.coords[0]);xy=raw[:,:2]-origin;vx=v[:,:2]-origin
     key=np.floor(xy/cell+1e-8).astype(int);fold=(key[:,0]+2*key[:,1])%7
-    train=fold>1;val=fold==1;test=fold==0
+    train=fold>1;val=fold==1;accept=fold==0
     edge=distance(points(raw[:,:2]),poly.boundary)<.8
     tr=cKDTree(xy);ft=cKDTree(vx[t].mean(axis=1));graph=adjacency(t)
     # Anchors always come from the original prior mask, not newly added faces.
@@ -59,33 +59,60 @@ def grow(raw,v,t,poly,old,*,cell=.2,spacing=.8,radius=1.2):
     inside_v=contains_xy(poly,v[:,0],v[:,1]);edge_v=distance(points(v[:,:2]),poly.boundary)<.8
     for center in centers:
         ii=np.asarray(tr.query_ball_point(center,radius),int)
-        if len(ii)<28:continue
+        attempt=dict(center_local_xy_m=center.tolist(),points=len(ii),added_faces=0,edge_added_faces=0)
+        windows.append(attempt)
+        if len(ii)<28:
+            attempt['status']='insufficient-points'
+            continue
         a=np.c_[np.ones(len(ii)),xy[ii]-center];z=raw[ii,2]
         c=fit(a[train[ii]],z[train[ii]])
-        if c is None:continue
-        res=z-a@c;vm=metric(res[val[ii]]);tm=metric(res[test[ii]]);cm=metric(res)
-        if not passes(vm,4) or not passes(tm,4) or not passes(cm,28):continue
-        edge_test=metric(res[test[ii]&edge[ii]]);edge_ok=passes(edge_test,4)
+        if c is None:
+            attempt['status']='fit-failed'
+            continue
+        res=z-a@c
+        vm=metric(res[val[ii]])
+        am=metric(res[accept[ii]])
+        cm=metric(res)
+        attempt.update(coef=c.tolist(),validation=vm,acceptance=am,all=cm)
+        if not passes(vm,4) or not passes(am,4) or not passes(cm,28):
+            attempt['status']='residual-rejected'
+            continue
+        edge_metric=metric(res[accept[ii]&edge[ii]])
+        edge_ok=passes(edge_metric,4)
+        attempt.update(edge_acceptance=edge_metric,edge_supported=edge_ok)
         cand=np.asarray(ft.query_ball_point(center,radius),int)
-        if not len(cand):continue
+        if not len(cand):
+            attempt['status']='no-faces'
+            continue
         ids=t[cand];q=vx[ids];dist=np.linalg.norm(q-center,axis=2)
         pred=c[0]+(q-center)@c[1:]
         tree=cKDTree(xy[ii[train[ii]]]);support=tree.query(q.reshape(-1,2))[0].reshape(-1,3)
         ok=(dist<=radius).all(axis=1)&(abs(v[ids,2]-pred)<=.35).all(axis=1)&(support<=.5).all(axis=1)&inside_v[ids].all(axis=1)
         if not edge_ok:ok &= ~edge_v[ids].any(axis=1)
         cand=cand[ok]
-        if len(cand)<3 or not old[cand].any():continue
+        if len(cand)<3:
+            attempt['status']='insufficient-candidates'
+            continue
         anchors=cand[old[cand]]
-        if len(anchors)<3:continue
+        if len(anchors)<3:
+            attempt['status']='insufficient-anchors'
+            continue
         p=source_tri[anchors];normal=np.cross(p[:,1]-p[:,0],p[:,2]-p[:,0]);normal*=np.where(normal[:,2:3]<0,-1,1)
         norm=normal.sum(axis=0)
-        if norm[2]<=1e-10:continue
+        if norm[2]<=1e-10:
+            attempt['status']='degenerate-normal'
+            continue
         slope=-norm[:2]/norm[2]
-        if np.linalg.norm(slope-c[1:])>.35:continue
+        if np.linalg.norm(slope-c[1:])>.35:
+            attempt['status']='slope-conflict'
+            continue
         _,labels=connected_components(graph[cand][:,cand],directed=False)
         connected=np.isin(labels,np.unique(labels[old[cand]]));accepted=cand[connected]
         new=accepted[~out[accepted]]
-        if not len(new):continue
+        if not len(new):
+            attempt['status']='no-new-faces'
+            continue
         out[accepted]=True
-        windows.append({'center_local_xy_m':center.tolist(),'coef':c.tolist(),'validation':vm,'holdout':tm,'all':cm,'edge_test':edge_test,'anchor_faces':len(anchors),'added_faces':len(new),'edge_added_faces':int(edge_v[t[new]].any(axis=1).sum())})
-    return out,{'status':'partial-observed-continuation','geometry_admitted':False,'windows':windows,'added_faces':int((out&~old).sum()),'edge_added_faces':int((edge_v[t].any(axis=1)&out&~old).sum())}
+        attempt.update(status='added',anchor_faces=len(anchors),added_faces=len(new),
+                       edge_added_faces=int(edge_v[t[new]].any(axis=1).sum()))
+    return out,{'status':'partial-observed-continuation','geometry_admitted':False,'evidence':'same-source-selection','windows':windows,'added_faces':int((out&~old).sum()),'edge_added_faces':int((edge_v[t].any(axis=1)&out&~old).sum())}
