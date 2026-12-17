@@ -30,7 +30,7 @@ def bins(xyz,labels,cell):
         out.append([*np.median(xyz[i:i+n,:2],axis=0),int(l[0])])
     return np.asarray(out,float).reshape(-1,3),mixed
 
-def boundary_bins(poly,xyz,cls,grid,ground,*,photo,cell,neighbours):
+def boundary_bins(poly,xyz,cls,grid,ground,*,photo,cell,neighbours,unclassified_proxy=False):
     w,s,e,n=poly.bounds
     mask=(xyz[:,0]>=w-3)&(xyz[:,0]<=e+3)&(xyz[:,1]>=s-3)&(xyz[:,1]<=n+3)
     a=xyz[mask];k=cls[mask]
@@ -45,7 +45,7 @@ def boundary_bins(poly,xyz,cls,grid,ground,*,photo,cell,neighbours):
     valid=(c>=0)&(c<grid.width)&(r>=0)&(r<grid.height)
     a,k,c,r=a[valid],k[valid],c[valid],r[valid]
     h=a[:,2]-ground[r,c]
-    if photo:
+    if photo or unclassified_proxy:
         high=np.isin(k,[0,1,6])&(h>1.8)&(h<100.)
         low=np.isin(k,[0,1,2])&(h>=-.35)&(h<=.8)
     else:
@@ -55,6 +55,37 @@ def boundary_bins(poly,xyz,cls,grid,ground,*,photo,cell,neighbours):
     b,m=bins(a[use],high[use],cell)
     return b,{"raw":int(len(a)),"eligible":int(use.sum()),"mixed_bins":m,"bins":len(b),
               "high_bins":int(b[:,2].sum()),"low_bins":int((b[:,2]==0).sum()),"cell_m":cell}
+
+def dom_boundary_bins(poly,grid,dom,dtm,*,neighbours,cell=1.):
+    """Sample at >= conservative native scale; never count upsampled pixels as independent."""
+    w,s,e,n=poly.bounds
+    stride=max(1,int(math.ceil(cell/grid.cell)))
+    r=np.arange(0,grid.height,stride);c=np.arange(0,grid.width,stride)
+    x=grid.west+(c+.5)*grid.cell;y=grid.north-(r+.5)*grid.cell
+    c=c[(x>=w-3)&(x<=e+3)];r=r[(y>=s-3)&(y<=n+3)]
+    rr,cc=np.meshgrid(r,c,indexing="ij")
+    xy=np.column_stack((grid.west+(cc.ravel()+.5)*grid.cell,grid.north-(rr.ravel()+.5)*grid.cell))
+    h=dom[rr,cc].ravel()-dtm[rr,cc].ravel()
+    keep=distance(points(xy),poly.boundary)<=2.5
+    for other in neighbours:keep &= ~intersects_xy(other.buffer(.25),xy[:,0],xy[:,1])
+    high=(h>1.8)&(h<100.);low=(h>=-.35)&(h<=.8)
+    valid=keep&np.isfinite(h)&(high|low)
+    b=np.column_stack((xy[valid],high[valid].astype(float)))
+    return b,{"bins":len(b),"high_bins":int(high[valid].sum()),"low_bins":int(low[valid].sum()),
+              "cell_m":stride*grid.cell,"authority":"elevated-surface-proxy-not-building-label"}
+
+def audit_frozen_hypothesis(poly,result,controls):
+    if "offset_m" not in result:return {}
+    dx,dy=result["offset_m"];b=result["buffer_m"]
+    q=translate(poly,xoff=dx,yoff=dy)
+    if b:q=q.buffer(b,join_style=2)
+    out={}
+    for key,data in controls.items():
+        mask=np.ones(len(data),bool)
+        base,alt=score(poly,data,mask),score(q,data,mask)
+        out[key]={"baseline":base,"candidate":alt,
+                  "gain":None if base is None or alt is None else alt["balanced_accuracy"]-base["balanced_accuracy"]}
+    return out
 
 def fold(data):
     key=np.floor(data[:,:2]/2.).astype(np.int64)
@@ -127,6 +158,15 @@ def main():
             xyz,cls,info=read_las_tile(files[key],grid,src(key))
             sources[key]=(xyz,cls)
             print("FOOTPRINT_SOURCE",json.dumps({"key":key,"sha256":src(key)["sha256"],**info}),flush=True)
+        rasters={}
+        for label,dom_key,dtm_key in (("416","dom-2pkt","dtm-2pkt"),("417","dom-5pkt","dtm-5pkt")):
+            if dom_key not in files or dtm_key not in files:continue
+            dom,info=align_raster(files[dom_key],grid,src(dom_key))
+            dtm,ginfo=align_raster(files[dtm_key],grid,src(dtm_key))
+            scale=max(1.,*info["native_pixel_size_m"],*ginfo["native_pixel_size_m"])
+            rasters[label]=(dom,dtm,scale)
+            print("FOOTPRINT_DOM_SOURCE",json.dumps({"project":label,"dom_sha256":src(dom_key)["sha256"],
+                "dtm_sha256":src(dtm_key)["sha256"],"analysis_cell_m":scale}),flush=True)
         rows=[]
         for ident,f in sorted(features.items()):
             poly=shape(f["geometry"])
@@ -136,7 +176,19 @@ def main():
                 isphoto=key==sample["photo"]
                 datasets[key],metadata[key]=boundary_bins(poly,xyz,cls,grid,ground,photo=isphoto,cell=.5 if isphoto else 1.,neighbours=near)
             result=compare(poly,datasets[sample["photo"]],{k:v for k,v in datasets.items() if k.startswith("lidar-")},near)
-            row={"source_id":ident,"previous_exported":records[ident]["exported"],"support":metadata,**result}
+            proxies={};proxy_metadata={}
+            for key,(xyz,cls) in sources.items():
+                if key.startswith("lidar-"):
+                    label=key+"-unclassified-proxy"
+                    proxies[label],proxy_metadata[label]=boundary_bins(poly,xyz,cls,grid,ground,photo=False,
+                        unclassified_proxy=True,cell=1.,neighbours=near)
+            for label,(dom,dtm,scale) in rasters.items():
+                key="dom-"+label+"-surface-proxy"
+                proxies[key],proxy_metadata[key]=dom_boundary_bins(poly,grid,dom,dtm,neighbours=near,cell=scale)
+            proxy_audit=audit_frozen_hypothesis(poly,result,proxies)
+            row={"source_id":ident,"previous_exported":records[ident]["exported"],"support":metadata,
+                 "proxy_support":proxy_metadata,"frozen_hypothesis_proxy_audit":proxy_audit,
+                 "proxy_authority":"unclassified-elevated-or-dom-surface-not-roof-label; same-project DOM and LiDAR not independent",**result}
             rows.append(row)
             print("FOOTPRINT_SENSITIVITY",json.dumps(row,allow_nan=False),flush=True)
     report={"status":"diagnostic-only","geometry_modified":False,"source_run":49934374741,

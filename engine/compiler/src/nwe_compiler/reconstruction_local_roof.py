@@ -95,7 +95,7 @@ def exterior_roof_observations(index,grid,ground,footprint,neighbours):
     return raw[keep]
 
 
-def two_sided_edge_height(q,p,h,exterior,*,cell):
+def two_sided_edge_height(q,p,h,exterior,*,cell,conflict_xy=None):
     """A plane independently supported by both sides of the outline.
 
     Fixed geometry neighbourhood, no residual-based point selection.
@@ -103,6 +103,11 @@ def two_sided_edge_height(q,p,h,exterior,*,cell):
     """
     radius=min(1.5,max(1.2,4*cell))
     report={"status":"unresolved","radius_m":radius}
+    # Mixed-height cells are not evidence for either surface. Veto the
+    # local fit if any of their original observations lie in its radius.
+    if conflict_xy is not None and len(conflict_xy):
+        near=np.linalg.norm(conflict_xy-q,axis=1)<=radius
+        if near.any():return None,{**report,"reason":"two-sided-local-mixed-height","conflict_returns":int(near.sum())}
     di=np.linalg.norm(p-q,axis=1);de=np.linalg.norm(exterior[:,:2]-q,axis=1)
     ii=np.flatnonzero(di<=radius);ei=np.flatnonzero(de<=radius)
     report.update(interior_bins=len(ii),exterior_bins=len(ei))
@@ -144,7 +149,7 @@ def two_sided_edge_height(q,p,h,exterior,*,cell):
     return value,{**report,"status":"validated","value_m":value}
 
 
-def _mesh(poly,p,h,boundary,cell,*,raw_support=None,diagnostics=None,exterior=None):
+def _mesh(poly,p,h,boundary,cell,*,raw_support=None,diagnostics=None,exterior=None,exterior_conflicts=None):
     """Build a locally supported roof, or return a reason, without test data."""
     tree=cKDTree(p)
     support_tree=tree if raw_support is None else cKDTree(raw_support)
@@ -160,7 +165,7 @@ def _mesh(poly,p,h,boundary,cell,*,raw_support=None,diagnostics=None,exterior=No
     exterior_count=0
     for qi,q in enumerate(boundary):
         if boundary_gaps[qi]>.75:
-            value,evidence=two_sided_edge_height(q,p,h,exterior,cell=cell)
+            value,evidence=two_sided_edge_height(q,p,h,exterior,cell=cell,conflict_xy=exterior_conflicts)
             if value is None:
                 diagnostics["failed_exterior_edge"]={"local_xy_m":q.tolist(),"fit":evidence}
                 return None,"local-tin-exterior-boundary-gap"
@@ -192,7 +197,7 @@ def _mesh(poly,p,h,boundary,cell,*,raw_support=None,diagnostics=None,exterior=No
             else:
                 value,evidence=adaptive_edge_height(q,p,h,tree,cell=cell)
                 if value is None and exterior is not None:
-                    value,ext_evidence=two_sided_edge_height(q,p,h,exterior,cell=cell)
+                    value,ext_evidence=two_sided_edge_height(q,p,h,exterior,cell=cell,conflict_xy=exterior_conflicts)
                     if value is not None:exterior_count+=1
                     else:diagnostics["failed_exterior_edge"]={"local_xy_m":q.tolist(),"fit":ext_evidence}
                 if value is None:
@@ -254,7 +259,7 @@ def _pass(score):
     return score is not None and score["rmse_m"]<=.35 and score["p90_m"]<=.35
 
 
-def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,ground_at,exterior_raw=None):
+def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,ground_at,exterior_raw=None,localize_exterior_conflicts=False):
     report={"status":"unresolved","method":"native-local-support-tin",
             "authority":"locally-interpolated-native-photo-hypothesis-inferred-walls-floor"}
     def reject(reason):return {**report,"reason":reason}
@@ -311,7 +316,8 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
             if len(boundary)+count>4000:return reject("local-tin-boundary-budget")
             boundary.extend(a+(b-a)*i/count for i in range(count))
     boundary=np.asarray(boundary)
-    exterior=None
+    exterior=None;exterior_conflicts=None
+    if localize_exterior_conflicts:report["method"]="native-local-exterior-scoped-tin"
     if exterior_raw is not None:
         ext=np.asarray(exterior_raw,float)
         if ext.ndim!=2 or ext.shape[1]!=3 or not np.isfinite(ext).all():raise ValueError("invalid exterior observations")
@@ -326,18 +332,24 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
         ekeys,es,ec=np.unique(ek,axis=0,return_index=True,return_counts=True)
         # No exterior bin may share an interior bin, including held-out
         # interior bins; do not leak same-cell data across the split.
-        eb=[]
+        eb=[];mixed=[]
         for key,i,k in zip(ekeys,es,ec):
             if tuple(key) in occupied:continue
             group=ext[i:i+k]
             # Reject a mixed-height cell; do not hide it behind a median.
             if np.ptp(group[:,2])>2.5*np.hypot(cell,cell)+.1:
-                return reject("local-tin-exterior-mixed-height-bin")
+                if not localize_exterior_conflicts:return reject("local-tin-exterior-mixed-height-bin")
+                mixed.append(group[:,:2].copy())
+                continue
             eb.append(np.median(group,axis=0))
         exterior=np.asarray(eb,float).reshape(-1,3)
         report["exterior_support"]={"authority":"same-photo-campaign-unclassified","raw":len(ext),"disjoint_bins":len(exterior)}
         if len(exterior)<8:return reject("local-tin-exterior-insufficient-bins")
-        report["method"]="native-local-exterior-tin"
+        if localize_exterior_conflicts:
+            exterior_conflicts=np.concatenate(mixed) if mixed else np.empty((0,2))
+            report["exterior_support"].update(mixed_bins=len(mixed),mixed_returns=len(exterior_conflicts),
+                                              conflict_policy="veto-used-edge-neighbourhood")
+        else:report["method"]="native-local-exterior-tin"
     # Preserve perimeter bins in the interior holdout; withholding them
     # would introduce artificial gaps and test a different roof domain.
     # Perimeter plane estimates have their own local withheld-bin checks.
@@ -360,7 +372,7 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
     train_gap=cKDTree(p[~raw_test]).query(boundary)[0]
     report["holdout_raw_boundary_max_gap_m"]=float(train_gap.max())
     edge_diagnostics={}
-    heldout,why=_mesh(poly,binned[~test],heights[~test],boundary,cell,raw_support=p[~raw_test],diagnostics=edge_diagnostics,exterior=exterior)
+    heldout,why=_mesh(poly,binned[~test],heights[~test],boundary,cell,raw_support=p[~raw_test],diagnostics=edge_diagnostics,exterior=exterior,exterior_conflicts=exterior_conflicts)
     report["holdout_edge_diagnostics"]=edge_diagnostics
     if "failed_edge" in edge_diagnostics:
         edge_diagnostics["failed_edge"]["xy"]=(np.asarray(edge_diagnostics["failed_edge"]["local_xy_m"])+origin).tolist()
@@ -376,7 +388,7 @@ def local_native_roof_preview(grid,footprint,surface,ground,raw,*,support_cell,g
         if m.sum()>=3 and not _pass(_error(prediction[m],heights[test][m])):
             return reject("local-tin-local-holdout-disagreement")
     edge_diagnostics={}
-    final,why=_mesh(poly,binned,heights,boundary,cell,raw_support=p,diagnostics=edge_diagnostics,exterior=exterior)
+    final,why=_mesh(poly,binned,heights,boundary,cell,raw_support=p,diagnostics=edge_diagnostics,exterior=exterior,exterior_conflicts=exterior_conflicts)
     report["final_edge_diagnostics"]=edge_diagnostics
     if "failed_edge" in edge_diagnostics:
         edge_diagnostics["failed_edge"]["xy"]=(np.asarray(edge_diagnostics["failed_edge"]["local_xy_m"])+origin).tolist()

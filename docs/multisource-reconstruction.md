@@ -1482,3 +1482,6 @@ Separate prototype uses verified prior Ramstad evidence and raw release points t
 
 ### Semantic roof reconstruction direction (experiment)
 FKB 5.1.1 vocabulary distinguishes roof boundary (Takkant), wall/foundation (Fasadeliv/Grunnmur), roof breaks (Mønelinje/Taksprang/Bygningslinje), auxiliary lines and attachments (Veranda/TrappBygg/Låvebru). Do not interpret an arbitrary map line as a chimney. Phase 44 enumerates live WMS layer hierarchy/styles and verifies reference responses. The source map stays separate from compiler geometry; no extraction rights assumed. Photo sensitivity 50060924234 has no classified roof-bin LiDAR corroboration in the tested windows; evaluate DOM and unclassified native evidence independently instead of treating missing class as contradiction.
+
+### Phase 45 scoped exterior conflict
+P only retries O global mixed-height failures. Retains all conflicting exterior return positions, vetoes a used two-sided edge fit if any such return lies within its radius, and preserves all O geometry and interior gates. Shape sensitivity separately reports the already selected photo hypothesis against unclassified LiDAR and DOM-DTM proxies, not semantic building labels. No FKB geometry enters either path.

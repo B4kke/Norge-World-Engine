@@ -85,7 +85,7 @@ jobs:
           sets={tuple(sorted(s["variants"])) for r in reports for s in r["samples"] if s.get("variants")}
           if len(sets)!=1:raise ValueError("inconsistent or missing baseline variant sets")
           variants=sets.pop()
-          if variants not in {tuple("ABCDEFGHIJKLMNO"[:n]) for n in (3,10,11,12,13,14,15)}:
+          if variants not in {tuple("ABCDEFGHIJKLMNOP"[:n]) for n in (3,10,11,12,13,14,15,16)}:
               raise ValueError("unsupported baseline variant set")
           print(variants[-1])
           PY
@@ -184,9 +184,9 @@ jobs:
           with p.open("rb") as f:sha=hashlib.file_digest(f,"sha256").hexdigest()
           if p.stat().st_size!=entry["size"] or entry.get("digest")!="sha256:"+sha:raise ValueError("archive metadata/digest mismatch")
           PY
-      - name: Compare fresh N and O on identical input
+      - name: Compare fresh O and P on identical input
         run: |
-          python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/$AREA-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence" --first-variant N --last-variant O --control-halo 40
+          python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/$AREA-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence" --first-variant O --last-variant P --control-halo 40
       - uses: actions/upload-artifact@v4
         if: always()
         with:

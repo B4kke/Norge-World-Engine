@@ -983,6 +983,13 @@ class SecondaryRoofTests(unittest.TestCase):
         self.assertAlmostEqual(value,108.,places=5)
         wrong=e.copy();wrong[:,2]+=2.
         self.assertIsNone(two_sided_edge_height(np.zeros(2),p,z(p),wrong,cell=.24)[0])
+        # Conflict far from the actual edge cannot invalidate its fit.
+        far=np.array([[8.,8.]])
+        self.assertIsNotNone(two_sided_edge_height(np.zeros(2),p,z(p),e,cell=.24,conflict_xy=far)[0])
+        near=np.array([[-.2,.1],[8.,8.]])
+        value,report=two_sided_edge_height(np.zeros(2),p,z(p),e,cell=.24,conflict_xy=near)
+        self.assertIsNone(value)
+        self.assertEqual(report["reason"],"two-sided-local-mixed-height")
         g=Grid(0,10,.2,50,50);ground=np.full(g.shape,100.)
         geom=box(3,3,7,7);other=box(7.1,3,8,7)
         raw=np.array([[2.5,4,108],[7.4,4,108],[3.5,4,108],[2.5,5,100]])
