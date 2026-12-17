@@ -1494,3 +1494,6 @@ Observed native photo geometry is a separate deliverable from a closed building 
 
 ### Phase 48 observed surface patches
 Reuse pinned phase 47 PLY, preserve native triangles, select elevated whole faces within a bounded attribution domain with neighbour and hole exclusions. Report exact footprint intersection area, edge-connected components and open boundaries. Individual PLY and own-source SVG permit direct visual comparison with unmodified live FKB. These are open elevated surfaces, not classified roof or surveyed wall geometry, and no WMS geometry is imported.
+
+### Phase 49 observed-top diagnostic closure
+The largest edge-connected surface patch is kept unchanged, projected onto sampled DTM for the bottom and connected by inferred vertical boundary walls. Require >=85% dominant footprint intersection in this experimental branch, verify projected non-overlap, manifold edge and vertex links, orientation, positive volume and independent height integral. Interior holes remain artificial voids and block further building review. This does not establish true facade positions, roof semantics, collision or canonical geometry. No FKB geometry used.
