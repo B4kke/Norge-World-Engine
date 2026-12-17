@@ -418,3 +418,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 **NWE-RECON-41 (experiment, CI pending):** O two-sided native exterior edge support only; N/O fast regression. FKB WMS reference capability/map smoke probe separate from compilation. Confirm discovered layers, usage rights and real O evidence. No WMS vectorization or production promotion.
 
 **NWE-RECON-42 (reference experiment, CI pending):** N/O completed 14/53, no loss. Ramstad FKB as-is reference review from pinned actual OSM/edge evidence, exact shared extents, specific building layer requests, no FKB-derived geometry. Inspect reference artifact and clarify rights for downstream use. Current source geometry unchanged.
+
+**NWE-RECON-43 (experiment, CI pending):** FKB review 13/13 maps passed; no inspected image content or FKB geometry. Native-only footprint sensitivity on exact Ramstad evidence, bounded XY and buffer hypotheses, photo heldout and classified LiDAR checks; no geometry mutation. Evaluate supported shape hypotheses and insufficient evidence; then design separately validated additive recovery.

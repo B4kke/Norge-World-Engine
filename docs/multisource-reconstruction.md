@@ -1475,3 +1475,7 @@ O is an additive retry of N edge failures. Uses native returns up to 1m outside 
 ### Ramstad FKB reference inspection
 
 `prototypes/fkb-wms-reference/ramstad_review.py --evidence PATH --output PATH` consumes the exact Ramstad evidence from 49934374741. It verifies archived source and ownership, builds a reference overview and per-unresolved-building views using identical EPSG:25832 bounds, and requests the actual building and delineation WMS layers. HTML embeds original live map images beside independently sourced OSM/diagnostic geometry; no WMS pixels saved or processed for reconstruction. JSON records response metadata, not feature coordinates from FKB. A verified PNG is not proof of map content. Full rights clarification required for vector extraction. 
+
+### Phase 43 native footprint sensitivity
+
+Separate prototype uses verified prior Ramstad evidence and raw release points to compare fixed bounded translation/buffer hypotheses on spatially withheld photo elevated/low support and independent older classified LiDAR. No FKB pixels/coordinates enter the computation; existing FKB reference remains view-only. The result is a shape sensitivity hypothesis, not proof of wall/roof reference or registration. Canonical footprint unchanged.
