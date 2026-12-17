@@ -434,3 +434,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 **NWE-RECON-47 correction:** synthetic gap/mixed tests passed; reference square exceeded old grid. Expand ingestion lattice for diagnostic only; rerun real PLY export.
 
 **NWE-RECON-48 (prototype, CI pending):** photo-first successful 977541 triangles, 26.3s, five missing shells have 9847 original returns. Extract exact elevated surface faces with DTM and bounded map attribution, compare area/components/open boundaries; PLY and own SVG vs unchanged FKB. No canonical geometry modification. Verify actual patch evidence before closure.
+
+**NWE-RECON-48 correction:** initial unit boundary failure corrected with numerical epsilon, symmetric shared-halo exclusion and exact top-view scale; four synthetic checks and real patch extraction pending.

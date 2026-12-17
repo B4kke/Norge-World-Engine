@@ -59,16 +59,23 @@ def extract_patch(v,t,relative,poly,neighbours=(),margin=.8):
     # only when its WHOLE projection is covered, not merely its centre.
     domain=Polygon(poly.exterior).buffer(margin)
     for ring in poly.interiors:domain=domain.difference(Polygon(ring))
-    for other in neighbours:domain=domain.difference(other.buffer(.15))
+    for other in neighbours:
+        # Shared halo area belongs to neither building, except where it
+        # intersects the original attribution polygon. Avoid first-wins
+        # ownership and preserve the neighbour's own core plus .15m buffer.
+        domain=domain.difference(other.buffer(max(margin,.15)).difference(poly))
+        domain=domain.difference(other.buffer(.15))
+    if domain.is_empty:return np.empty((0,3)),np.empty((0,3),int),{"status":"empty-attribution-domain","faces":0},np.empty(0,int)
     w,s,e,n=domain.bounds
-    local=(v[:,0]>=w)&(v[:,0]<=e)&(v[:,1]>=s)&(v[:,1]<=n)
+    eps=1e-8  # numeric boundary only; no meaningful geometric expansion
+    local=(v[:,0]>=w-eps)&(v[:,0]<=e+eps)&(v[:,1]>=s-eps)&(v[:,1]<=n+eps)
     face_ids=np.flatnonzero(local[t].all(axis=1))
     tri=t[face_ids]
     z=relative[tri]
     high=np.isfinite(z).all(axis=1)&(z>1.8).all(axis=1)&(z<100.).all(axis=1)
     from shapely import covers
     geom=polygons(v[tri,:2])
-    covered=covers(domain,geom)
+    covered=covers(domain.buffer(eps),geom)
     selected=high&covered
     face_ids=face_ids[selected];tri=tri[selected];geom=geom[selected]
     if not len(tri):return np.empty((0,3)),np.empty((0,3),int),{"status":"no-elevated-patch","faces":0},face_ids
@@ -109,7 +116,7 @@ def svg_preview(v,t,poly,*,oblique=False,bounds=None):
     if bounds is not None and not oblique:
         lo=np.asarray(bounds[:2])-origin[:2];hi=np.asarray(bounds[2:])-origin[:2]
     else:lo=xy.min(axis=0);hi=xy.max(axis=0)
-    span=max(float((hi-lo).max()),1.);scale=460/span;mid=(lo+hi)/2
+    span=max(float((hi-lo).max()),1.);scale=(512 if bounds is not None and not oblique else 460)/span;mid=(lo+hi)/2
     px=(xy-mid)*scale;px[:,0]+=256;px[:,1]=256-px[:,1]
     faces=v[t];norm=np.cross(faces[:,1]-faces[:,0],faces[:,2]-faces[:,0])
     norm/=np.maximum(1e-12,np.linalg.norm(norm,axis=1,keepdims=True))
@@ -117,7 +124,7 @@ def svg_preview(v,t,poly,*,oblique=False,bounds=None):
     shade=np.clip(norm@np.array([-.4,-.5,.768]),.05,1.)
     out=['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#f2f5f7"/>']
     for i in np.argsort(d[t].mean(axis=1),kind="stable"):
-        rgb=tuple(np.clip(np.array([88,135,164])*(.55+.6*shade[i]),0,255).astype(int))
+        rgb=tuple(map(int,np.clip(np.array([88,135,164])*(.55+.6*shade[i]),0,255)))
         pts=" ".join("%.2f,%.2f"%tuple(p) for p in px[t[i]])
         out.append(f'<polygon points="{pts}" fill="rgb{rgb}" stroke="rgb{rgb}" stroke-width=".28"/>')
     if not oblique:

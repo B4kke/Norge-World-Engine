@@ -17,6 +17,16 @@ class PatchTests(unittest.TestCase):
         self.assertEqual(r["open_boundary_edges"],4)
         self.assertFalse(r["closed_shell"])
         self.assertTrue(np.array_equal(pv[pt],v[t[ids]]))
+    def test_shared_halo_not_double_owned(self):
+        v=np.array([[0,0,5],[1,0,5],[1,1,5],[0,1,5],
+                    [1.5,0,5],[1.5,1,5],[2,0,5],[2,1,5],[3,0,5],[3,1,5]],float)
+        t=np.array([[0,1,2],[0,2,3],[1,4,5],[1,5,2],[4,6,7],[4,7,5],[6,8,9],[6,9,7]])
+        a,b=box(0,0,1,1),box(2,0,3,1)
+        ai=extract_patch(v,t,v[:,2],a,[b])[3]
+        bi=extract_patch(v,t,v[:,2],b,[a])[3]
+        self.assertEqual(ai.tolist(),[0,1])
+        self.assertEqual(bi.tolist(),[6,7])
+        self.assertFalse(set(ai)&set(bi))
     def test_corner_contact_not_connection(self):
         labels,edges,_=face_components(np.array([[0,1,2],[2,3,4]]))
         self.assertEqual(len(set(labels)),2)

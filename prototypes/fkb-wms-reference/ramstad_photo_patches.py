@@ -45,7 +45,7 @@ def main():
     rows=[];ownership=set()
     for ident,f in sorted(features.items(),key=lambda x:(records[x[0]]["exported"],x[0])):
         poly=shape(f["geometry"])
-        near=[g for k,g in context if k!=ident and poly.buffer(1.2).intersects(g)]
+        near=[g for k,g in context if k!=ident and poly.buffer(1.8).intersects(g)]
         pv,pt,stats,face_ids=extract_patch(v,t,relative,poly,near)
         overlap=ownership.intersection(face_ids.tolist())
         if overlap:raise ValueError("source face assigned to multiple buildings")
