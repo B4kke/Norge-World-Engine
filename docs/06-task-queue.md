@@ -438,3 +438,5 @@ This follow-up is **secondary to `UE5-RUN-01`** and must not block the current U
 **NWE-RECON-48 correction:** initial unit boundary failure corrected with numerical epsilon, symmetric shared-halo exclusion and exact top-view scale; four synthetic checks and real patch extraction pending.
 
 **NWE-RECON-49 (prototype, CI pending):** phase48 13/13 open patches, four missing shells with >=85% dominant coverage. Terrain-closed diagnostic envelope retains exact observed dominant top; manifold/volume checks and explicit unmapped voids; no promotion. Inspect real outputs and void locations before gap completion. Baseline Unreal adapter failure separately unresolved.
+
+**NWE-RECON-50 (prototype, local real evidence):** phase49 no new closed volumes; actual PLY inspection reveals draped facade transitions. Fixed interior-core experiment validates 1447548857 (23 withheld, .122m RMSE; 668 exact original faces supported, 68.43% map area), four larger cores unresolved. Hosted replay pending; keep all raw and original surfaces; no complete house or production geometry claim. Next: validated local component separation on complex cores and explicit roof-edge evidence.

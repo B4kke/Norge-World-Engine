@@ -1497,3 +1497,6 @@ Reuse pinned phase 47 PLY, preserve native triangles, select elevated whole face
 
 ### Phase 49 observed-top diagnostic closure
 The largest edge-connected surface patch is kept unchanged, projected onto sampled DTM for the bottom and connected by inferred vertical boundary walls. Require >=85% dominant footprint intersection in this experimental branch, verify projected non-overlap, manifold edge and vertex links, orientation, positive volume and independent height integral. Interior holes remain artificial voids and block further building review. This does not establish true facade positions, roof semantics, collision or canonical geometry. No FKB geometry used.
+
+### Phase 50 local roof-core experiment
+A fixed 0.8m inward map-domain erosion separates interior validation from ambiguous boundary observations; it is not a wall offset or roof boundary. Robust plane/continuous asymmetric gable hypotheses are selected on spatial training/validation only, and frozen against heldout raw core and per-side residuals. All remaining raw discrepancies are reported. Original patch triangles are selected only if all their vertices agree within .35m with the frozen model; no inferred fill or wall. Local Ramstad replay validated one of five missing cores, not five roofs. This prototype is not admitted to the compiler or collision.
