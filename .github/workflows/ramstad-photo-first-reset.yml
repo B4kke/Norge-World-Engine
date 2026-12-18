@@ -1,0 +1,46 @@
+name: ramstad-photo-first-reset
+on:
+  pull_request:
+    paths:
+      - 'prototypes/fkb-wms-reference/photo_first_surface.py'
+      - 'prototypes/fkb-wms-reference/ramstad_photo_first.py'
+      - 'prototypes/fkb-wms-reference/test_photo_first_surface.py'
+      - '.github/workflows/ramstad-photo-first-reset.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./engine/compiler
+      - run: python -m unittest discover -s prototypes/fkb-wms-reference -p test_photo_first_surface.py -v
+      - name: Fetch exact previous evidence and release
+        run: |
+          set -euo pipefail
+          gh run view 49934374741 --repo "$GITHUB_REPOSITORY" --json headSha,conclusion > "$RUNNER_TEMP/prior-run.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["headSha"]=="c2ff979af0517b8158123fca361373f7dacb9e21" and r["conclusion"]=="success"' "$RUNNER_TEMP/prior-run.json"
+          gh run download 49934374741 --repo "$GITHUB_REPOSITORY" --name focused-building-evidence-ramstad --dir "$RUNNER_TEMP/ramstad-evidence"
+          mkdir -p "$RUNNER_TEMP/releases"
+          gh release download kartverket-klipp-1km-2026-12-15 --repo "$GITHUB_REPOSITORY" --pattern ramstad-kartverket-1km.zip --dir "$RUNNER_TEMP/releases"
+      - name: Build observed photo-first open surface
+        run: python prototypes/fkb-wms-reference/ramstad_photo_first.py --evidence "$RUNNER_TEMP/ramstad-evidence" --archive "$RUNNER_TEMP/releases/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/photo-first-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ramstad-photo-first-evidence
+          path: ${{ runner.temp }}/photo-first-evidence
+          retention-days: 7
+          if-no-files-found: warn

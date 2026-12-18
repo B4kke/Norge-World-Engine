@@ -1,0 +1,196 @@
+name: real-source-building-reconstruction
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/real-source-building-reconstruction.yml'
+      - 'engine/compiler/src/nwe_compiler/reconstruction_*.py'
+      - 'engine/compiler/pyproject.toml'
+  workflow_dispatch:
+    inputs:
+      replay_run_id:
+        description: 'Optional previous real-building evidence run ID for exact geometry/timing comparison'
+        required: false
+        type: string
+        default: ''
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: real-source-building-reconstruction-profiled-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  building-ab:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      BLIS_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./engine/compiler
+      - name: Fetch verified source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nwe-releases"
+          gh release view kartverket-klipp-1km-2026-12-15 --repo "$GITHUB_REPOSITORY" --json assets > "$RUNNER_TEMP/nwe-releases/metadata.json"
+          gh release download kartverket-klipp-1km-2026-12-15 --repo "$GITHUB_REPOSITORY" --pattern nannestad-sentrum-kartverket-1km.zip --pattern ramstad-kartverket-1km.zip --dir "$RUNNER_TEMP/nwe-releases"
+          python - "$RUNNER_TEMP/nwe-releases" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1])
+          entries=json.loads((root/"metadata.json").read_text())["assets"]
+          for p in root.glob("*.zip"):
+              entry=next(e for e in entries if e["name"]==p.name)
+              with p.open("rb") as f:sha=hashlib.file_digest(f,"sha256").hexdigest()
+              if p.stat().st_size!=entry["size"] or entry.get("digest")!="sha256:"+sha:
+                  raise ValueError("archive metadata/digest mismatch")
+          if len(list(root.glob("*.zip")))!=2:raise ValueError("missing release archive")
+          PY
+      - name: Replay a prior verified OSM input
+        if: github.event_name == 'workflow_dispatch' && inputs.replay_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPLAY_RUN_ID: ${{ inputs.replay_run_id }}
+        run: |
+          [[ "$REPLAY_RUN_ID" =~ ^[0-9]+$ ]] || exit 2
+          gh run download "$REPLAY_RUN_ID" --repo "$GITHUB_REPOSITORY" --name real-building-reconstruction-evidence --dir "$RUNNER_TEMP/nwe-baseline-evidence"
+      - name: Compile source-backed closed building previews
+        run: |
+          replay=(--extended --recovery --control-halo 40)
+          if [[ -d "$RUNNER_TEMP/nwe-baseline-evidence" ]]; then
+            halo=$(python - "$RUNNER_TEMP/nwe-baseline-evidence" <<'PY'
+          import json,sys
+          from pathlib import Path
+          reports=[json.loads(p.read_text()) for p in Path(sys.argv[1]).glob("*/area-report.json")]
+          if len(reports)!=2 or any(r.get("execution_status")!="complete" for r in reports):raise ValueError("incomplete baseline")
+          halos={r.get("control_halo_m",12) for r in reports}
+          if len(halos)!=1:raise ValueError("inconsistent baseline control halo")
+          print(halos.pop())
+          PY
+            )
+            last=$(python - "$RUNNER_TEMP/nwe-baseline-evidence" <<'PY'
+          import json,sys
+          from pathlib import Path
+          reports=[json.loads(p.read_text()) for p in Path(sys.argv[1]).glob("*/area-report.json")]
+          sets={tuple(sorted(s["variants"])) for r in reports for s in r["samples"] if s.get("variants")}
+          if len(sets)!=1:raise ValueError("inconsistent or missing baseline variant sets")
+          variants=sets.pop()
+          if variants not in {tuple("ABCDEFGHIJKLMNOP"[:n]) for n in (3,10,11,12,13,14,15,16)}:
+              raise ValueError("unsupported baseline variant set")
+          print(variants[-1])
+          PY
+            )
+            replay=(--last-variant "$last" --control-halo "$halo" --osm-replay "$RUNNER_TEMP/nwe-baseline-evidence")
+          fi
+          python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/nannestad-sentrum-kartverket-1km.zip" "$RUNNER_TEMP/nwe-releases/ramstad-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence" "${replay[@]}"
+      - name: Verify unchanged geometry and report measured timing
+        if: github.event_name == 'workflow_dispatch' && inputs.replay_run_id != ''
+        run: |
+          python - "$RUNNER_TEMP/nwe-baseline-evidence" "$RUNNER_TEMP/nwe-building-evidence" <<'PY'
+          import json,sys,struct
+          from pathlib import Path
+          old,new=map(Path,sys.argv[1:])
+          def clean(v):
+              if isinstance(v,dict):return {k:clean(x) for k,x in v.items() if k!="fit_work"}
+              if isinstance(v,list):return [clean(x) for x in v]
+              return v
+          def glb(p):
+              data=p.read_bytes()
+              size=struct.unpack_from("<I",data,12)[0]
+              doc=json.loads(data[20:20+size])
+              doc["extras"].pop("candidate_canonical_sha256",None)
+              for mesh in doc["meshes"]:mesh["extras"]=clean(mesh["extras"])
+              return doc,data[20+size:]
+          paths=sorted(old.glob("*/photo-*/*-candidate.json"))
+          if not paths:raise ValueError("no baseline candidates")
+          if [p.relative_to(old) for p in paths]!=[p.relative_to(new) for p in sorted(new.glob("*/photo-*/*-candidate.json"))]:
+              raise ValueError("candidate set changed")
+          for p in paths:
+              q=new/p.relative_to(old)
+              a,b=map(lambda p:json.loads(p.read_text()),(p,q))
+              for key in ("grid","buildings","metrics"):
+                  if clean(a[key])!=clean(b[key]):raise ValueError("unexpected candidate change: "+str(q)+" "+key)
+              for suffix in (".glb","-material-ready.glb","-construction.glb"):
+                  x=p.with_name(p.name.replace("-candidate.json",suffix))
+                  y=q.with_name(q.name.replace("-candidate.json",suffix))
+                  if x.exists()!=y.exists() or (x.exists() and glb(x)!=glb(y)):
+                      raise ValueError("GLB geometry or metadata changed "+str(y))
+          print("FUSION_REPLAY_EQUIVALENT",len(paths),"candidates; unchanged GLB geometry and metadata except work counters and candidate hash")
+          for area in sorted(old.glob("*/area-report.json")):
+              a=json.loads(area.read_text())
+              b=json.loads((new/area.relative_to(old)).read_text())
+              if a["osm"]["raw_sha256"]!=b["osm"]["raw_sha256"]:raise ValueError("OSM changed")
+              for x,y in zip(a["samples"],b["samples"],strict=True):
+                  for name,v in x.get("variants",{}).items():
+                      w=y["variants"][name]
+                      if v["ground_grid_sha256"]!=w["ground_grid_sha256"]:raise ValueError("ground changed")
+                      print("FUSION_TIMING",area.parent.name,x["photo"],name,v["compile_seconds"],w["compile_seconds"])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-building-reconstruction-evidence
+          path: ${{ runner.temp }}/nwe-building-evidence
+          retention-days: 7
+          if-no-files-found: warn
+
+  focused-building-ab:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        area: [nannestad-sentrum, ramstad]
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+      BLIS_NUM_THREADS: '1'
+      AREA: ${{ matrix.area }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: engine/compiler/pyproject.toml
+      - run: python -m pip install ./engine/compiler
+      - name: Fetch one verified release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/nwe-releases"
+          gh release view kartverket-klipp-1km-2026-12-15 --repo "$GITHUB_REPOSITORY" --json assets > "$RUNNER_TEMP/nwe-releases/metadata.json"
+          gh release download kartverket-klipp-1km-2026-12-15 --repo "$GITHUB_REPOSITORY" --pattern "$AREA-kartverket-1km.zip" --dir "$RUNNER_TEMP/nwe-releases"
+          python - "$RUNNER_TEMP/nwe-releases" "$AREA-kartverket-1km.zip" <<'PY'
+          import hashlib,json,sys
+          from pathlib import Path
+          root=Path(sys.argv[1]);p=root/sys.argv[2]
+          entry=next(e for e in json.loads((root/"metadata.json").read_text())["assets"] if e["name"]==p.name)
+          with p.open("rb") as f:sha=hashlib.file_digest(f,"sha256").hexdigest()
+          if p.stat().st_size!=entry["size"] or entry.get("digest")!="sha256:"+sha:raise ValueError("archive metadata/digest mismatch")
+          PY
+      - name: Compare fresh O and P on identical input
+        run: |
+          python -m nwe_compiler.reconstruction_release_building_probe "$RUNNER_TEMP/nwe-releases/$AREA-kartverket-1km.zip" --output "$RUNNER_TEMP/nwe-building-evidence" --first-variant O --last-variant P --control-halo 40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-building-evidence-${{ matrix.area }}
+          path: ${{ runner.temp }}/nwe-building-evidence
+          retention-days: 7
+          if-no-files-found: warn

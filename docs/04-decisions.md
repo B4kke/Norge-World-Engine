@@ -97,3 +97,6 @@ and must not be inferred from Python/C++ source checks.
 - Native Landscape/World Partition cell sizing and Nanite choice after measured single-tile evidence.
 - Physics/collision library and client/worker/server split for simulation.
 - FKB access/redistribution strategy and production imagery source/license.
+
+### FORGE preservation guardrail — 2026-12-18
+Preserve Codex checkpoint `d76e47b2da4ee2f9602f44adcfd2a319f4e4ef6f` as a diagnostic reference, not a production architecture selection. Future reconstruction changes must compare against its native source inventory, shared terrain grid, topology repair and R7 envelope evidence; retain source-specific temporal disagreement and distinguish measured surfaces from inferred walls. User requested preservation; runtime promotion remains open.

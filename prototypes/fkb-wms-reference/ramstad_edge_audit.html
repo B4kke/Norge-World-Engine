@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ramstad · tak og kartgrunnlag</title>
+<style>
+body{margin:2rem auto;max-width:1180px;padding:0 1rem;color:#142e3c;font:16px/1.5 system-ui;background:#f6f8fa}
+h1{font-size:clamp(23px,4vw,34px);margin:0}h2{font-size:18px}p{margin:.6rem 0}a{color:#006253}
+select,button{background:white;color:inherit;border:1px solid #9eb2be;border-radius:6px;padding:.6rem;font:inherit;max-width:100%}
+button{cursor:pointer}header,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+main{display:grid;grid-template-columns:1fr 1fr;gap:1rem}article{min-width:0}article img{width:100%;aspect-ratio:1;display:block;background:white}
+#map{cursor:crosshair}table{width:100%;border-collapse:collapse}td,th{padding:.45rem;text-align:right;border-bottom:1px solid #d6dfe5}td:first-child,th:first-child{text-align:left}
+small{color:#466274}section{overflow:auto}footer{margin:1rem 0}#legend{max-width:100%}
+@media(max-width:700px){main{grid-template-columns:1fr}body{margin:1rem auto}}
+</style>
+<header><h1>Ramstad · tak og kartgrunnlag</h1><small id="revision"></small></header>
+<p>Begge bilder har nord opp og samme målestokk. Kartet til venstre hentes direkte fra Kartverket.</p>
+<p id="summary"></p>
+<div id="district" hidden>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:1.4rem;align-items:center">
+<svg id="overview" viewBox="0 0 1000 1000" style="width:100%;background:#e2ebee;border:1px solid #b2c8c8"></svg>
+<div><h2>Hele flisen · nord opp</h2><p id="totals"></p><div id="legendList"></div>
+<p>Klikk på et bygg i oversiktskartet for å se taket og det tilsvarende FKB-utsnittet. Grønne bygg består høydetesten. Farge sier ingenting om materialer, piper eller takutstikk.</p>
+<p><a href="sources.json">Datakilder og kontrollsummer</a> · <a href="buildings.json">Målinger per bygg</a></p></div></div></div>
+<nav><select id="site" aria-label="Velg bygg"></select><button id="prev">← Forrige</button><button id="next">Neste →</button>
+<select id="layer" aria-label="Kartlag"></select><select id="view" aria-label="Lokalt grunnlag"><option value="">Takmodell per bygg</option></select></nav>
+<fieldset><legend>Kombiner FKB-temaer eller velg enkeltlag ovenfor</legend>
+<div id="groups" style="display:flex;flex-wrap:wrap;gap:.4rem 1rem"></div><small id="checks"></small></fieldset>
+<p id="info"></p>
+<main>
+<article><h2>FKB WMS · <a id="original" target="_blank" rel="noopener">Åpne kart</a></h2>
+<img id="map" alt="FKB-kart krever nettforbindelse"><p>Klikk i kartet for å åpne Kartverkets punktoppslag i en ny fane. Et tomt treff kan skyldes målestokk eller manglende dekning.</p>
+<details><summary>Tegnforklaring fra Kartverket</summary><div id="legends"></div></details></article>
+<article><h2 id="title">Modell · skygger viser takhelning</h2><img id="roof" alt="Takmodell med OSM-omriss og avvik">
+<p id="key"><b style="color:#cd360c">Rød</b> betyr at modellen ligger mer enn 35 cm over målingen.
+<b style="color:#0646ce">Blå</b> betyr mer enn 35 cm under. <b style="color:#aa19af">Lilla</b> betyr manglende taktreff. Mørk strek viser OSM. <span id="profileKey"><b style="color:#007844">Grønne punkter</b> viser høydefall der laser og fotogeometri er enige innen 35 cm. Dette kan også være vegetasjon eller nivåforskjeller. <span id="samples"></span></span></p></article>
+</main>
+<section id="result"></section>
+<footer>© <a href="https://www.kartverket.no/">Kartverket</a> / Geovekst · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-bidragsytere</a> · <a href="audit.json">Kontrollgrunnlag</a></footer>
+<script>
+const data=/*DATA*/;
+const el=id=>document.getElementById(id),site=el('site'),layer=el('layer'),map=el('map');
+const stats=data.summary;
+el('revision').textContent=data.revision+' / teknisk kontroll';
+const share=k=>(100*stats[k].squared_m2/stats.all.squared_m2).toFixed(1).replace('.',',');
+el('summary').textContent='For de '+data.items.filter(x=>x.metrics).length+' lukkede modellene står de ytterste 80 cm for '+share('edge')+' % av summen av kvadrerte høydeavvik. Lave kantpunkter alene står for '+share('edge_low')+' %.';
+const order=['bygningsavgrensning','fkb_bygning','bygning','bygnanlegglinje','bygnanleggomrade','bygnanleggpunkt','veg','vegavgrensning','ledning_punkt','ledning_linje','naturinfo'];
+const rank=x=>order.includes(x.name)?order.indexOf(x.name):100;
+const layers=data.layers.sort((a,b)=>rank(a)-rank(b));
+data.items.forEach((x,i)=>site.add(new Option((x.site==='pr91'?'Ramstad':'Åsvegen 159')+' · '+x.id,i)));
+layers.forEach(x=>layer.add(new Option(x.title+' · '+x.name,x.name)));
+site.selectedIndex=Math.max(0,data.items.findIndex(x=>x.id==='1006506266'));
+if(data.district){
+ document.title=document.querySelector('h1').textContent=data.district.title;
+ const requested=data.items.findIndex(x=>x.id===location.hash.slice(1));
+ if(requested>=0)site.selectedIndex=requested;
+ el('district').hidden=false;el('profileKey').hidden=true;
+ el('view').hidden=true;
+ el('totals').textContent=data.district.totals;
+ const svg=el('overview');
+ for(const [key,entry] of Object.entries(data.district.groups)){
+  const label=document.createElement('p');
+  const marker=document.createElement('b');marker.textContent='■ ';marker.style.color=entry.color;
+  label.append(marker,entry.label+' · '+entry.n);el('legendList').append(label);
+ }
+ data.items.forEach((item,i)=>{
+  const path=document.createElementNS(svg.namespaceURI,'polygon');
+  path.setAttribute('points',item.points);path.setAttribute('fill',data.district.groups[item.group].color);
+  path.style.cursor='pointer';path.setAttribute('stroke','white');path.setAttribute('stroke-width','0.6');
+  const tip=document.createElementNS(svg.namespaceURI,'title');tip.textContent=item.id+' · '+item.verdict;
+  path.append(tip);svg.append(path);
+  path.onclick=()=>{site.selectedIndex=i;update();site.scrollIntoView({block:'start'})};
+  site.options[i].textContent='OSM '+item.id+' · '+item.verdict;
+ });
+}
+function url(obj){return data.endpoint+'?'+new URLSearchParams({SERVICE:'WMS',VERSION:'1.3.0',...obj})}
+const view=el('view');
+for(const [id,a] of Object.entries(data.areas)){
+ for(const [key,v] of Object.entries(a.views)){
+  const opt=new Option((id==='pr91'?'Ramstad':'Åsvegen 159')+' · '+key.toUpperCase()+(v.file?'':' · uten dekning'),id+'/'+key);
+  opt.disabled=!v.file;view.add(opt);
+ }
+}
+const boxes=data.themes.map(t=>{
+ const label=document.createElement('label'),box=document.createElement('input');
+ box.type='checkbox';box.onchange=update;label.append(box,t.name);el('groups').append(label);return box;
+});
+let query;
+const title=el('title').textContent;
+view.onchange=update;
+function update(){
+ const [id,key]=view.value.split('/'),area=data.areas[id],v=area?.views[key];
+ const item=area||data.items[site.selectedIndex];
+ const selected=data.themes.filter((t,i)=>boxes[i].checked);
+ const names=selected.length?[7,6,2,9,3,5,4,8,1,0].filter(i=>boxes[i].checked).flatMap(i=>data.themes[i].layers):[layer.value];
+ const l=names.join(',');
+ el('checks').textContent=selected.map(t=>t.check).join(' · ');
+ el('key').hidden=!!area;
+ el('title').textContent=area?view.selectedOptions[0].text:title;
+ for(const id of ['site','prev','next'])el(id).disabled=!!area;
+ query={REQUEST:'GetMap',LAYERS:l,STYLES:'',CRS:'EPSG:25832',BBOX:item.bounds.join(','),WIDTH:768,HEIGHT:768,FORMAT:'image/png',TRANSPARENT:'FALSE',BGCOLOR:'0xFFFFFF'};
+ map.alt='Henter kart fra Kartverket …';
+ map.onerror=()=>{map.alt='Kartet kunne ikke lastes. Bruk Åpne kart eller velg lag på nytt.'};
+ map.onload=()=>{map.alt='FKB-kart fra Kartverket'};
+ map.src=el('original').href=url(query);
+ el('legends').replaceChildren(...names.map(name=>{
+  const img=new Image();img.loading='lazy';img.style='width:auto;max-width:100%;aspect-ratio:auto';img.alt=name;
+  img.src=url({REQUEST:'GetLegendGraphic',SLD_VERSION:'1.1.0',LAYER:name,STYLE:'default',FORMAT:'image/png'});return img;
+ }));
+ if(area){
+  el('roof').alt=v.label;el('roof').src=v.file;
+  el('info').textContent=v.label+' · lysegrått mangler data · '+(area.bounds[2]-area.bounds[0])+' m · EPSG:25832';
+  el('result').textContent=v.cells+' av '+v.total+' celler med verdi (25 cm). Punktsky viser høyeste retur per celle uten utfylling. Høydegrunnlag NN2000.';
+  return;
+ }
+ el('samples').textContent=item.sections.filter(s=>s.xy).length+' av '+item.sections.length+' tverrsnitt har støtte fra begge kilder.';
+ el('roof').alt='Takmodell med OSM-omriss og avvik';el('roof').src=item.id+'.png';
+ el('info').textContent='OSM '+item.id+' · '+item.area+' m² · utsnitt '+(item.bounds[2]-item.bounds[0]).toFixed(1)+' m · EPSG:25832'+(item.metrics?' · '+item.holes+' hull · '+(100*item.metrics.all.squared_m2/stats.all.squared_m2).toFixed(1)+' % av samlet kvadrert feil':'');
+ if(data.district){
+  const paths=el('overview').children;
+  for(const path of paths)path.setAttribute('stroke-width','0.6');
+  paths[site.selectedIndex].setAttribute('stroke-width','3');
+  el('info').textContent+=' · '+item.verdict;
+ }
+ if(item.domain_conflict)el('info').textContent+=' · Kildekonflikt · '+(100*item.coverage_original).toFixed(1)+' % av opprinnelig OSM-omriss dekket';
+ if(!item.metrics){
+  const reason=item.reason==='no-primary'?'Manglende dekning i '+(data.control||'fotogeometri 5679')+'.':'Ingen lukket kandidat.';
+  el('result').textContent=reason+(item.coverage==null?'':' Største sammenhengende flate dekker '+(item.coverage*100).toFixed(1)+' %.');
+  return;
+ }
+ let body='';
+ for(const [key,title] of Object.entries({all:'Alle',core:'Indre del',edge:'Ytterste 80 cm',edge_high:'Kant over 1,8 m',edge_low:'Kant opptil 1,8 m'})){
+  const m=item.metrics[key],n=m.total-m.miss;
+  body+='<tr>'+[title,m.total,m.miss,m.total?(100*m.within/m.total).toFixed(1)+' %':'–',n?Math.sqrt(m.squared_m2/n).toFixed(2)+' m':'–'].map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+ }
+ el('result').innerHTML='<table><tr><th>Område</th><th>Punkter</th><th>Uten treff</th><th>Innen 35 cm</th><th>RMSE</th></tr>'+body+'</table><p>Kontrollpunkter fra '+(data.control||'fotogeometri 5679')+'. Høyde over terreng fra DTM 416. RMSE gjelder treff. Punkter uten treff teller mot andelen innen 35 cm.</p>';
+}
+map.onclick=e=>{
+ if(!map.complete||!map.naturalWidth||(!boxes.some(b=>b.checked)&&!layers[layer.selectedIndex].queryable))return;
+ const rect=map.getBoundingClientRect(),pix=v=>Math.max(0,Math.min(767,Math.floor(v*768)));
+ window.open(url({...query,REQUEST:'GetFeatureInfo',QUERY_LAYERS:query.LAYERS,I:pix((e.clientX-rect.left)/rect.width),J:pix((e.clientY-rect.top)/rect.height),INFO_FORMAT:'text/plain',FEATURE_COUNT:10}),'_blank','noopener,noreferrer');
+};
+site.onchange=update;
+layer.onchange=()=>{boxes.forEach(b=>b.checked=false);update()};
+for(const [id,step] of [['prev',-1],['next',1]])el(id).onclick=()=>{site.selectedIndex=(site.selectedIndex+step+site.length)%site.length;update()};
+update();
+</script></html>

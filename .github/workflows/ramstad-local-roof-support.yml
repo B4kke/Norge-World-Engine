@@ -1,0 +1,53 @@
+name: ramstad-local-roof-support
+on:
+  pull_request:
+    paths:
+      - 'prototypes/fkb-wms-reference/roof_local_support.py'
+      - 'prototypes/fkb-wms-reference/ramstad_local_roof_support.py'
+      - 'prototypes/fkb-wms-reference/test_roof_local_support.py'
+      - '.github/workflows/ramstad-local-roof-support.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install ./engine/compiler
+      - run: python -m unittest discover -s prototypes/fkb-wms-reference -p test_roof_local_support.py -v
+      - name: Fetch exact phase 47, 48 and 50 artifacts
+        run: |
+          set -euo pipefail
+          check() {
+            gh run view "$1" --repo "$GITHUB_REPOSITORY" --json headSha,conclusion > "$RUNNER_TEMP/checked-run.json"
+            python -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["headSha"]==sys.argv[2] and r["conclusion"]=="success"' "$RUNNER_TEMP/checked-run.json" "$2"
+          }
+          check 49934374741 c2ff979af0517b8158123fca361373f7dacb9e21
+          check 50073897748 b71b668d322999ac4a6b1ac6609cf04267f81dfa
+          check 50087196569 12441ad7e06e19bf5f427092a414d391967b93d9
+          check 50094958175 4976d1b2ffa8fde1aff09bd783e36156092a3b2b
+          gh run download 49934374741 --repo "$GITHUB_REPOSITORY" --name focused-building-evidence-ramstad --dir "$RUNNER_TEMP/prior"
+          gh run download 50073897748 --repo "$GITHUB_REPOSITORY" --name ramstad-photo-first-evidence --dir "$RUNNER_TEMP/photo"
+          gh run download 50087196569 --repo "$GITHUB_REPOSITORY" --name ramstad-photo-patch-evidence --dir "$RUNNER_TEMP/patch"
+          gh run download 50094958175 --repo "$GITHUB_REPOSITORY" --name ramstad-roof-core-evidence --dir "$RUNNER_TEMP/regions"
+      - name: Validate local roof blocks and preserve prior faces
+        run: python prototypes/fkb-wms-reference/ramstad_local_roof_support.py --evidence "$RUNNER_TEMP/prior" --photo-first "$RUNNER_TEMP/photo" --patches "$RUNNER_TEMP/patch" --regions "$RUNNER_TEMP/regions" --output "$RUNNER_TEMP/local-roof"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ramstad-local-roof-support-evidence
+          path: ${{ runner.temp }}/local-roof
+          retention-days: 7
+          if-no-files-found: warn
