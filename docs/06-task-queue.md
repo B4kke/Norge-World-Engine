@@ -368,3 +368,7 @@ Still open:
 
 This follow-up is **secondary to `UE5-RUN-01`** and must not block the current Unreal game-runtime acceptance gate.
 
+
+### Spatial debugger follow-up
+
+Measure draw calls on larger multipart exports and retain one pickable ID per building.

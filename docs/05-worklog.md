@@ -557,3 +557,7 @@ Every completed work session appends exactly one entry using this structure:
 
 **Next**
 - `UE5-RUN-01` (still the only open P0 gate): run the exact branch on a Windows UE 5.8 machine, capture compile/map/PIE/collision/packet-load/frame evidence, then fold the hardening into the UE5-FOUNDATION merge.
+
+### Spatial debugger · 2026-12-18
+
+Packaged the standalone local spatial inspection tool with per-building PBR layer visibility, compact MCP and offline views. npm ci, ten tests and the Vite build passed. No local datasets or service configuration are included.

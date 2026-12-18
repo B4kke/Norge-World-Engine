@@ -1,0 +1,12 @@
+<!doctype html><html lang="nb"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111e27"><title>NWE Spatial Debugger</title></head>
+<body data-compare="true"><main id="viewport" aria-label="Interaktiv 3D-visning"></main>
+<header class="top"><div class="brand"><span class="mark" aria-hidden="true">◇</span><div><span class="eyebrow">Norge World Engine</span><h1>Spatial Debugger</h1></div></div><span id="verified" class="chip" hidden>SHA-256 verifisert</span></header>
+<div id="picking-tip" class="chip" hidden>Trykk på et bygg</div>
+<div id="label-a" class="split-label" hidden>Datasett A</div><div id="label-b" class="split-label" hidden>Datasett B</div>
+<section id="loading" role="status"><span class="eyebrow">Lokal rekonstruksjon</span><strong id="progress">Klargjør …</strong><button id="reload" hidden>Prøv igjen</button></section>
+<footer class="dock"><div id="info" role="status"></div><div id="picked" aria-live="polite" hidden></div>
+<nav id="actions" aria-label="Kartverktøy" hidden><div id="variants" role="group" aria-label="Datasett" hidden><button id="show-a">A</button><button id="show-b">B</button><button id="show-both">A | B</button></div><div id="sites"></div>
+<button id="whole">Oversikt</button><button id="grid" aria-pressed="false">Rutenett</button><button id="pick" aria-pressed="false">Velg bygg</button></nav></footer>
+<script type="module" src="./compare.mjs"></script></body></html>

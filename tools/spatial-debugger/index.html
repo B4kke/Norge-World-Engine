@@ -1,5 +1,12 @@
-<!doctype html><html lang="nb"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NWE Spatial Debugger</title><style>
-*{box-sizing:border-box}body{margin:0;background:#131d23;color:#ecf3ee;font:15px system-ui}canvas{display:block;touch-action:none}header{position:absolute;z-index:1;top:10px;left:10px;max-width:min(420px,calc(100vw - 20px));background:#101d26ef;border:1px solid #607a70;border-radius:10px;padding:10px}h1{font-size:19px;margin:0 0 4px}p{margin:5px 0}button,a{display:inline-block;color:#d9fef0;background:#263e42;border:1px solid #54736f;border-radius:7px;padding:6px 9px;margin:4px 2px 0 0;cursor:pointer;text-decoration:none}#info{color:#9fd9c4}</style><body>
-<header><h1>NWE Spatial Debugger</h1><p>Sammenlign rekonstruert geometri, terreng og FKB. Byggene er diagnostiske.</p><p id="info" role="status">Laster terreng og rekonstruerte bygg …</p>
-<span id="sites"></span><button id="whole">Hele området</button><button id="grid">Flisruter</button><a href="?fkb=0">Kun 3D</a><a href="?fkb=1">FKB-sammenligning</a><p id="picked"></p><small>Kartverket / Geovekst · OpenStreetMap-bidragsytere</small></header>
+<!doctype html><html lang="nb"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111e27"><title>NWE Spatial Debugger</title></head>
+<body><main id="viewport" aria-label="Interaktiv 3D-visning"></main>
+<header class="top"><div class="brand"><span class="mark" aria-hidden="true">◇</span><div><span class="eyebrow">Norge World Engine</span><h1>Spatial Debugger</h1></div></div><span id="verified" class="chip" hidden>SHA-256 verifisert</span></header>
+<div id="picking-tip" class="chip" hidden>Trykk på et bygg</div>
+<div id="label-a" class="split-label" hidden>Datasett A</div><div id="label-b" class="split-label" hidden>Datasett B</div>
+<section id="loading" role="status"><span class="eyebrow">Lokal rekonstruksjon</span><strong id="progress">Klargjør …</strong><button id="reload" hidden>Prøv igjen</button></section>
+<footer class="dock"><div id="info" role="status"></div><div id="picked" aria-live="polite" hidden></div>
+<nav id="actions" aria-label="Kartverktøy" hidden><div id="variants" role="group" aria-label="Datasett" hidden><button id="show-a">A</button><button id="show-b">B</button><button id="show-both">A | B</button></div><div id="sites"></div>
+<button id="whole">Oversikt</button><button id="grid" aria-pressed="false">Rutenett</button><button id="pick" aria-pressed="false">Velg bygg</button></nav></footer>
 <script type="module" src="./main.mjs"></script></body></html>

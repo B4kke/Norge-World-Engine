@@ -20,17 +20,17 @@ export function identify(request,x,y){
     INFO_FORMAT:'text/plain',FEATURE_COUNT:10});
 }
 
-export function review({origin,camera,draw,centerPoint,provenance}){
+export function review({origin,camera,draw,centerPoint,provenance,invalidate=()=>{},label='FKB · sammenlign med 3D'}){
   const panel=document.createElement('aside');
   panel.id='fkb-review';
   const root=panel.attachShadow({mode:'open'});
   root.innerHTML=`
     <style>
-      :host{position:fixed;inset:12px 12px auto auto;z-index:1000;color:#eaf6fc;font:14px/1.45 system-ui}
-      details{background:#102738f5;border:1px solid #52778a;border-radius:12px;padding:12px;max-height:calc(100dvh - 54px);overflow:auto}
+      :host{position:fixed;inset:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) auto auto;z-index:1000;color:#eaf6fc;font:14px/1.45 system-ui}
+      details{background:#0e1b25f5;border:1px solid #547180;border-radius:16px;padding:12px;max-height:calc(100dvh - 54px);overflow:auto}
       details[open]{width:min(850px,calc(100vw - 56px))}
       summary,button,select,label{cursor:pointer}summary{font-weight:650}a{color:#94e6da}
-      button,select{font:inherit;color:#102738;padding:5px 10px;border:none;border-radius:5px;background:#daf2ef}
+      button,select{font:inherit;color:#102738;padding:5px 10px;min-height:44px;border:none;border-radius:10px;background:#daf2ef}
       nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
       section{display:grid;grid-template-columns:repeat(auto-fit,minmax(152px,1fr));gap:6px;margin:12px 0}
       label{display:flex;align-items:center;gap:4px}input{accent-color:#13b9a5}
@@ -42,13 +42,21 @@ export function review({origin,camera,draw,centerPoint,provenance}){
       .on{background:#73e7c1}.view svg line{stroke:#ee9e42;stroke-width:1;vector-effect:non-scaling-stroke}
       .view svg circle{fill:#ec9846;stroke:#102738;stroke-width:.4}
       [hidden]{display:none}p{margin:6px 0;color:#bbd5df}
-      @media(max-width:560px){main{grid-template-columns:1fr}}
+      @media(max-width:650px){:host{top:max(66px,calc(env(safe-area-inset-top) + 62px))}details{padding:8px;max-height:calc(100dvh - 80px)}details[open]{width:min(850px,calc(100vw - 44px))}main{grid-template-columns:1fr}summary{min-height:28px}}
+      .themes,.themes[open]{width:auto;margin:8px 0;padding:8px 10px;border-radius:9px;background:#162e3b}
+      .themes summary{color:#a2f4d3}
+      :host>details>summary{position:sticky;top:-12px;z-index:2;background:#0e1b25;padding:8px}
+      #cursor{overflow-wrap:anywhere}
+      #position,#status,#measure-status,#scene-status{font-size:12px}
+      #scene-status:empty,#status:empty{display:none}
+      button,select{color:#eff9ff;background:#1a3443;border:1px solid #385562;min-height:38px}
+      button:hover,select:hover{border-color:#a2f4d3}.on{background:#a2f4d3;color:#073124}
     </style>
     <details><summary>FKB · sammenlign med 3D</summary>
     <nav><button id="dataset">Datasettets midtpunkt</button><button id="here">Under kamera</button>
     <select aria-label="Bredde i meter"><option>50</option><option>100</option><option>250</option><option selected>500</option></select> m
     <button id="reset">Bare taklinjer</button></nav>
-    <section></section><p id="checks"></p><div id="position" class="tag"></div>
+    <details class="themes"><summary>Kartlag</summary><section></section><p id="checks"></p></details><div id="position" class="tag"></div>
     <nav><button id="measure" aria-pressed="false">Mål avvik</button><button id="clear">Nullstill måling</button>
     <label><input id="blend" type="checkbox">Legg 3D over kartet</label><label>Styrke <input id="opacity" type="range" min="0" max="100" value="45"></label>
     <button id="copy">Kopiér visning</button><button id="save">Lagre bevis (JSON)</button></nav>
@@ -63,6 +71,7 @@ export function review({origin,camera,draw,centerPoint,provenance}){
     <p>Tomme kart kan skyldes dekning eller målestokk. 3D-bildet viser innlastede objekter.</p></details>`;
   document.body.append(panel);
   const get=q=>root.querySelector(q);
+  get('summary').textContent=label;
   const boxes=themes.map(t=>{
     const label=document.createElement('label'),input=document.createElement('input');
     input.type='checkbox';label.title=t.check;label.append(input,t.name);get('section').append(label);
@@ -117,6 +126,7 @@ export function review({origin,camera,draw,centerPoint,provenance}){
   function refresh(){
     clearTimeout(mapTimeout);
     const selected=themesSelected();
+    get('.themes summary').textContent='Kartlag · '+(selected.map(i=>themes[i].name).join(', ')||'Ingen valgt');
     activeRequest=null;mapState='pending';overlayState();
     get('#map').replaceChildren();
     const status=get('#status'),link=get('#original');
@@ -148,7 +158,7 @@ export function review({origin,camera,draw,centerPoint,provenance}){
   function focus(next){
     if(!validCenter(next)){get('#scene-status').textContent='Utsnittet er utenfor debug-verktøyets koordinatområde.';return;}
     center=next;pending=true;capturedAt=null;sceneState='pending';
-    get('#scene-status').textContent='Venter på nytt 3D-bilde …';overlayState();updateMarkers();refresh();
+    get('#scene-status').textContent='Venter på nytt 3D-bilde …';overlayState();updateMarkers();refresh();invalidate();
   }
   get('#dataset').onclick=()=>{get('select').value='500';focus([...centerPoint]);};
   get('#here').onclick=()=>focus([Math.round(origin[0]+camera.position.x),Math.round(origin[1]-camera.position.z)]);
@@ -190,8 +200,15 @@ export function review({origin,camera,draw,centerPoint,provenance}){
   if(persistedLayers!==null&&/^\d(?:,\d)*$/.test(persistedLayers)){
     const selected=new Set(persistedLayers.split(',').map(Number));boxes.forEach((b,i)=>b.checked=selected.has(i));
   }else boxes[0].checked=true;
-  details.addEventListener('toggle',()=>{if(details.open)refresh();});
+  details.addEventListener('toggle',()=>{document.body.classList.toggle('map-open',details.open);if(details.open){pending=true;refresh();invalidate();}});
   return {
+    inspect(point,span){
+      get('select').value=String(widths.find(w=>w>=span*1.35)??500);
+      mark=[null,null];
+      if(details.open)focus(point);
+      else{center=point;pending=true;details.open=true;invalidate();}
+    },
+    redraw(){pending=true;invalidate();},
     snapshot(){
       if(!pending||!details.open)return;
       pending=false;
@@ -199,12 +216,12 @@ export function review({origin,camera,draw,centerPoint,provenance}){
         draw(actual,center[0]-origin[0],origin[1]-center[1],size());
         overlay.getContext('2d').drawImage(actual,0,0);
         capturedAt=new Date().toISOString();sceneState='ready';
-        get('#scene-status').textContent='3D-bilde tatt nå. Objekter utenfor innlastede fliser kan mangle.';
+        get('#scene-status').textContent='';
       }catch{
         sceneState='error';get('#scene-status').textContent='3D-bildet kunne ikke tas. Prøv Hent på nytt.';
       }
       overlayState();
     },
-    dispose(){clearTimeout(mapTimeout);panel.remove();}
+    dispose(){document.body.classList.remove('map-open');clearTimeout(mapTimeout);panel.remove();}
   };
 }
