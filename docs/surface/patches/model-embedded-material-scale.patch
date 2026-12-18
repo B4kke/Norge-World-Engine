@@ -1,0 +1,19 @@
+--- a/tools/visual-data/build_smedstuvegen_housing.py
++++ b/tools/visual-data/build_smedstuvegen_housing.py
+@@ -195,13 +195,13 @@
+ 
+     if style['roof'] == 'gable':
+         roofm = textured('RoofTiles', 'grey_roof_01/grey_roof_01_diff_1k.jpg',
+-                         'grey_roof_01/grey_roof_01_nor_gl_1k.jpg', None, scale=2.2)
++                         'grey_roof_01/grey_roof_01_nor_gl_1k.jpg', None, scale=8.0)
+     if style['wall'] == 'timber':
+         wall = textured('TimberCladding', 'weathered_plank_siding/weathered_plank_siding_diff_1k.jpg',
+-                        'weathered_plank_siding/weathered_plank_siding_nor_gl_1k.jpg', None, scale=1.1)
++                        'weathered_plank_siding/weathered_plank_siding_nor_gl_1k.jpg', None, scale=1.57)
+     elif style['accent'] == 'timber':
+         accent = textured('TimberAccent', 'weathered_plank_siding/weathered_plank_siding_diff_1k.jpg',
+-                          'weathered_plank_siding/weathered_plank_siding_nor_gl_1k.jpg', None, scale=1.1)
++                          'weathered_plank_siding/weathered_plank_siding_nor_gl_1k.jpg', None, scale=1.57)
+ 
+     # ------------------------------------------------------------ batching
+     groups = {}   # name -> dict(verts, faces, fmats, mats)

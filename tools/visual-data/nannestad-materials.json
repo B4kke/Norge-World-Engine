@@ -1,0 +1,1711 @@
+{
+  "schema": "nwe.surface.nannestad-material-provenance/1",
+  "purpose": "Record which textures the 1:1 Nannestad scene actually samples, their provenance, physical scale, realism limits and known mismatches. This is an audit table, not a runtime catalog; it does not change renderer behaviour.",
+  "evidence_date": "2026-12-15",
+  "evidence_classes": {
+    "provider-receipt": "Provider-declared identity, dimensions or license from the local API snapshot; no live provider call in this audit.",
+    "local-digest": "SHA-256 and byte size recomputed from the file on this branch.",
+    "runtime-declaration": "A digest literal or catalog entry in the runtime source that pins or loads the file.",
+    "image-measurement": "Pixel dimensions, texel density or an autocorrelation feature period measured from the image.",
+    "visual-comparison": "A dated reference photograph viewed for material class, colour and coarse scale; presentation evidence only.",
+    "unresolved": "No source, receipt or build script found."
+  },
+  "reference_photos": [
+    {
+      "id": "ref:torg-2012",
+      "title": "Nannestad torg",
+      "author": "Tommy Gildseth",
+      "date": "2012-08-23 19:57:35",
+      "license": "CC BY-SA 4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Nannestad_torg.JPG",
+      "use": "visual comparison only; not committed and not baked into any texture",
+      "observations": [
+        "asphalt street/plaza",
+        "mown grass",
+        "low buildings with dark/grey roofs"
+      ]
+    },
+    {
+      "id": "ref:vgs-2012",
+      "title": "Nannestad videregående skole",
+      "author": "Tommy Gildseth",
+      "date": "2012-08-23 19:59:40",
+      "license": "CC BY-SA 4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Nannestad_videreg%C3%A5ende_skole.JPG",
+      "use": "visual comparison only; not committed and not baked into any texture",
+      "observations": [
+        "pale yellow-beige brick facade",
+        "grey timber slat bay",
+        "dark flat roof",
+        "asphalt forecourt and lawn"
+      ]
+    },
+    {
+      "id": "ref:ungdomsskole-2021",
+      "title": "Nannestad ungdomsskole",
+      "author": "Ssu",
+      "date": "2021-08-15 14:12:06",
+      "license": "CC BY-SA 4.0",
+      "url": "https://commons.wikimedia.org/wiki/File:Nannestad_ungdomsskole_2021.jpg",
+      "use": "visual comparison only; not committed and not baked into any texture",
+      "observations": [
+        "red-orange terracotta panel bands",
+        "red brick low wall",
+        "asphalt and grass"
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/forest_ground_04/forest_ground_04_diff_1k.jpg",
+      "asset": "polyhaven/forest_ground_04",
+      "role": "base_color",
+      "sha256": "50a4dda30875020c64385261aa7e00e2155b592302fa6794165f58fae73cbd2c",
+      "bytes": 1113899,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ],
+      "provider_map": "diffuse"
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+      "asset": "polyhaven/forest_ground_04",
+      "role": "normal_gl",
+      "sha256": "9c3a0200e02ce40edffbbf9f5f623ef08ea9b1b7812b556182ec978f88887151",
+      "bytes": 1326812,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/forest_ground_04/forest_ground_04_nor_dx_1k.jpg",
+      "asset": "polyhaven/forest_ground_04",
+      "role": "normal_dx",
+      "sha256": "0750ab3a2464b3cb60ae2d894a70d8d32502845ebb9ef3547f261e223d434b9d",
+      "bytes": 1323911,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs",
+        "apps/unreal-runtime/Content/Python/create_nannestad_level.py"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/forest_ground_04/forest_ground_04_rough_1k.jpg",
+      "asset": "polyhaven/forest_ground_04",
+      "role": "roughness",
+      "sha256": "89d4d50395eb92824a64132c4bc8a5a09009071e0b325ab66dc3104c7a3090ed",
+      "bytes": 627507,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_track/asphalt_track_diff_2k.jpg",
+      "asset": "polyhaven/asphalt_track",
+      "role": "base_color",
+      "sha256": "742d1d79560bd661d5871afc857e981e25dcd563bfd24385cbd063ebcaeef06c",
+      "bytes": 3779263,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ],
+      "provider_map": "diffuse"
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_track/asphalt_track_nor_gl_2k.jpg",
+      "asset": "polyhaven/asphalt_track",
+      "role": "normal_gl",
+      "sha256": "d9c635867ed0e022580baac711e0dcff679f8301cd906dff162be1bfbad8cfcd",
+      "bytes": 3694762,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_track/asphalt_track_nor_dx_2k.jpg",
+      "asset": "polyhaven/asphalt_track",
+      "role": "normal_dx",
+      "sha256": "33e5f2d8af1e23653b7849cf3e45830cd36e81fb3614c9065c2708ea1ff846e2",
+      "bytes": 3687631,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs",
+        "apps/unreal-runtime/Content/Python/create_nannestad_level.py"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_track/asphalt_track_rough_2k.jpg",
+      "asset": "polyhaven/asphalt_track",
+      "role": "roughness",
+      "sha256": "b934fb6fbe05770df95fa94fee3a12d45eb121621ce96e9b262f403d49ee493e",
+      "bytes": 2182047,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/weathered_plank_siding/weathered_plank_siding_diff_1k.jpg",
+      "asset": "polyhaven/weathered_plank_siding",
+      "role": "base_color",
+      "sha256": "dad0442114f1efd9a25195f2e2ac480693c2a6199f3987f4cfac4002b2820fbd",
+      "bytes": 567956,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ],
+      "provider_map": "diffuse"
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/weathered_plank_siding/weathered_plank_siding_nor_gl_1k.jpg",
+      "asset": "polyhaven/weathered_plank_siding",
+      "role": "normal_gl",
+      "sha256": "229440bb21992d7f97bbbe03f6488e21cc061119ab3774ad0c30e352c9690a74",
+      "bytes": 609905,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/weathered_plank_siding/weathered_plank_siding_nor_dx_1k.jpg",
+      "asset": "polyhaven/weathered_plank_siding",
+      "role": "normal_dx",
+      "sha256": "474b15d6bd7ca3b38395bb6816a03037995f94302041f5c11517d66969dd8d5e",
+      "bytes": 612683,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs",
+        "apps/unreal-runtime/Content/Python/create_nannestad_level.py"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/weathered_plank_siding/weathered_plank_siding_rough_1k.jpg",
+      "asset": "polyhaven/weathered_plank_siding",
+      "role": "roughness",
+      "sha256": "1f4707c748102d1faf275d35dea798e2e51dcc0d425ddd2121643b08d2b3af3e",
+      "bytes": 381425,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/grey_roof_01/grey_roof_01_diff_1k.jpg",
+      "asset": "polyhaven/grey_roof_01",
+      "role": "base_color",
+      "sha256": "d988fc8e8dcf3d817d15d84e1cb1d9131095184c74c5f7b18b6491103489c2bd",
+      "bytes": 419760,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ],
+      "provider_map": "diffuse"
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/grey_roof_01/grey_roof_01_nor_gl_1k.jpg",
+      "asset": "polyhaven/grey_roof_01",
+      "role": "normal_gl",
+      "sha256": "2d37930361e93495706b43b9406744c43c9c86eb1b813562e787f9ead2c429cd",
+      "bytes": 623013,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/grey_roof_01/grey_roof_01_nor_dx_1k.jpg",
+      "asset": "polyhaven/grey_roof_01",
+      "role": "normal_dx",
+      "sha256": "8d7d83ef700eb35ecc8cef876b6117f06dde2ba5bda364b7016221735e306392",
+      "bytes": 627664,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs",
+        "apps/unreal-runtime/Content/Python/create_nannestad_level.py"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/grey_roof_01/grey_roof_01_rough_1k.jpg",
+      "asset": "polyhaven/grey_roof_01",
+      "role": "roughness",
+      "sha256": "f01f3377de6da22beecd69bc54b498b1bbf81184504b90589242f51a0488f041",
+      "bytes": 404455,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/manifest.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/groundMaterialAssets.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/clean_asphalt/clean_asphalt_diff_1k.jpg",
+      "asset": "polyhaven/clean_asphalt",
+      "role": "base_color",
+      "sha256": "ddf9224e9cfa3eb2998d9097e4cd34bd3630c85e0e6798e5a0a000415a684083",
+      "bytes": 697630,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "declared-unused",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/verge.json"
+      ],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/clean_asphalt/clean_asphalt_nor_gl_1k.jpg",
+      "asset": "polyhaven/clean_asphalt",
+      "role": "normal_gl",
+      "sha256": "99cdf6b6f0b8a319d206e1d561bf2a5d9933d8d33e1d685f8e25388101d21310",
+      "bytes": 776360,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "declared-unused",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/verge.json"
+      ],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/gravel_floor_04/gravel_floor_04_diff_1k.jpg",
+      "asset": "polyhaven/gravel_floor_04",
+      "role": "base_color",
+      "sha256": "e334b4c4c26ad2ff4420fca473f5a0ed29e422034b8cdf5a1126d8cd89421694",
+      "bytes": 952532,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/verge.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/gravel_floor_04/gravel_floor_04_nor_gl_1k.jpg",
+      "asset": "polyhaven/gravel_floor_04",
+      "role": "normal_gl",
+      "sha256": "8842ed74a0e68191054e0503baf51608da95ffc4acb30c5b889fe6a936e649a6",
+      "bytes": 1287582,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/verge.json"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/leafy_grass/leafy_grass_diff_2k.jpg",
+      "asset": "polyhaven/leafy_grass",
+      "role": "base_color",
+      "sha256": "8e1c6d21365d4b89bc5a35ab664da98a78dbc3ab9ba6100474881c8619a5b113",
+      "bytes": 4766204,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "status": "declared-unused",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/verge.json"
+      ],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/leafy_grass/leafy_grass_nor_gl_2k.jpg",
+      "asset": "polyhaven/leafy_grass",
+      "role": "normal_gl",
+      "sha256": "df0cf0ce96e653f033e5b934d5b12995464bda027aa53bd12e329be889aa9f45",
+      "bytes": 6047262,
+      "pixels": [
+        2048,
+        2048
+      ],
+      "status": "declared-unused",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/public/assets/materials/polyhaven/verge.json"
+      ],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/Grass004_1K-JPG_Color.jpg",
+      "asset": "ambientcg/Grass004",
+      "role": "base_color",
+      "sha256": "9e1c60da44b34a9738b1256ba827541f097dc583521b1d281e61b5f4b4217bc5",
+      "bytes": 1985561,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/Grass004_1K-JPG_NormalGL.jpg",
+      "asset": "ambientcg/Grass004",
+      "role": "normal_gl",
+      "sha256": "8014a81d896a5c589b60612a769bc39eb1213e48d96f6146f485ea36e9e9610f",
+      "bytes": 2339612,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/Road015B_1K-JPG_Color.jpg",
+      "asset": "ambientcg/Road015B",
+      "role": "base_color",
+      "sha256": "1a32d349a1dde39f46a6ab9c057f4acefd5560c5b856952e6bde4098a88c42d5",
+      "bytes": 839396,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/Road015B_1K-JPG_NormalGL.jpg",
+      "asset": "ambientcg/Road015B",
+      "role": "normal_gl",
+      "sha256": "40227d9deb760ce608379482d3c4749a0daac6cbf321012c25c30e9821ddf8e9",
+      "bytes": 1844126,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/Road015B_1K-JPG_Roughness.jpg",
+      "asset": "ambientcg/Road015B",
+      "role": "roughness",
+      "sha256": "3a9b9ce4f23cc0aaa26864c71337fd78adbc246192fd0192645176c8e403f27b",
+      "bytes": 678487,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/asphalt_floor_diff_1k.jpg",
+      "asset": "ambientcg/asphalt_floor",
+      "role": "base_color",
+      "sha256": "3c4b3ff069a45e3af920f179ab8446a24c9c5cba32c563c235301e638e0ffb55",
+      "bytes": 1152035,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/asphalt_floor_nor_gl_1k.jpg",
+      "asset": "ambientcg/asphalt_floor",
+      "role": "normal_gl",
+      "sha256": "726c4b2a4777a9f0ed2c7e174da12590dd135f476539dd61b642cb9af923d54f",
+      "bytes": 1365497,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/worn_asphalt_diff_1k.jpg",
+      "asset": "ambientcg/worn_asphalt",
+      "role": "base_color",
+      "sha256": "3bf71ad290730092ad2aee85e246b2e43318bc1f32261826ba91250e815b5f72",
+      "bytes": 914719,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/nannestad/worn_asphalt_nor_gl_1k.jpg",
+      "asset": "ambientcg/worn_asphalt",
+      "role": "normal_gl",
+      "sha256": "5f835d192dac296674229a763553f356f5e206bb7f6d812bca5b0f38fc5302a4",
+      "bytes": 1503498,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/surfaceMaps.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/groundCover.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/landmarks/brick_wall_001_diffuse_1k.jpg",
+      "asset": "polyhaven/brick_wall_001",
+      "role": "base_color",
+      "sha256": "6a1233ec0186703de830354d89f122991e61e67fb67e0846c7eaf6c5aefea902",
+      "bytes": 574381,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/frontage.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/frontage.mjs",
+        "apps/world-viewer/src/explore/landmarks.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/landmarks/brick_wall_001_nor_gl_1k.jpg",
+      "asset": "polyhaven/brick_wall_001",
+      "role": "normal_gl",
+      "sha256": "8afbe3919308b168a6b7235fe7b930f670cfffa1a34de39ee790d55c9d7bda09",
+      "bytes": 295279,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/frontage.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/frontage.mjs",
+        "apps/world-viewer/src/explore/landmarks.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/frontage/interiors.jpg",
+      "asset": "local/blender-interiors",
+      "role": "interior_atlas",
+      "sha256": "ac52102e3b732aa34cf27622b3fb7df84a7c44c11d69b02e5ae70ef22cff02d7",
+      "bytes": 546171,
+      "pixels": [
+        1536,
+        1536
+      ],
+      "status": "runtime",
+      "digest_pinned": true,
+      "declared_by": [
+        "apps/world-viewer/src/explore/frontage.mjs"
+      ],
+      "used_by": [
+        "apps/world-viewer/src/explore/frontage.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/nature/Diffuse.jpg",
+      "asset": "polyhaven/grass_ground",
+      "role": "base_color",
+      "sha256": "a79cc5ed65af0f80261b39a383b64a8c5272c5144d724deb43dbc29f0e4cd19b",
+      "bytes": 876584,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": [
+        "apps/world-viewer/src/explore/landscape.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/nature/Diffuse-mobile.webp",
+      "asset": "polyhaven/grass_ground",
+      "role": "base_color",
+      "sha256": "8d1cb53a3c97c4a88ee195f1a462b5bb8bf9216d18b9e4a1bb7a98f2295d3f15",
+      "bytes": 49192,
+      "pixels": [
+        512,
+        512
+      ],
+      "status": "runtime",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": [
+        "apps/world-viewer/src/explore/landscape.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/nature/nor_gl.jpg",
+      "asset": "polyhaven/grass_ground",
+      "role": "normal_gl",
+      "sha256": "7000e2ccd479bb7b66dcdf4faef7b47554324566886314ca620cbf03e274e826",
+      "bytes": 1310516,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "runtime",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": [
+        "apps/world-viewer/src/explore/landscape.mjs"
+      ]
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_02/asphalt_02_diff_1k.jpg",
+      "asset": "polyhaven/asphalt_02",
+      "role": "base_color",
+      "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed",
+      "bytes": 731707,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "staged-unbound",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_02/asphalt_02_nor_gl_1k.jpg",
+      "asset": "polyhaven/asphalt_02",
+      "role": "normal_gl",
+      "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3",
+      "bytes": 1240122,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "staged-unbound",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_02/asphalt_02_nor_dx_1k.jpg",
+      "asset": "polyhaven/asphalt_02",
+      "role": "normal_dx",
+      "sha256": "789ceaee56f6e85b7e5837e8b0fd472ff3637ec7c72b1002b7b56eaf667d9b8c",
+      "bytes": 1259681,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "staged-unbound",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_02/asphalt_02_rough_1k.jpg",
+      "asset": "polyhaven/asphalt_02",
+      "role": "roughness",
+      "sha256": "70ba3edc65525eb4dc366cf010ca7ae0bd34e0251ff0225c2dad627a873d0712",
+      "bytes": 544032,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "staged-unbound",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/local/patches_albedo.png",
+      "asset": "local/patches",
+      "role": "base_color",
+      "sha256": "ccc82c6d676b05762620a0f238277d9dcaed9d0cd34398ce4e934d8a35f6d118",
+      "bytes": 542427,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "staged-unbound",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/local/patches_normal.png",
+      "asset": "local/patches",
+      "role": "normal_gl",
+      "sha256": "81a97e4a8d4021f5181f7256cbe134ffac5b6d436dcb7fe583f51eb19fbd15ba",
+      "bytes": 1085773,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "staged-unbound",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": []
+    },
+    {
+      "path": "apps/world-viewer/public/assets/materials/local/patches_rough.png",
+      "asset": "local/patches",
+      "role": "roughness",
+      "sha256": "ac4f3b8aea62a9d8f35f1f7ae88febe8dcc4cec7d0ffc5578287889a6fd44e22",
+      "bytes": 354775,
+      "pixels": [
+        1024,
+        1024
+      ],
+      "status": "staged-unbound",
+      "digest_pinned": false,
+      "declared_by": [],
+      "used_by": []
+    }
+  ],
+  "assets": [
+    {
+      "id": "polyhaven/asphalt_track",
+      "title": "Asphalt Track",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/asphalt_track",
+      "license": "CC0-1.0",
+      "authors": {
+        "Dimitrios Savva": "All"
+      },
+      "in_verified_registry": true,
+      "registry_ids": [
+        "surface:polyhaven:asphalt_track"
+      ],
+      "provider_extent_m": 2.0,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (2000 mm)",
+      "semantics": [
+        "road_asphalt",
+        "road-marking grain"
+      ],
+      "bindings": [
+        {
+          "use": "explore street asphalt and weather markings",
+          "evidence": "groundCover.mjs:55 streetUV=uv.div(2); :79,92,137 use asphalt.map/normalMap at streetUV",
+          "tile_m": 2.0,
+          "texture": "apps/world-viewer/public/assets/materials/polyhaven/asphalt_track/asphalt_track_diff_2k.jpg",
+          "scale_vs_provider": 1.0,
+          "texels_per_m": 1024.0
+        }
+      ],
+      "realism": {
+        "verdict": "plausible-generic",
+        "evidence": "visual-comparison + image-measurement",
+        "notes": "Aggregate and tonal variation are consistent with a 2.0 m provider patch. The dated torg reference shows asphalt but cannot resolve aggregate at that distance. It is not a scan of a Nannestad street."
+      },
+      "limits": [
+        "No site-specific asphalt scan, aggregate grading or colour calibration.",
+        "Wetness, tyre polish and markings are shader/procedural."
+      ]
+    },
+    {
+      "id": "polyhaven/forest_ground_04",
+      "title": "Forest Ground 04",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/forest_ground_04",
+      "license": "CC0-1.0",
+      "authors": {
+        "Rob Tuytel": "Photography, Processing",
+        "Rico Cilliers": "Minor adjustment"
+      },
+      "in_verified_registry": true,
+      "registry_ids": [
+        "surface:polyhaven:forest_ground_04"
+      ],
+      "provider_extent_m": 3.15,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (3150 mm)",
+      "semantics": [
+        "terrain macro colour",
+        "preview1 terrain material"
+      ],
+      "bindings": [
+        {
+          "use": "explore terrain macro colour lookup",
+          "evidence": "landscape.mjs:163 macro=sampler(materials.terrain.map); sampler maps ±500 m to the image",
+          "texture": "apps/world-viewer/public/assets/materials/polyhaven/forest_ground_04/forest_ground_04_diff_1k.jpg",
+          "sampler_extent_m": 1000.0,
+          "note": "Not tiled in explore; 1.024 px/m, used only for broad colour variation.",
+          "texels_per_m": 1.024
+        },
+        {
+          "use": "preview1 terrain material",
+          "evidence": "groundMaterialAssets.mjs:159-165 terrainRepeat=extent/tile_size_m; manifest terrain tile 4 m",
+          "tile_m": 4.0,
+          "texture": "apps/world-viewer/public/assets/materials/polyhaven/forest_ground_04/forest_ground_04_diff_1k.jpg",
+          "scale_vs_provider": 1.27,
+          "texels_per_m": 256.0
+        }
+      ],
+      "realism": {
+        "verdict": "macro-only",
+        "evidence": "image-measurement + runtime inspection",
+        "notes": "In explore this is a coarse colour lookup, not a 1:1 ground texture. Close-up ground appearance comes from grass_ground/Grass004, gravel_floor_04 and the road set. The forest-floor scan is not what the player sees underfoot."
+      },
+      "limits": [
+        "1.024 px/m in the 1000 m macro sampler; cannot support close-up detail.",
+        "Preview1 4 m tiling compresses the 3.15 m provider patch by 1.27x."
+      ]
+    },
+    {
+      "id": "polyhaven/weathered_plank_siding",
+      "title": "Weathered Plank Siding",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/weathered_plank_siding",
+      "license": "CC0-1.0",
+      "authors": {
+        "Dimitrios Savva": "All"
+      },
+      "in_verified_registry": true,
+      "registry_ids": [
+        "surface:polyhaven:weathered_plank_siding"
+      ],
+      "provider_extent_m": 1.57,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (1570 mm)",
+      "semantics": [
+        "generic building walls",
+        "Smedstuvegen timber cladding"
+      ],
+      "bindings": [
+        {
+          "use": "generic OSM building walls (manifest building_walls)",
+          "evidence": "groundMaterialAssets.mjs:167 loads building_walls; manifest tile_size_m 4",
+          "tile_m": 4.0,
+          "texture": "apps/world-viewer/public/assets/materials/polyhaven/weathered_plank_siding/weathered_plank_siding_diff_1k.jpg",
+          "scale_vs_provider": 2.55,
+          "texels_per_m": 256.0
+        },
+        {
+          "use": "Smedstuvegen timber GLBs",
+          "evidence": "build_smedstuvegen_housing.py:200-201 textured(..., scale=1.1); embedded 512x512 maps",
+          "tile_m": 1.1,
+          "texture_pixels": [
+            512,
+            512
+          ],
+          "scale_vs_provider": 0.7,
+          "texels_per_m": 465.45
+        }
+      ],
+      "measured_feature": {
+        "axis": "rows",
+        "period_px": 147,
+        "method": "autocorrelation of 1K luminance row profile, strongest period",
+        "note": "Board-height period. At the 1.57 m provider patch it is 0.225 m; the generic 4 m wall makes it 0.574 m (2.55x), the embedded 1.1 m wall makes it 0.158 m (0.70x)."
+      },
+      "realism": {
+        "verdict": "plausible-with-scale-caveat",
+        "evidence": "visual-comparison + image-measurement",
+        "notes": "Grey weathered boards match the grey timber slat bay visible in the 2012 vgs reference and the timber character of local houses. The generic wall scale makes boards more than twice as tall as the scanned patch; the Smedstuvegen scale is close."
+      },
+      "limits": [
+        "Generic walls are not per-building truth; many Nannestad walls are plaster/brick.",
+        "The 4 m generic binding is physically 2.55x the provider patch."
+      ]
+    },
+    {
+      "id": "polyhaven/grey_roof_01",
+      "title": "Grey Roof 01",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/grey_roof_01",
+      "license": "CC0-1.0",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "in_verified_registry": true,
+      "registry_ids": [
+        "surface:polyhaven:grey_roof_01"
+      ],
+      "provider_extent_m": 8.0,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (8000 mm)",
+      "semantics": [
+        "generic building roofs",
+        "fitted gabled roofs",
+        "Smedstuvegen roof tiles"
+      ],
+      "bindings": [
+        {
+          "use": "generic OSM building roofs (manifest building_roofs)",
+          "evidence": "groundMaterialAssets.mjs:168 loads building_roofs; manifest tile_size_m 4",
+          "tile_m": 4.0,
+          "texture": "apps/world-viewer/public/assets/materials/polyhaven/grey_roof_01/grey_roof_01_diff_1k.jpg",
+          "scale_vs_provider": 0.5,
+          "texels_per_m": 256.0
+        },
+        {
+          "use": "13 fitted gabled roofs",
+          "evidence": "roofLines.mjs:29 UV /2.4 for both top and side faces",
+          "tile_m": 2.4,
+          "texture": "apps/world-viewer/public/assets/materials/polyhaven/grey_roof_01/grey_roof_01_diff_1k.jpg",
+          "scale_vs_provider": 0.3,
+          "texels_per_m": 426.67
+        },
+        {
+          "use": "Smedstuvegen roof GLBs",
+          "evidence": "build_smedstuvegen_housing.py:197-198 textured(..., scale=2.2); embedded 512x512 maps; measured 196-227 px/m in 13 GLBs",
+          "tile_m": 2.2,
+          "texture_pixels": [
+            512,
+            512
+          ],
+          "scale_vs_provider": 0.275,
+          "texels_per_m": 232.73
+        }
+      ],
+      "measured_feature": {
+        "axis": "rows",
+        "period_px": 38,
+        "method": "autocorrelation of 1K luminance row profile, strongest period",
+        "note": "Tile-course period. At the 8 m provider patch it is 0.297 m; 2.4 m -> 0.089 m (0.30x), 4 m -> 0.148 m (0.50x), 2.2 m -> 0.082 m (0.28x)."
+      },
+      "realism": {
+        "verdict": "plausible-with-scale-caveat",
+        "evidence": "visual-comparison + image-measurement",
+        "notes": "Grey concrete tiles are plausible for Nannestad roofs and the references show grey/dark roofs. The current UV scales repeat the 8 m scan over 2.2-4 m, so individual tile courses are 2.0-3.6x too small. This is the largest measured physical-scale deviation in the scene."
+      },
+      "limits": [
+        "Tile-course scale is physically compressed at every runtime binding.",
+        "No per-building roof material survey; colour is presentation."
+      ]
+    },
+    {
+      "id": "polyhaven/gravel_floor_04",
+      "title": "Gravel Floor 04",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/gravel_floor_04",
+      "license": "CC0-1.0",
+      "authors": {
+        "Charlotte Baglioni": "All"
+      },
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": 2.46,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (2460 mm)",
+      "semantics": [
+        "verge and shoulder grit"
+      ],
+      "bindings": [
+        {
+          "use": "verge/shoulder grit",
+          "evidence": "groundCover.mjs:27 catalog.gravel_floor_04; :51 gritUV=uv.div(1.74); :126 shoulder normal",
+          "tile_m": 1.74,
+          "texture": "apps/world-viewer/public/assets/materials/polyhaven/gravel_floor_04/gravel_floor_04_diff_1k.jpg",
+          "scale_vs_provider": 0.71,
+          "texels_per_m": 588.51
+        }
+      ],
+      "realism": {
+        "verdict": "plausible-generic",
+        "evidence": "image-measurement",
+        "notes": "Granular grey-brown gravel reads plausibly at the verge. The binding uses 71% of the provider patch size, making grains 1.4x smaller; acceptable for a detail layer, but not calibrated."
+      },
+      "limits": [
+        "Not in the verified 229 registry; local bytes and provider page only.",
+        "No Nannestad gravel close-up reference."
+      ]
+    },
+    {
+      "id": "polyhaven/clean_asphalt",
+      "title": "Clean Asphalt",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/clean_asphalt",
+      "license": "CC0-1.0",
+      "authors": {
+        "Dimitrios Savva": "All"
+      },
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": 2.1,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (2100 mm)",
+      "semantics": [
+        "declared, not sampled"
+      ],
+      "bindings": [],
+      "realism": {
+        "verdict": "unused",
+        "evidence": "runtime inspection",
+        "notes": "Declared in verge.json but no runtime source references it. ASSET.md says the district viewer blends Clean Asphalt with Asphalt Track; the current groundCover.mjs does not."
+      },
+      "limits": [
+        "Documentation/runtime mismatch; 1.5 MB of declared unused maps."
+      ]
+    },
+    {
+      "id": "polyhaven/leafy_grass",
+      "title": "Leafy Grass",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/leafy_grass",
+      "license": "CC0-1.0",
+      "authors": {
+        "Charlotte Baglioni": "All"
+      },
+      "in_verified_registry": true,
+      "registry_ids": [
+        "surface:polyhaven:leafy_grass"
+      ],
+      "provider_extent_m": 2.0,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (2000 mm)",
+      "semantics": [
+        "declared, not sampled"
+      ],
+      "bindings": [],
+      "realism": {
+        "verdict": "unused",
+        "evidence": "runtime inspection",
+        "notes": "Verified in the 229-material library and declared in verge.json, but not referenced by the runtime. ASSET.md says the verge uses Leafy Grass; groundCover.mjs actually blends the grass_ground derivative with Grass004."
+      },
+      "limits": [
+        "Unused verified asset; 11 MB of 2K maps in the viewer tree."
+      ]
+    },
+    {
+      "id": "polyhaven/asphalt_02",
+      "title": "Asphalt 02",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/asphalt_02",
+      "license": "CC0-1.0",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": 3.0,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (3000 mm)",
+      "semantics": [
+        "staged, unbound"
+      ],
+      "bindings": [],
+      "realism": {
+        "verdict": "unbound",
+        "evidence": "runtime inspection",
+        "notes": "Four 1K maps are staged in the viewer tree but are not in manifest.json or verge.json and are not loaded. run_preview1_browser_smoke.mjs:178 still expects an asset id asphalt_02 in materialLibrary.assets, but the current library exposes only the four role asset ids."
+      },
+      "limits": [
+        "3.7 MB unbound binary; the smoke assertion is inconsistent with the current material library."
+      ]
+    },
+    {
+      "id": "polyhaven/grass_ground",
+      "title": "Grass Ground",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/grass_ground",
+      "license": "CC0-1.0",
+      "authors": {
+        "Charlotte Baglioni": "All"
+      },
+      "in_verified_registry": true,
+      "registry_ids": [
+        "surface:polyhaven:grass_ground"
+      ],
+      "provider_extent_m": 2.51,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (2510 mm)",
+      "semantics": [
+        "lawn and meadow detail"
+      ],
+      "bindings": [
+        {
+          "use": "explore lawn meadow blend",
+          "evidence": "landscape.mjs:25 dir=/assets/nature/; :163 Diffuse.jpg; groundCover.mjs:105 meadowUV=uv.div(2.96); :118 normal",
+          "tile_m": 2.96,
+          "texture": "apps/world-viewer/public/assets/nature/Diffuse.jpg",
+          "scale_vs_provider": 1.18,
+          "texels_per_m": 345.95
+        },
+        {
+          "use": "compact/mobile lawn",
+          "evidence": "landscape.mjs:163 selects Diffuse-mobile.webp when profile.compact; same 2.96 m UV",
+          "tile_m": 2.96,
+          "texture": "apps/world-viewer/public/assets/nature/Diffuse-mobile.webp",
+          "scale_vs_provider": 1.18,
+          "texels_per_m": 172.97
+        }
+      ],
+      "realism": {
+        "verdict": "plausible-generic",
+        "evidence": "visual-comparison + image-measurement",
+        "notes": "Mown green lawn reads plausibly in the torg/vgs references. The runtime 1K file is a 1K derivative of the verified 2K grass_ground source: diffuse mean absolute difference 1.66/255 after a BOX resize, and the normal is the closest cached normal by a wide margin. The derivative itself is not digest-pinned and has no credit entry."
+      },
+      "limits": [
+        "No runtime SHA-256 pin for Diffuse.jpg, Diffuse-mobile.webp or nor_gl.jpg.",
+        "The 2.96 m binding is 1.18x the provider 2.51 m patch.",
+        "No CREDITS entry names grass_ground for these files."
+      ]
+    },
+    {
+      "id": "polyhaven/brick_wall_001",
+      "title": "Brick Wall 001",
+      "provider": "Poly Haven",
+      "source": "https://polyhaven.com/a/brick_wall_001",
+      "license": "CC0-1.0",
+      "authors": {
+        "Dimitrios Savva": "Photography",
+        "Rob Tuytel": "Processing"
+      },
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": 3.0,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (3000 mm); frontage.mjs comment says three-metre scan",
+      "semantics": [
+        "study masonry facades",
+        "generic masonry walls"
+      ],
+      "bindings": [
+        {
+          "use": "study brick and masonry facades",
+          "evidence": "frontage.mjs:174 uv=u/3,y/3; :180-181 pins the two maps; comment: three-metre scan",
+          "tile_m": 3.0,
+          "texture": "apps/world-viewer/public/assets/landmarks/brick_wall_001_diffuse_1k.jpg",
+          "scale_vs_provider": 1.0,
+          "texels_per_m": 341.33
+        },
+        {
+          "use": "generic masonry profiles (brickwork)",
+          "evidence": "landmarks.mjs:10-20 brickwork loads the same maps with repeat 4/3",
+          "tile_m": 1.3333333333333333,
+          "texture": "apps/world-viewer/public/assets/landmarks/brick_wall_001_diffuse_1k.jpg",
+          "scale_vs_provider": 0.444,
+          "texels_per_m": 768.0
+        }
+      ],
+      "measured_feature": {
+        "axis": "columns",
+        "period_px": 70,
+        "method": "autocorrelation of 1K luminance column profile, strongest period",
+        "note": "Brick-length period. At the 3 m provider patch it is 0.205 m; the 3 m facade binding preserves it; the 1.33 m generic binding compresses it to 0.091 m (0.44x)."
+      },
+      "realism": {
+        "verdict": "plausible-with-scale-caveat",
+        "evidence": "visual-comparison + image-measurement",
+        "notes": "The red industrial brick is plausible for the ungdomsskole red brick low wall, but the 2012 vgs reference shows a pale yellow-beige brick facade; runtime tinting is a presentation approximation. The 3 m facade binding matches the provider patch; the generic 1.33 m binding makes bricks 2.25x too small."
+      },
+      "limits": [
+        "Outside the verified 229 registry; no provider byte receipt, only id/dimension plus local digest.",
+        "Not in ASSET.md or CREDITS.md.",
+        "Generic masonry uses a physical scale inconsistent with the three-metre scan."
+      ]
+    },
+    {
+      "id": "ambientcg/asphalt_floor",
+      "title": "Asphalt Floor",
+      "provider": "ambientCG",
+      "source": "https://ambientcg.com/view?id=AsphaltFloor",
+      "license": "CC0-1.0",
+      "authors": {},
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": 2.35,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (2350 mm)",
+      "semantics": [
+        "road aggregate detail"
+      ],
+      "bindings": [
+        {
+          "use": "road aggregate detail",
+          "evidence": "groundCover.mjs:30 pair; :56 aggregateUV=uv.div(2.35)",
+          "tile_m": 2.35,
+          "texture": "apps/world-viewer/public/assets/materials/nannestad/asphalt_floor_diff_1k.jpg",
+          "scale_vs_provider": 1.0,
+          "texels_per_m": 435.74
+        }
+      ],
+      "realism": {
+        "verdict": "plausible-generic",
+        "evidence": "image-measurement",
+        "notes": "Fine aggregate layer; the binding matches the provider patch exactly. It is not a Nannestad scan and is mixed with asphalt_track, worn_asphalt and Road015B."
+      },
+      "limits": [
+        "Not in the verified 229 registry; no provider byte receipt.",
+        "Only a detail layer; not independently visible in the references."
+      ]
+    },
+    {
+      "id": "ambientcg/worn_asphalt",
+      "title": "Worn Asphalt",
+      "provider": "ambientCG",
+      "source": "https://ambientcg.com/view?id=WornAsphalt",
+      "license": "CC0-1.0",
+      "authors": {},
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": 2.0,
+      "provider_extent_source": "~/.cache/nwe92/polyhaven.json dimensions (2000 mm)",
+      "semantics": [
+        "road edge and tar detail"
+      ],
+      "bindings": [
+        {
+          "use": "road edge/tar band detail",
+          "evidence": "groundCover.mjs:31 pair; :57 edgeUV=uv.div(2.04)",
+          "tile_m": 2.04,
+          "texture": "apps/world-viewer/public/assets/materials/nannestad/worn_asphalt_diff_1k.jpg",
+          "scale_vs_provider": 1.02,
+          "texels_per_m": 501.96
+        }
+      ],
+      "realism": {
+        "verdict": "plausible-generic",
+        "evidence": "image-measurement",
+        "notes": "Worn/tarred edge detail at 2.04 m, within 2% of the provider patch. Mixed into the road shader; not a site scan."
+      },
+      "limits": [
+        "Not in the verified 229 registry; no provider byte receipt.",
+        "No independent Nannestad close-up comparison."
+      ]
+    },
+    {
+      "id": "ambientcg/Road015B",
+      "title": "Road 015 B",
+      "provider": "ambientCG",
+      "source": "https://ambientcg.com/view?id=Road015B",
+      "license": "CC0-1.0",
+      "authors": {},
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": null,
+      "provider_extent_source": "ambientCG record has no physical size",
+      "semantics": [
+        "broad road repairs"
+      ],
+      "bindings": [
+        {
+          "use": "road repair bands",
+          "evidence": "groundCover.mjs:32 pair + roughness; :58 repairUV=uv.div(8.6)",
+          "tile_m": 8.6,
+          "texture": "apps/world-viewer/public/assets/materials/nannestad/Road015B_1K-JPG_Color.jpg",
+          "note": "8.6 m author estimate; 119 px/m.",
+          "texels_per_m": 119.07
+        }
+      ],
+      "realism": {
+        "verdict": "plausible-generic",
+        "evidence": "visual-comparison",
+        "notes": "Broad repair/tar bands read as road damage at a distance. At 119 px/m they are soft at walking distance; that is acceptable only because the layer is low-frequency."
+      },
+      "limits": [
+        "ambientCG declares no physical size; 8.6 m is an author estimate.",
+        "Not in the verified 229 registry; no provider byte receipt."
+      ]
+    },
+    {
+      "id": "ambientcg/Grass004",
+      "title": "Grass 004",
+      "provider": "ambientCG",
+      "source": "https://ambientcg.com/view?id=Grass004",
+      "license": "CC0-1.0",
+      "authors": {},
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": null,
+      "provider_extent_source": "ambientCG record has no physical size",
+      "semantics": [
+        "sod and grass-blade detail"
+      ],
+      "bindings": [
+        {
+          "use": "lawn blade detail",
+          "evidence": "groundCover.mjs:33 pair; :106 sodUV=uv.div(1.42); blended with grass_ground at :109-118",
+          "tile_m": 1.42,
+          "texture": "apps/world-viewer/public/assets/materials/nannestad/Grass004_1K-JPG_Color.jpg",
+          "note": "1.42 m author estimate; 721 px/m.",
+          "texels_per_m": 721.13
+        }
+      ],
+      "realism": {
+        "verdict": "plausible-generic",
+        "evidence": "visual-comparison",
+        "notes": "Blade-scale grass detail; a 1.42 m tile is small and would repeat visibly alone, but the shader blends it with the 2.96 m meadow and large-scale noise. Plausible at ground level."
+      },
+      "limits": [
+        "ambientCG declares no physical size; 1.42 m is an author estimate.",
+        "Not in the verified 229 registry; no provider byte receipt."
+      ]
+    },
+    {
+      "id": "local/blender-interiors",
+      "title": "Fictional interiors atlas",
+      "provider": "local Blender bake",
+      "source": "tools/visual-data/bake_shop_windows.py",
+      "license": "original-generated",
+      "authors": {},
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": null,
+      "provider_extent_source": "not a tiled scan",
+      "semantics": [
+        "window interior atlas"
+      ],
+      "bindings": [
+        {
+          "use": "window and shopfront interior atlas",
+          "evidence": "frontage.mjs:54 pins interiors.jpg; :63-69 chooses one of 16 atlas slots per panel",
+          "texture_pixels": [
+            1536,
+            1536
+          ],
+          "note": "Atlas slot, not a world-tiled surface."
+        }
+      ],
+      "realism": {
+        "verdict": "fictional",
+        "evidence": "source script + runtime inspection",
+        "notes": "The rooms are deliberately fictional offline Blender renders; they are not photographs of Nannestad interiors and should not be presented as such."
+      },
+      "limits": [
+        "Fictional content by design.",
+        "No per-window reference or interior survey."
+      ]
+    },
+    {
+      "id": "local/patches",
+      "title": "Unreferenced local patch maps",
+      "provider": "unknown",
+      "source": null,
+      "license": "unresolved",
+      "authors": {},
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": null,
+      "provider_extent_source": "unresolved",
+      "semantics": [
+        "staged, unbound"
+      ],
+      "bindings": [],
+      "realism": {
+        "verdict": "unbound",
+        "evidence": "runtime inspection",
+        "notes": "Three 1K maps in materials/local are not referenced by any source file, build script or catalog. They are not loaded."
+      },
+      "limits": [
+        "Provenance unresolved; 2.0 MB unbound binary."
+      ]
+    },
+    {
+      "id": "runtime/procedural-building-maps",
+      "title": "Generated plaster and standing-seam maps",
+      "provider": "local runtime generator",
+      "source": "apps/world-viewer/src/proceduralBuildingMaps.mjs",
+      "license": "original-generated",
+      "authors": {},
+      "in_verified_registry": false,
+      "registry_ids": [],
+      "provider_extent_m": null,
+      "provider_extent_source": "generated at runtime",
+      "semantics": [
+        "generic building facade alternatives"
+      ],
+      "bindings": [
+        {
+          "use": "building facade alternatives",
+          "evidence": "groundMaterialAssets.mjs stats procedural_building_maps: 2 kinds, 6 textures, 0 network bytes, truth original-generated-presentation-only",
+          "note": "No file rows; generated in memory."
+        }
+      ],
+      "realism": {
+        "verdict": "plausible-generic",
+        "evidence": "source inspection",
+        "notes": "Generic plaster and standing-seam patterns. They are original procedural presentation, not surveys of specific Nannestad buildings."
+      },
+      "limits": [
+        "Not place-specific; kept out of world truth."
+      ]
+    }
+  ],
+  "embedded": {
+    "studies_manifest": "engine/world/nannestad/studies.json",
+    "min_texels_per_m": 96,
+    "guard": {
+      "file": "apps/world-viewer/src/explore/architecture.mjs",
+      "expression": "material.normalMap?.image===material.map?.image",
+      "effect": "same-image normals are nulled before upload; no base-colour image is used as a normal map at runtime"
+    },
+    "replacements": {
+      "brick": {
+        "by": "polyhaven/brick_wall_001",
+        "retained": false,
+        "evidence": "frontage.mjs facadeFinish"
+      },
+      "facade_red": {
+        "by": "runtime panel tint or brick",
+        "retained": false,
+        "evidence": "frontage.mjs facadeFinish"
+      },
+      "facade_yellow": {
+        "by": "runtime panel tint or brick",
+        "retained": false,
+        "evidence": "frontage.mjs facadeFinish"
+      },
+      "facade_gray": {
+        "by": "runtime panel tint or brick",
+        "retained": false,
+        "evidence": "frontage.mjs facadeFinish"
+      },
+      "facade_gable": {
+        "by": "runtime panel tint or brick",
+        "retained": false,
+        "evidence": "frontage.mjs facadeFinish"
+      },
+      "facade_street": {
+        "by": "runtime panel tint or brick",
+        "retained": false,
+        "evidence": "frontage.mjs facadeFinish"
+      },
+      "panel_orange": {
+        "by": null,
+        "retained": true,
+        "note": "base colour retained; same-image normal dropped by the guard"
+      },
+      "panel_light": {
+        "by": null,
+        "retained": true,
+        "note": "not present in the 36 runtime studies; kept for staged models"
+      },
+      "Roof_dark": {
+        "by": null,
+        "retained": true,
+        "note": "dark baked roof colour; no normal map"
+      },
+      "RoofTiles": {
+        "by": "polyhaven/grey_roof_01 derivative",
+        "retained": true,
+        "evidence": "build_smedstuvegen_housing.py embeds 512 maps"
+      },
+      "TimberCladding": {
+        "by": "polyhaven/weathered_plank_siding derivative",
+        "retained": true,
+        "evidence": "build_smedstuvegen_housing.py embeds 512 maps"
+      },
+      "TimberAccent": {
+        "by": "polyhaven/weathered_plank_siding derivative",
+        "retained": true
+      },
+      "SignTex_34": {
+        "by": null,
+        "retained": true,
+        "note": "generated sign artwork"
+      },
+      "SignTex_21": {
+        "by": null,
+        "retained": true,
+        "note": "generated sign artwork"
+      }
+    },
+    "studies": {
+      "entries": 36,
+      "digest_verified": 36,
+      "models_with_base_color": 20,
+      "textured_materials": 45,
+      "below_texel_threshold": [
+        {
+          "model": "nannestad_ungdomsskole.glb",
+          "material": "brick",
+          "texels_per_m": 64.0,
+          "replaced_at_runtime": true,
+          "replaced_by": "polyhaven/brick_wall_001"
+        }
+      ],
+      "min_texels_per_m": 96,
+      "note": "Density is the area-weighted mean over UV-mapped, base-colour-textured triangles. The threshold is a provisional SURFACE floor, not a Nannestad survey or a LUMEN acceptance test."
+    },
+    "same_image_normals": {
+      "scan_root": "apps/world-viewer/public/assets/landmarks",
+      "images_in_all_models": 30,
+      "material_instances_in_all_models": 32,
+      "models_affected": 17,
+      "study_images": 11,
+      "study_material_instances": 13,
+      "study_materials_replaced_at_runtime": 12,
+      "study_materials_retained": [
+        "panel_orange"
+      ],
+      "materials_outside_studies": [
+        "facade_gable",
+        "facade_street",
+        "facade_gray",
+        "brick",
+        "panel_light",
+        "panel_orange"
+      ],
+      "note": "One image used as both base colour and GL normal. architecture.mjs:153 nulls the normal before upload; facadeFinish replaces the study facade and brick materials, so only panel_orange keeps the base image without a normal."
+    },
+    "unreferenced_models": [
+      {
+        "file": "bus.glb",
+        "bytes": 960772
+      },
+      {
+        "file": "nannestad_b1006508307.glb",
+        "bytes": 161236
+      },
+      {
+        "file": "nannestad_b1006509397.glb",
+        "bytes": 149304
+      },
+      {
+        "file": "nannestad_b1006509696.glb",
+        "bytes": 985644
+      },
+      {
+        "file": "nannestad_b1006510363.glb",
+        "bytes": 536524
+      },
+      {
+        "file": "nannestad_b413990963.glb",
+        "bytes": 1850132
+      },
+      {
+        "file": "nannestad_b591392895.glb",
+        "bytes": 277600
+      },
+      {
+        "file": "nannestad_b591392897.glb",
+        "bytes": 147580
+      },
+      {
+        "file": "nannestad_b617695500.glb",
+        "bytes": 934276
+      },
+      {
+        "file": "nannestad_b617695501.glb",
+        "bytes": 645652
+      },
+      {
+        "file": "nannestad_b617695502.glb",
+        "bytes": 99956
+      },
+      {
+        "file": "teiealleen_10.glb",
+        "bytes": 4757496
+      },
+      {
+        "file": "teiealleen_12.glb",
+        "bytes": 3188392
+      },
+      {
+        "file": "teiealleen_8.glb",
+        "bytes": 4119684
+      }
+    ],
+    "unreferenced_model_bytes": 18814248
+  },
+  "limits": [
+    "The audit inspects files and source, not a browser frame. It makes no claim about GPU state, frame time, VRAM or backend.",
+    "Provider extents come from the local Poly Haven API snapshot; no live provider call was made in this audit.",
+    "Feature periods are image autocorrelation estimates, not survey measurements. They identify scale inconsistency, not an exact brick or tile dimension.",
+    "Reference photographs are dated and are used only for material class, colour and coarse appearance. They are not colour-calibrated.",
+    "The table records runtime use as found on this branch; LUMEN owns renderer changes and FORGE owns geometry/geographic truth."
+  ],
+  "summary": {
+    "file_rows": 44,
+    "runtime_files": 33,
+    "runtime_bytes": 40497861,
+    "declared_unused_files": 4,
+    "declared_unused_bytes": 12287456,
+    "staged_unbound_files": 7,
+    "staged_unbound_bytes": 5758517,
+    "assets": 17,
+    "unreferenced_models": 14,
+    "unreferenced_model_bytes": 18814248
+  }
+}

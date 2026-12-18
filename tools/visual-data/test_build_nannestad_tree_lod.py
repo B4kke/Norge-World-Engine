@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import trimesh
@@ -54,6 +55,27 @@ bounds = np.asarray(scene.bounds)
 assert abs(bounds[0, 1]) < 1e-4, "feet must rest at zero"
 assert abs((bounds[1, 1] - bounds[0, 1]) - 8) < 1e-4
 assert np.linalg.norm((bounds[0, [0, 2]] + bounds[1, [0, 2]]) / 2) < 1e-4
+
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / "source.glb").write_bytes(source)
+    (root / "page.html").write_bytes(page)
+    raw, page_html = baker.local_source(root / "source.glb", root / "page.html")
+    assert raw == source and page_html == page
+    (root / "bad.glb").write_bytes(source + b"x")
+    try:
+        baker.local_source(root / "bad.glb", root / "page.html")
+    except RuntimeError as error:
+        assert "TREE_ASSET_PINNED_SOURCE_MISMATCH" in str(error)
+    else:
+        raise AssertionError("tampered local source admitted")
+    (root / "big.html").write_bytes(b"x" * (1024 * 1024 + 1))
+    try:
+        baker.local_source(root / "source.glb", root / "big.html")
+    except RuntimeError as error:
+        assert "TREE_ASSET_SOURCE_PAGE_CAP_EXCEEDED" in str(error)
+    else:
+        raise AssertionError("oversized page admitted")
 
 for tampered, licensing, expected in (
     (source + b"extra", page, "TREE_ASSET_PINNED_SOURCE_MISMATCH"),

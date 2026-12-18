@@ -41,7 +41,7 @@ export function validateGroundMaterialCatalog(catalog) {
   if (catalog.license !== 'CC0-1.0' || catalog.runtime_policy !== 'same-origin-local-assets-only') {
     throw new Error('GROUND_MATERIAL_CATALOG_POLICY_INVALID');
   }
-  for (const surfaceId of REQUIRED_SURFACES) {
+  for (const surfaceId of new Set([...REQUIRED_SURFACES, ...Object.keys(catalog.assets ?? {})])) {
     const surface = catalog.assets?.[surfaceId];
     if (!surface || typeof surface.asset_id !== 'string' || !surface.asset_id) {
       throw new Error(`GROUND_MATERIAL_SURFACE_MISSING: ${surfaceId}`);
@@ -49,7 +49,7 @@ export function validateGroundMaterialCatalog(catalog) {
     if (!(Number.isFinite(surface.tile_size_m) && surface.tile_size_m > 0)) {
       throw new Error(`GROUND_MATERIAL_TILE_SIZE_INVALID: ${surfaceId}`);
     }
-    for (const mapId of REQUIRED_MAPS) {
+    for (const mapId of new Set([...REQUIRED_MAPS, ...Object.keys(surface.maps ?? {})])) {
       const map = surface.maps?.[mapId];
       if (!map || typeof map.path !== 'string' || !map.path.endsWith('.jpg')
         || map.path.includes('..') || map.path.startsWith('/') || map.path.includes('://')) {

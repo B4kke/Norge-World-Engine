@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8><style>body{margin:0;background:#262931;color:white;font:18px sans-serif}header{padding:12px}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script>
+<header id="title">Loading</header>
+<script type=module>
+import * as T from 'three';
+import {KTX2Loader} from '/three/examples/jsm/loaders/KTX2Loader.js';
+try {
+const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}); r.setSize(1000,620);
+document.body.append(r.domElement);
+const mode=new URLSearchParams(location.search).get('mode');
+const k=new KTX2Loader().setTranscoderPath('/three/examples/jsm/libs/basis/').detectSupport(r);
+const jpeg=new T.TextureLoader();
+const names=['diffuse','normal_gl','roughness','ao','displacement'];
+const tex=await Promise.all(names.map(name=>mode==='ktx2'?k.loadAsync('/packed/'+name+'.ktx2'):jpeg.loadAsync('/source/web-'+name+'.jpg')));
+tex[0].colorSpace=T.SRGBColorSpace;
+for (const t of tex){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(2,2);t.anisotropy=4;}
+const s=new T.Scene();s.background=new T.Color('#272a31');
+const c=new T.PerspectiveCamera(40,1000/620,.1,100);c.position.set(0,-4.6,4.5); c.lookAt(0,0,0);
+const m=new T.MeshStandardMaterial({map:tex[0],normalMap:tex[1],roughnessMap:tex[2],aoMap:tex[3],displacementMap:tex[4],displacementScale:.035});
+const mesh=new T.Mesh(new T.PlaneGeometry(5.4,5.4,100,100),m);s.add(mesh);
+const l=new T.DirectionalLight(0xffffff,2.2);l.position.set(-4,-4,4);s.add(l,new T.HemisphereLight(0xbacdeb,0x3a2c21,1.2));
+document.getElementById('title').textContent=mode==='ktx2'?'AFTER • Asphalt007 • KTX2/Basis':'BEFORE • Asphalt007 • PR #92 JPEG';
+const gl=r.getContext();const ext=gl.getExtension('WEBGL_debug_renderer_info');const stats=[];
+for(let i=0;i<65;i++){await new Promise(requestAnimationFrame); const t=performance.now();r.render(s,c);gl.finish();if(i>=5)stats.push(performance.now()-t);}
+stats.sort((a,b)=>a-b);window.result={mode,p50:stats[29],p95:stats[56],gpu:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,compressed:tex.map(x=>!!x.isCompressedTexture),mips:tex.map(x=>x.mipmaps?.length??0),payload:tex.map(x=>x.mipmaps?.reduce((n,m)=>n+(m.data?.byteLength??0),0)??0),textures:r.info.memory.textures,triangles:r.info.render.triangles};
+k.dispose();
+} catch(e){window.result={error:String(e),stack:e.stack};}
+</script>
