@@ -9,7 +9,7 @@ Base: PR #92, branch `agent/forge-polyhaven-library`, initial verified head `117
 | SURFACE-03 | Capture/VRAM harness now exists (2026-12-18): separate headed Chrome on the RTX 2080 Super presents WebGPU natively when Vulkan enumeration is restricted to the NVIDIA ICD (`VK_ICD_FILENAMES`); observed scene VRAM low ~1.10-1.13 GiB, balanced 1.36 GiB, high 1.72 GiB. Still blocked on a KTX2 encoder; offline JPEG/WebP comparison recorded, no format promoted | Local KTX2/Basis pilot with mips and separate Unreal assets; matched captures, disk bytes, GPU/cost and backend evidence. No generated binaries in Git. |
 | SURFACE-04 | Fixed on stack; independent review pending | Coordinate #92 order-dependent catalog regression without touching its worktree or FORGE #91; test original and CLI export. |
 | SURFACE-05 | Verified with limits: seam/lookalike/variant policy in [quality.md](quality.md); runtime audit in [nannestad-materials.md](nannestad-materials.md); non-destructive GLB repair pipeline (32 repairs in 17 copies, sources unchanged); independent review pending (SURFACE-07) | Finish model texture provenance and semantics; add perceptual dedupe, seam detection and variant/packing policy; record limitations on corpus and thresholds. |
-| SURFACE-06 | Ready after 05: resolver reports 4 missing families (glass, water, road marking paint, natural gravel) plus roof felt; needs evidence review and a download preflight | Propose only verified gaps; quote source, rights and actual expected source/peak disk bytes before incremental fetch. |
+| SURFACE-06 | Preflight written 2026-12-18 ([acquisition-preflight-06.md](acquisition-preflight-06.md)): resolver re-run reproduces 7 missing; propose Poly Haven `bitumen` (roof felt) + `gravel` (road/shoulder/nature) 2K JPG sets and ambientCG `RoadLines001` 2K-JPG decal, total expected source 37,736,856 B; glass and water have no verified CC0 texture candidate on either provider and stay missing. Fetch pending explicit approval; no bytes downloaded | Propose only verified gaps; quote source, rights and actual expected source/peak disk bytes before incremental fetch. |
 | SURFACE-07 | Review gate | SENTINEL independently checks provenance, rejected fixtures, visual and timing evidence. Frank coordinates documented handoff and next queue item; no automatic merge/deploy. |
 | SURFACE-08 | Experimental FORGE binding verified: artifact 16942933422, 18/18 GLB and canonical hashes, 6 bound models, 12 illustrative materials, 6 unknown floors, 0 errors; no promotion | Consume verified FORGE material-ready GLBs through a versioned adapter; verify hashes, CRS, datum, origin and geometry; bind materials without claiming observed evidence. |
 
@@ -21,7 +21,9 @@ KTX2 encoder and per-resource GPU evidence from LUMEN/STRØM;
 LUMEN handoff open: lowest graphics tier presents black in WebGPU at
 `samples:0` (`aa=4` presents; power preference exonerated).
 SURFACE-04 and SURFACE-07 need independent review. SURFACE-05 evidence is
-complete; SURFACE-06 is ready but no download happens without a preflight.
+complete; SURFACE-06 preflight is written (acquisition-preflight-06.md) —
+fetch of the proposed 37,736,856 B set awaits explicit approval, and glass /
+water stay missing for lack of a verified candidate.
 SURFACE-08 is structurally verified but has no visual/GPU validation and no
 observed material evidence from FORGE.
 
