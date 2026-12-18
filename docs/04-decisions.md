@@ -152,3 +152,6 @@ semantics remain open. See
 
 ## NPC-LIFE-04 — opt-in profile cache experiment
 Candidate only: local browser profile cache keyed by ordered route fingerprint, never trusted for geometry or position. Fictional credits are counters, not real money or authoritative ownership. Persisted shared simulation and world identity remain open.
+
+## 2026-12-18 — PR consolidation
+User requested #85 and #89 consolidated into #90. Both heads verified ancestors of 7a6b49f29e918bfa9bb907ea88b2f7c07a978e42; retargeted #90 to main and closed superseded PRs without merging or deleting branches. This is a workflow decision, not runtime approval. #91–93 unchanged.
