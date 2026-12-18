@@ -243,3 +243,17 @@ Independent content review: opacity audit previously converted RGBA to RGB and c
 - Glass and water are explicitly **not** proposed: no verified CC0 texture candidate exists on either provider, so both resolver gaps stay `missing` by design rather than being filled with `Facade*` or `Leaking*` lookalikes.
 - Caveats recorded in the preflight: visual suitability unverified (PH `gravel` tags mention leaves/debris; RoadLines normal/height are provider-approximated from color); sizes must be re-quoted at fetch; ambientCG publishes no per-file hashes (SHA-256 computed at admission).
 - No asset bytes were downloaded into the library, cache admission or Git. Fetch awaits explicit approval; expected resolver result after admission: missing 7 → 2.
+
+## 2026-12-18 • SURFACE-03 per-category VRAM isolation on the matched harness (local test only)
+
+- Same harness as the WebGPU entries (separate headed Chrome profile, `VK_ICD_FILENAMES` NVIDIA restriction, `?place=torg&renderer=webgpu&graphics=high`, `nvidia-smi` 250 ms sampling, baseline 6 MiB). One category at a time via existing viewer URL knobs; no code changed, no defaults altered. Knob fields per `settings.mjs`/`buildExploreProfile`: `shadows` overrides only shadow map size, `vegetation` only the vegetation tier fields, `textures` only the compact flag, `res` only render scale.
+- Results (sampled VRAM maximum; baseline repeats 1722 / 1686 / 1686 MiB across sessions, so run variance is 0-36 MiB in this batch):
+  - high baseline: **1686 MiB**, visible.
+  - `shadows=0`: **1485 MiB** (−201 vs batch baseline), visible. Shadow maps at high (2048² PCF) are the only isolated category well above run variance.
+  - `vegetation=low`: **1626 MiB** (−60), visible.
+  - `textures=compact`: **1657 MiB** visible on repeat (−29; first attempt 1646 MiB with black presentation, see flake note). Compact textures save little at this scene size.
+  - `res=0.75`: **1656 MiB** visible on repeat (−30; first attempt 1661 MiB black). Backing canvas 942x474; render-target share at 1256x632 is tens of MiB.
+- Flake note: in batch order, the compact and res=0.75 first attempts presented black with no logged error (same signature as the low-tier samples=0 runs) and both passed visibly on immediate repeat, as did a closing baseline repeat (1686 MiB). So transient black presentation still occurs occasionally at high even with the ICD restriction (2 of 8 high runs in this batch sequence); the low-tier `samples=0` black remains the deterministic, single-variable-isolated case from the previous entry. VRAM maxima from the black attempts (1646/1661) agree with their visible repeats, consistent with uploads completing and presentation alone failing.
+- Terrain residency could not be isolated by URL knob (terrain output size is tier-bound in `buildExploreProfile`); tier totals from the previous entry (low ~1.10 GiB, balanced 1.36 GiB, high 1.69-1.72 GiB sampled) bound the combined tier effect instead. Frame intervals were not measured in this batch.
+- Conclusion for STRØM/LUMEN: at this scene/camera, residency is dominated by uploaded scene content (~1.65 GiB class), shadow maps second (~0.2 GiB); vegetation tier and compact textures are small levers, and render scale is smaller still. KTX2 encoding remains the missing lever for texture bytes, and still has no encoder in this environment.
+- Artifacts in `/tmp/opencode` (`run-categories.py`, `run-categories2.py`, screenshots `render/cat-*`), outside Git. Servers stopped, temporary `node_modules` symlink removed.
