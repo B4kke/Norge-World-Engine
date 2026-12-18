@@ -6,16 +6,20 @@ Base: PR #92, branch `agent/forge-polyhaven-library`, initial verified head `117
 |---|---|---|
 | SURFACE-01 | Verified with explicit limits: 2,515 variant headers match (0 mismatches); 55/55 declared scales match the local provider record; 174 have no provider-declared scale and none are locally fillable. No measured calibration claimed. | Verify all 229 PBR entries against local sources; inventory modeled texture dependencies separately; report missing and uncertain metadata plus semantic gaps. |
 | SURFACE-02 | Contract v2 implemented and validated on 229 materials (0 errors); LUMEN scale-correction contract (8 bindings, 5 LUMEN-fixable); catalog sizes applied (walls 1.57 m, roofs 8 m); LUMEN/model patches verified but unapplied; handoff offer in [contract-v2.md](contract-v2.md); FORGE/LUMEN/STRØM acceptance pending | Versioned portable export with stable IDs and strict local provenance, license and map semantics. Offer sample independently to LUMEN/FORGE. |
-| SURFACE-03 | Blocked on GPU: no KTX2 encoder, matched backend or VRAM harness in this environment; offline JPEG/WebP comparison recorded, no format promoted | Local KTX2/Basis pilot with mips and separate Unreal assets; matched captures, disk bytes, GPU/cost and backend evidence. No generated binaries in Git. |
+| SURFACE-03 | Capture/VRAM harness now exists (2026-12-18): separate headed Chrome on the RTX 2080 Super presents WebGPU natively when Vulkan enumeration is restricted to the NVIDIA ICD (`VK_ICD_FILENAMES`); observed scene VRAM low ~1.10-1.13 GiB, balanced 1.36 GiB, high 1.72 GiB. Still blocked on a KTX2 encoder; offline JPEG/WebP comparison recorded, no format promoted | Local KTX2/Basis pilot with mips and separate Unreal assets; matched captures, disk bytes, GPU/cost and backend evidence. No generated binaries in Git. |
 | SURFACE-04 | Fixed on stack; independent review pending | Coordinate #92 order-dependent catalog regression without touching its worktree or FORGE #91; test original and CLI export. |
 | SURFACE-05 | Verified with limits: seam/lookalike/variant policy in [quality.md](quality.md); runtime audit in [nannestad-materials.md](nannestad-materials.md); non-destructive GLB repair pipeline (32 repairs in 17 copies, sources unchanged); independent review pending (SURFACE-07) | Finish model texture provenance and semantics; add perceptual dedupe, seam detection and variant/packing policy; record limitations on corpus and thresholds. |
 | SURFACE-06 | Ready after 05: resolver reports 4 missing families (glass, water, road marking paint, natural gravel) plus roof felt; needs evidence review and a download preflight | Propose only verified gaps; quote source, rights and actual expected source/peak disk bytes before incremental fetch. |
 | SURFACE-07 | Review gate | SENTINEL independently checks provenance, rejected fixtures, visual and timing evidence. Frank coordinates documented handoff and next queue item; no automatic merge/deploy. |
 | SURFACE-08 | Experimental FORGE binding verified: artifact 16942933422, 18/18 GLB and canonical hashes, 6 bound models, 12 illustrative materials, 6 unknown floors, 0 errors; no promotion | Consume verified FORGE material-ready GLBs through a versioned adapter; verify hashes, CRS, datum, origin and geometry; bind materials without claiming observed evidence. |
 
-Current blockers (2026-12-16): SURFACE-02 has an implemented contract but
-needs actual FORGE/LUMEN/STRØM acceptance; SURFACE-03 needs a KTX2 encoder and
-matched-backend capture, GPU timing and VRAM evidence from LUMEN/STRØM;
+Current blockers (2026-12-18): SURFACE-02 has an implemented contract but
+needs actual FORGE/LUMEN/STRØM acceptance; SURFACE-03 has a working
+matched-backend capture/VRAM harness on the RTX 2080 Super (WebGPU presents
+with the NVIDIA ICD restricted; see worklog 2026-12-18) but still needs a
+KTX2 encoder and per-resource GPU evidence from LUMEN/STRØM;
+LUMEN handoff open: lowest graphics tier presents black in WebGPU at
+`samples:0` (`aa=4` presents; power preference exonerated).
 SURFACE-04 and SURFACE-07 need independent review. SURFACE-05 evidence is
 complete; SURFACE-06 is ready but no download happens without a preflight.
 SURFACE-08 is structurally verified but has no visual/GPU validation and no
