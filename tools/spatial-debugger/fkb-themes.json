@@ -1,0 +1,12 @@
+[
+  {"name":"Bygningsavgrensning","check":"Møne, takkant, taksprang, grunnmur og veranda","layers":["bygningsavgrensning"]},
+  {"name":"Vegavgrensning","check":"Kantstein, fortau og vegbredde","layers":["vegavgrensning"]},
+  {"name":"Veg","check":"Kjørebane, parkering og trafikkøyer","layers":["veg"]},
+  {"name":"Bygningsmessige anlegg","check":"Gjerder, støttemurer og trapper","layers":["bygnanleggomrade","bygnanlegglinje","bygnanleggpunkt"]},
+  {"name":"Ledning","check":"Stolper, master og luftledninger","layers":["ledning_grense","ledning_linje","ledning_punkt"]},
+  {"name":"Naturinformasjon","check":"Hekker og alléer","layers":["naturinfo"]},
+  {"name":"Vannkontur","check":"Grøfter, bekker og elvekanter","layers":["vann_omrade","vannkontur"]},
+  {"name":"Arealbruk","check":"Parker, idrett og industri","layers":["arealbruk"]},
+  {"name":"Traktorveg og sti","check":"Trasé og kobling til vegnettet","layers":["traktorveg_sti"]},
+  {"name":"Bru og tunnel","check":"Kryssing, brukant og tunneltrasé","layers":["veg_tunnel","bane_tunnel","veg_bru","bane_bru","vegavgrensningbru"]}
+]
