@@ -108,6 +108,32 @@ class ResolverTest(unittest.TestCase):
         self.assertEqual(row["level"],"documented")
         self.assertEqual(row["material_id"],"surface:test:gravel001")
 
+    def test_nature_gravel_uses_paving_family(self):
+        lib=contract([material("surface:test:gravel001","paving","Gravel001")])
+        row=sr.resolve(lib,request("nature","gravel"))
+        self.assertEqual((row["level"],row["material_id"]),
+                         ("documented","surface:test:gravel001"))
+
+    def test_roof_felt_requires_bitumen_family(self):
+        lib=contract([material("surface:test:roofingtiles001","roof","RoofingTiles001")])
+        row=sr.resolve(lib,request("building","roof_felt"))
+        self.assertEqual(row["level"],"missing")
+        self.assertIsNone(row["material_id"])
+        lib["materials"]["surface:test:bitumen001"]=material("surface:test:bitumen001","roof","Bitumen001")
+        row=sr.resolve(lib,request("building","roof_felt"))
+        self.assertEqual((row["level"],row["material_id"]),
+                         ("documented","surface:test:bitumen001"))
+
+    def test_marking_paint_requires_roadlines_family(self):
+        lib=contract([material("surface:test:asphalt001","road","Asphalt001")])
+        row=sr.resolve(lib,request("marking","paint"))
+        self.assertEqual(row["level"],"missing")
+        self.assertIsNone(row["material_id"])
+        lib["materials"]["surface:test:roadlines001"]=material("surface:test:roadlines001","road","RoadLines001")
+        row=sr.resolve(lib,request("marking","paint"))
+        self.assertEqual((row["level"],row["material_id"]),
+                         ("documented","surface:test:roadlines001"))
+
     def test_forge_roles_and_unknown_scale(self):
         lib=contract([*LIBRARY["materials"].values(),
                       material("surface:test:roofingtiles001","roof","RoofingTiles001"),

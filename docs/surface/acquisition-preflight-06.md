@@ -1,8 +1,9 @@
 # SURFACE-06 acquisition preflight — missing material families
 
-Status: **preflight only**. No asset bytes were downloaded into the library
-or the repository for this document. Fetching the proposed set requires
-explicit approval; admission then follows the checklist at the end.
+Status: **admitted 2026-12-18** (fetch approved by continuation instruction;
+evidence in worklog 2026-12-18). The preflight text below is retained as the
+record of what was quoted and checked before admission. Expected outcome
+confirmed: resolver missing went 7 → 2 (glass and water remain by design).
 
 Evidence date: 2026-12-18. Base: `agent/surface-material-pipeline` @ `45da44b`.
 

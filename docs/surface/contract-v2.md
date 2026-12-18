@@ -206,6 +206,22 @@ need review before any acquisition. Roof felt is also a named gap in the rules
 when requested. Newer dated evidence supersedes older values without deleting
 them (`evidence_used` / `evidence_superseded`).
 
+#### Update 2026-12-18 — SURFACE-06 admission (232 materials)
+
+The preflight in [acquisition-preflight-06.md](acquisition-preflight-06.md) was
+executed: Poly Haven `bitumen` (roof class), Poly Haven `gravel` (paving
+class) and ambientCG `RoadLines001` (road class) were downloaded outside Git,
+MD5/size-verified, decoded and seam-checked, and admitted to the local
+registry. Contract v3 validates with 0 errors over **232 materials**:
+476,797,096 B web-variant transfer bytes; 33,416,368,930 B estimated GPU
+residency bound; 55 provider-declared extents, 177 unknown (the three new
+materials declare none). In `surface_resolver.py` the gap rules for
+`nature.gravel`, `building.roof_felt` and `road.marking` became strict family
+rules (and `paving` joined the nature domain candidates), with fixture tests.
+Coverage (32 requests): **27 documented / 3 probable / 0 fallback / 2
+missing**. Remaining gaps by design: `building.glass` and `nature.water` —
+no verified CC0 texture candidate exists on either admitted provider.
+
 ### Embedded model repair (56 landmark GLBs)
 
 - 17 models with repairs, 32 repairs, 0 review findings, 0 errors.
