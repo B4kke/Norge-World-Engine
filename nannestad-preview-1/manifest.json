@@ -1,0 +1,101 @@
+{
+  "attribution": [
+    "DTM1 height data: Kartverket / Geonorge, CC BY 4.0.",
+    "Road data: Statens vegvesen, NLOD 1.0.",
+    "Building data: \u00a9 OpenStreetMap contributors, ODbL 1.0."
+  ],
+  "buildings": {
+    "artifact_byte_size": 80845,
+    "artifact_role": "building-footprints",
+    "artifact_sha256": "f75463538c7221802dce02fb5f2292f4dd2ef79afe8ad307412a03c507eee00d",
+    "bundle": "./buildings.bundle.json",
+    "compiled_count": 135,
+    "compiled_path": "./compiled/epsg25832_611000_6677000_1000m/building-footprints/f75463538c7221802dce02fb5f2292f4dd2ef79afe8ad307412a03c507eee00d.json",
+    "media_type": "application/json; profile=nwe.building-footprint-artifact/0.1",
+    "normalized_count": 135,
+    "raw_object_count": 5706,
+    "raw_sha256": "5fad084104c72305fe171c01921fc42de704b8ed4aab7d9c772dff727c4c2751",
+    "semantic_stats": {
+      "building_type_counts": {
+        "apartments": 18,
+        "barn": 3,
+        "civic": 5,
+        "commercial": 1,
+        "farm": 3,
+        "farm_auxiliary": 2,
+        "garage": 37,
+        "garages": 4,
+        "house": 35,
+        "kindergarten": 1,
+        "office": 2,
+        "retail": 7,
+        "school": 2,
+        "sports_centre": 1,
+        "terrace": 8,
+        "warehouse": 3,
+        "yes": 3
+      },
+      "feature_count": 135,
+      "features_with_any_roof_semantics": 0,
+      "features_with_any_surface_semantics": 0,
+      "field_counts": {
+        "building_colour": 0,
+        "building_material": 0,
+        "roof_colour": 0,
+        "roof_direction": 0,
+        "roof_height": 0,
+        "roof_levels": 0,
+        "roof_material": 0,
+        "roof_orientation": 0,
+        "roof_shape": 0
+      },
+      "source_height_count": 15,
+      "unresolved_height_count": 120
+    },
+    "source_selected_count": 141
+  },
+  "generated_from_commit": "46e1dfcf577b57df4b07dd7e0afff532ac0de3fd",
+  "preview_id": "nannestad-preview-1",
+  "preview_semantics": {
+    "raw_source_runtime_calls": 0,
+    "road_width": "visual-debug-only-3.2m",
+    "runtime_distribution": "temporary-preview-runtime-branch-not-final-architecture",
+    "unresolved_building_height": "visual-debug-only-5m"
+  },
+  "roads": {
+    "artifact_byte_size": 171739,
+    "artifact_role": "road-network",
+    "artifact_sha256": "6178c514bbfddee205d94f329c10ceaebaa59432f63a460d15106dd03fac9851",
+    "bundle": "./roads.bundle.json",
+    "compiled_count": 246,
+    "compiled_path": "./compiled/epsg25832_611000_6677000_1000m/road-network/6178c514bbfddee205d94f329c10ceaebaa59432f63a460d15106dd03fac9851.json",
+    "media_type": "application/json; profile=nwe.road-network-artifact/0.1",
+    "normalized_count": 407,
+    "raw_object_count": 471,
+    "raw_sha256": "9c960e94c54124a0b39df5ec8557a30a76328c334c9797493caa8cdcd7f9386b",
+    "source_selected_count": 471
+  },
+  "schema": "nwe.world-preview-manifest/0.1",
+  "status": "REAL_COMPILED",
+  "terrain": {
+    "artifact_byte_size": 4000382,
+    "artifact_role": "terrain-height-grid",
+    "artifact_sha256": "780de19ef1c7911bcf2476def2b91dee078612b11d10ef62923c411c6679bd96",
+    "bundle": "./terrain.bundle.json",
+    "compiled_path": "./compiled/epsg25832_611000_6677000_1000m/terrain-height-grid/780de19ef1c7911bcf2476def2b91dee078612b11d10ef62923c411c6679bd96.nwehgt",
+    "media_type": "application/vnd.nwe.terrain-height-grid"
+  },
+  "tile": {
+    "bounds": [
+      611000.0,
+      6677000.0,
+      612000.0,
+      6678000.0
+    ],
+    "center_e": 611500.0,
+    "center_n": 6677500.0,
+    "horizontal_crs": "EPSG:25832",
+    "id": "epsg25832_611000_6677000_1000m",
+    "vertical_datum": "NN2000"
+  }
+}
