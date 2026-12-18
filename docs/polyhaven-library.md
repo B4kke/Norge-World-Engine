@@ -1,0 +1,17 @@
+# NWE Poly Haven shared asset pipeline (draft PR92)
+
+Existing ground material contract: apps/world-viewer/public/assets/materials/polyhaven/manifest.json, schema nwe.polyhaven-material-catalog/0.1. Existing consumers use four core surface roles; preserve this contract. PR91 geographic reconstruction remains independent. No new authoritative position or building material is inferred from a chosen asset.
+
+License: https://polyhaven.com/license (CC0 assets). Live API: https://polyhaven.com/our-api and https://github.com/Poly-Haven/Public-API/blob/master/ToS.md, checked 2026-12-15. Commercial API use allowed; identify app with User-Agent and credit Poly Haven. Source assets stay local, no runtime API requests or bulk binaries in Git.
+
+From an isolated PR92 checkout:
+```sh
+python tools/visual-data/polyhaven_library.py tools/visual-data/polyhaven-nannestad-selection.json /tmp/nwe-polyhaven-plan.json
+python tools/visual-data/polyhaven_library.py tools/visual-data/polyhaven-nannestad-selection.json /tmp/nwe-polyhaven-library --download
+python tools/visual-data/polyhaven_library.py /tmp/nwe-polyhaven-library/manifest.json /tmp/nwe-polyhaven-library/ground-material-manifest.json --material-bindings tools/visual-data/polyhaven-nannestad-bindings.json
+```
+Use fresh paths each time. Plan first: actual API asset variants/selectors and byte count must resolve; unavailable variants fail rather than silently substitute. API access and first batch selection not live-tested in agent environment. 2 GB default download cap, explicitly change with --max-bytes. Serial requests; stop on API failures. Verify publisher MD5 and exact size, record SHA256, preserve relative model dependencies, reject unsafe paths and non-Poly Haven hosts, atomic output. Existing generated catalog role mapping and JPEG format preserved. Stage in a disposable renderer checkout only: copy library files preserving relative paths, name the generated ground-material-manifest.json manifest.json at the existing material catalog path. Retain acquisition receipt separately. Do not overwrite original assets. Existing renderer supports four roles; extra acquired assets are not yet automatically bound.
+
+First selection: eleven texture candidates including paths, soil, asphalt, siding, concrete, roof and metal; two prop candidates (rock set and bench). Proposed next model batches: local-compatible foliage, pine_tree_01, fir_tree_01, grass_medium_01; validate real species/shape and dimensions, reduce geometry offline before runtime. Source model Pine Tree 01 is advertised at 17M triangles, grass at 2M; never load source meshes at those costs per instance. Asset pages: https://polyhaven.com/a/pine_tree_01, https://polyhaven.com/a/grass_medium_01, https://polyhaven.com/a/rock_moss_set_02. Texture and geometry resolution are independent. Raw Blender/source originals separate from derived GLB/texture packages. Web: GLB with validated LODs, KTX2 where supported, budget streaming. Unreal: existing material import with DX normals, static mesh/instancing/Nanite suitability measured. Repo current UE plan says 5.8; user targets 5.9; validate actual installed version rather than claiming a build.
+
+Next gate: run actual plan/download on Frank's PC, validate exact file formats, generate first material overlay and render same-camera comparison with PR89/90 + PR91. Model conversion, KTX2, placement, actual live downloads, UE import/build and visual verification remain open. No production promotion.

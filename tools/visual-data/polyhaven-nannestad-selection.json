@@ -1,0 +1,323 @@
+[
+  {
+    "asset_id": "forest_ground_04",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "asphalt_track",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "weathered_plank_siding",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "grey_roof_01",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "grass_path_2",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "grass_path_3",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "grassy_cobblestone",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "farm_furrows",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "corrugated_iron_02",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "concrete_floor_01",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "rusty_iron_02",
+    "kind": "texture",
+    "variant": "2k",
+    "files": {
+      "diffuse": [
+        "Diffuse",
+        "2k",
+        "jpg"
+      ],
+      "normal_gl": [
+        "nor_gl",
+        "2k",
+        "jpg"
+      ],
+      "normal_dx": [
+        "nor_dx",
+        "2k",
+        "jpg"
+      ],
+      "roughness": [
+        "Rough",
+        "2k",
+        "jpg"
+      ]
+    }
+  },
+  {
+    "asset_id": "rock_moss_set_02",
+    "kind": "model",
+    "variant": "2k",
+    "files": {
+      "model": [
+        "gltf",
+        "2k",
+        "gltf"
+      ]
+    }
+  },
+  {
+    "asset_id": "painted_wooden_bench",
+    "kind": "model",
+    "variant": "2k",
+    "files": {
+      "model": [
+        "gltf",
+        "2k",
+        "gltf"
+      ]
+    }
+  }
+]
