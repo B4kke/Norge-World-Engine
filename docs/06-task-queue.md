@@ -583,3 +583,6 @@ Compare continuing/network/fixed terminals and waits in real-map coupled CI; pre
 
 ### NPC-EXIT-SPACE-18 — candidate
 Inspect exitBlockedTicks and network/fixed terminals in mapped coupled CI; tune only with evidence. Verify long pedestrian waits separately, maintain existing integrity gates.
+
+### P0 — Consolidated #90 acceptance
+#90 now supersedes #85/#89. Run full consolidated CI, investigate source staging and coupled traffic evidence, then measure physical GPU/browser performance on the 3×3 km target. Keep draft until acceptance; #91 geometry remains separate and #92/#93 dependencies unchanged.
