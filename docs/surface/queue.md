@@ -19,7 +19,11 @@ matched-backend capture/VRAM harness on the RTX 2080 Super (WebGPU presents
 with the NVIDIA ICD restricted; see worklog 2026-12-18) but still needs a
 KTX2 encoder and per-resource GPU evidence from LUMEN/STRØM;
 LUMEN handoff open: lowest graphics tier presents black in WebGPU at
-`samples:0` (`aa=4` presents; power preference exonerated).
+`samples:0` (`aa=4` presents; power preference exonerated). Desktop shortcut
+fixed 2026-12-18 (`launch-nwe-webgpu`: `aa=off`→`aa=4`, `VK_ICD_FILENAMES`
+added beside `VK_DRIVER_FILES`); cold-start recipe verified RTX + visible
+WebGPU but held only 3/5 at low (2/2 at high) — intermittent black
+presentation remains open.
 SURFACE-04 and SURFACE-07 need independent review. SURFACE-05 evidence is
 complete; SURFACE-06 preflight is written (acquisition-preflight-06.md) —
 fetch of the proposed 37,736,856 B set awaits explicit approval, and glass /
