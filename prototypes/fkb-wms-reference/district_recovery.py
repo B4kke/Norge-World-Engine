@@ -4,10 +4,9 @@ import json
 import shutil
 from concurrent.futures import ProcessPoolExecutor
 
-import numpy as np
 from shapely import contains_xy
 
-from district_trial import ORIGIN, PRIMARY
+from district_trial import ORIGIN, PRIMARY, vertical_metrics
 from photo_first_surface import write_ply
 from photo_surface_patches import read_ply, terrain_at
 from ramstad_edge_audit import on_surface
@@ -15,17 +14,6 @@ from ramstad_envelope import candidate, evaluation
 from ramstad_support import measure, support
 from ramstad_trial import verify_export
 from shell_residual import summarize
-
-
-def vertical_metrics(e):
-    good = e[np.isfinite(e)]
-    return {
-        "total": len(e),
-        "predicted": len(good),
-        "within": int((abs(good) <= 0.35).sum()),
-        "p90_m": float(np.quantile(abs(good), 0.9)) if len(good) else None,
-        "rmse_m": float(np.sqrt(np.mean(good**2))) if len(good) else None,
-    }
 
 
 def rescue(task):

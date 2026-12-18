@@ -2,6 +2,12 @@
 
 This file is the **current execution queue**. Historical queue states remain in Git history and the archived Drive logs; do not append old status prose here.
 
+## FORGE display follow-up
+
+Measure the cost of the v6 material primitives and batching in the target
+renderer before considering a production export. Keep per-building picking
+and the three independent diagnostic layers intact.
+
 ## Priority rule
 
 The next task must advance the Unreal Nannestad milestone in `docs/09-unreal-game-plan.md` unless it discovers a genuine hard dependency. Do not let unrelated whole-Norway, multi-tile, device or source research displace the active vertical slice.

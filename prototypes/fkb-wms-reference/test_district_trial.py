@@ -6,8 +6,7 @@ from pathlib import Path
 import numpy as np
 from shapely.geometry import box
 
-from district_recovery import vertical_metrics
-from district_trial import ORIGIN, PRIMARY, crop, process_building
+from district_trial import ORIGIN, PRIMARY, crop, process_building, vertical_metrics
 from ramstad_barn import barn
 from ramstad_envelope import evaluation
 from ramstad_trial_report import result

@@ -114,6 +114,30 @@ def prepare(archive, replay, temp):
     return polys, grids, samples, meta
 
 
+def vertical_metrics(e):
+    good = e[np.isfinite(e)]
+    return {
+        "total": len(e),
+        "predicted": len(good),
+        "within": int((abs(good) <= 0.35).sum()),
+        "p90_m": float(np.quantile(abs(good), 0.9)) if len(good) else None,
+        "rmse_m": float(np.sqrt(np.mean(good**2))) if len(good) else None,
+    }
+
+
+def score_export(report, primary, v, t, q, grid, ground):
+    from photo_surface_patches import terrain_at
+    from ramstad_edge_audit import on_surface
+
+    err = on_surface(v, t[: report["top_faces"]], q) - q[:, 2]
+    high = q[:, 2] - terrain_at(q, grid, ground) > 1.8
+    report.setdefault("before_export", report["evaluation"][primary])
+    report["evaluation"][primary] = {
+        "all": vertical_metrics(err),
+        "elevated": vertical_metrics(err[high]),
+    }
+
+
 def process_building(task):
     folder, ident, poly, neighbours, grid, samples, adaptive, primary = task
     clouds = {k: a for k, a in samples.items() if k.startswith(("photo-", "lidar-"))}
@@ -142,6 +166,7 @@ def process_building(task):
         if report["evaluation"][primary]["all"]["total"] != len(q):
             raise ValueError("changed control set")
         actual_v, actual_t = read_ply(path, ORIGIN)
+        score_export(report, primary, actual_v, actual_t, q, grid, ground)
         if not report["interior_voids"]:
             report["exterior_3d"] = summarize(actual_v, actual_t, report["top_faces"], q)
         centers = v[t[: report["top_faces"]]].mean(axis=1)
@@ -274,6 +299,7 @@ def main():
     for option in ("archive", "replay", "output"):
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument("--recover-from", type=Path)
+    parser.add_argument("--cache-only", action="store_true", help="Write per-way arrays for district_profiles")
     parser.add_argument("--primary", choices=(PRIMARY, "lidar-416"), default=PRIMARY)
     parser.add_argument("--adaptive", action="store_true")
     parser.add_argument("--workers", type=int, default=4)
@@ -284,6 +310,15 @@ def main():
         parser.error("recovery requires the fixed photo baseline")
     with TemporaryDirectory() as tmp:
         polys, grids, samples, meta = prepare(args.archive, args.replay, Path(tmp))
+    if args.cache_only:
+        args.output.mkdir(parents=True, exist_ok=False)
+        for ident, arrays in samples.items():
+            way = ident.split(":")[-1]
+            if not way.isdigit():
+                raise ValueError("expected numeric way IDs")
+            np.savez(args.output / (way + ".npz"), **arrays)
+        (args.output / "sources.json").write_text(json.dumps(meta, indent=2, allow_nan=False))
+        return
     meta.update(adaptive=args.adaptive, primary=args.primary)
     if args.recover_from:
         from district_recovery import recover

@@ -957,3 +957,14 @@ Phase 33 review follow-up: compare canonical hashes of previously accepted roof-
 
 ## 2026-12-18 — Codex Astra 6.3 preservation checkpoint
 User identifies Codex work as breakthrough. Preserve exact checkpoint d76e47b2da4ee2f9602f44adcfd2a319f4e4ef6f (parent b9abef7324460917f5f2b906502dad6d13c82902), including all 32 changed files; detailed commands and metrics in docs/multisource-reconstruction.md at that SHA. Do not replace this with phase52 face-count optimization. Key changes: shared 20cm phase47 grid; bounded pinch fan trimming with original face IDs, coverage/manifold/volume rechecks; native five-order inventory with CRC/SHA and additional photo-5997; photo-5679 primary, project-specific DTM/DOM and LiDAR 416/417 corroboration; R7 bounded moving planes and historical ridge proposals refit to photo; separate photo-era domain hypotheses, step support and shell residual experiments (R8 unfinished); live FKB reference only. Reported local closure 5/13 -> 11/13, R7 12/13 + 7/7 separate address sample, nine + two pass elevated-point diagnostic criterion, five + zero all-point criterion. No runtime approval. Edge errors dominate; 488144987 temporal conflict remains unresolved. Preserve R7 baseline and replay exact source inputs, compare R8 independently, no Ramstad-specific production rules. These are Codex-reported results read from committed documentation, not independently rerun in this session.
+
+### 2026-12-18 · Local PR 91 review
+
+Reviewed da6e1f5 and corrected TIN edge sampling, additive detail comparisons, disconnected edge support and absent photo handling. Focused O and P replay each exported 8/13 at Ramstad and 6/40 on the centre subset. Regenerating R7 and R8 preserved the PLY and input reports. See multisource-reconstruction.md for the separate 228-building display candidate and 1 km measurement experiment. Local checks passed for 261 compiler tests and 68 prototype tests. No hosted result or publication for these changes.
+
+### 2026-12-18 · FORGE display materials
+
+Connected the Nannestad diagnostic export to the local #92 registry and #93
+palette and procedural maps. The display candidate preserves 228 IDs in Blender
+and passed 7096 structural checks. Chrome inspection included layer toggles,
+a live FKB comparison and an offline view. See multisource-reconstruction.md.

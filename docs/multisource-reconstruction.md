@@ -1572,3 +1572,102 @@ The R7 edge audit command above also produces two local north-up area views. Cho
 For each exterior edge at least 2 m long, sample at 1 m intervals starting 1 m from a corner, keeping at least 1 m to the next corner. Test a 1.2 m wide strip extending 2 m each way. Exclude the reserved 5679 evaluation cells. Require a persistent drop of at least 1.8 m between outer bands, a unique split within 1 m of the mapped line, a local drop of at least 1 m and no more than 45 cm between bracketing observations. Accept a diagnostic point only where at least one laser and one photo profile agree and the total spread is at most 35 cm. Offsets are signed outward relative to OSM. Overlapping strips are correlated. Vegetation and different acquisition dates remain confounders.
 
 70 of 735 sections on 15 of 20 buildings had dual support. Six were more than 35 cm outside the OSM line and four more than 35 cm inside. The median offset of supported sections was +0.038 m. Neither the mapped line nor the drop establishes a wall location. No uniform roof extension, change to R7, or promotion follows from this check.
+
+### PR 91 local review, 18 December 2026
+
+Two separate outputs share the Nannestad 1 km release and the verified OSM replay. Bounds are 611155, 6677120, 612155, 6678120 in EPSG:25832 with NN2000 heights. This is the release extent, centred 155 m east and 120 m north of the earlier viewer centre. Both outputs retain 228 complete ways. Twenty clipped ways and one relation are outside this comparison.
+
+#### Display candidate
+
+Run from prototypes/fkb-wms-reference with the compiler installed, Shapely 2.1.2, Pillow 13.0.0, trimesh 5.2.5 and Node 22.12 or later. Supply trusted local viewer modules from the two checkouts. REPLAY points at the folder with area-report.json and osm-source.json. Output folders must be new.
+
+```sh
+python district_scene.py --archive "$ARCHIVE" --replay "$REPLAY" \
+  --policy "$WEB90/apps/world-viewer/src/buildingRealismEnrichment.mjs" \
+  --palette "$SURFACE93/apps/world-viewer/src/buildingPresentationPalette.mjs" \
+  --texture "$POLYHAVEN92/grey_roof_01/grey_roof_01_diff_1k.jpg" --output "$SCENE"
+```
+
+The display path uses OSM geometry and the full-coverage 416 DOM and DTM. It does not wait for multi-date agreement. Height uses the viewer's p90 policy with explicit fallback. Roof relief and the fall from the centre to the sides select a flat or pitched profile. Large stepped roofs require more ridge support. The cap projects 18 or 42 cm. Doors, windows, chimney, decking, cladding colour and roof material are presentation estimates. No sampled facade colours were available. WMS is a live visual reference. No FKB pixels were vectorised.
+
+The diagnostic bundle uses metres east, up, south relative to [611655, 6677620, 172]. Evidence records per-building inputs and estimates, hashes and attribution. The shared texture comes from [Poly Haven grey_roof_01](https://polyhaven.com/a/grey_roof_01) under CC0, SHA-256 d988fc8e8dcf3d817d15d84e1cb1d9131095184c74c5f7b18b6491103489c2bd. Its luminance is remapped for tinting and a neutral texel region serves other faces. One shared material, 228 meshes and 154946 triangles. Blender reimport and NWE Spatial Debugger MCP checks covered all 228 IDs. Five heights were estimated. Sixty roofs are flat. Repeated runs yielded identical GLB and evidence digests. The scene is for display only. No collision, watertightness, independent photo approval or production integration is implied.
+
+#### Measurement experiment
+
+```sh
+python district_trial.py --archive "$ARCHIVE" --replay "$REPLAY" --output "$MEASURED" --workers 4
+```
+
+Repeat in fresh directories with --adaptive or --primary lidar-416. The optional --recover-from "$MEASURED" uses training-only photo support for laser proposals. Source projects 416 and 417 are tracked individually. Photo 5679 has no returns inside these outlines, so the primary is 5997. Recheck exported triangles against the spatially reserved fold. Require no internal hole, 90% within 35 cm including misses in the denominator, and RMSE at most 35 cm on hits.
+
+| Primary | Closed | All controls | Above 1.8 m |
+| --- | ---: | ---: | ---: |
+| 5997 fixed | 189 | 44/228 | 81/228 |
+| 5997 adaptive | 189 | 43/228 | 83/228 |
+| 416 LiDAR | 174 | 3/228 | 107/228 |
+
+Each row uses its own sensor for evaluation. The results describe self-consistency. They do not measure the display candidate's fidelity. For Ramstad, pass --reconcile to ramstad_trial.py in a separate folder and compare with python ramstad_trial_report.py "$R8" --baseline "$R7". The partial domain remains ineligible. The separate simplified barn script retains the original outline of way 1006506266.
+
+### Display candidate v5 and Spatial Debugger
+
+The 1 km candidate now has 223 DOM heights, five photo-5997 heights and four
+explicit estimates. For apartment blocks with fewer accepted DOM samples than
+square metres of outline, use a broad upper photo surface only when it spans
+both axes, has sufficient samples and limited height spread. Keep the flat
+profile in that case. The original DOM observations remain available in evidence.
+Source disagreement is a review filter and cannot veto a display model.
+
+Run district_scene.py as above. The optional district_profiles.py takes
+`--scene SCENE --cache CACHE --output NEW_DIRECTORY`. CACHE is the per-way
+NumPy cache of district_trial.prepare, with sources.json and numeric way IDs as
+.npz filenames. Each file holds the original named cropped arrays. The archive
+and OSM inventory hashes must match. The adapter keeps GLB and terrain bytes
+unchanged and adds a 17-bin transverse profile to the diagnostic manifest.
+Median elevations use a common NN2000 base. The measurement strip is centred
+on the footprint's rotated bounding rectangle. Empty bins are missing data.
+A complex footprint may have no roof in parts of this strip.
+
+The v5 GLB SHA-256 is b7c85e2bfb584eeb21c276c6758a21e65e8567bfcab5312b07bebc809b42310c.
+It has 157714 triangles across 228 display meshes. Four apartment meshes changed
+from v4. The comparison used the same camera for both versions. The 39 source
+deviations of at least two metres include buildings absent in older surveys.
+
+### Display candidate v6 · local PBR sources
+
+Use the same archive and replay as v5. Point REGISTRY at the local processed
+registry.json from #92 with the admitted bitumen maps from #93. Use trusted
+viewer checkouts of #90 and #93, with Three installed in the latter. The
+following commands run in prototypes/fkb-wms-reference. Output directories must
+be new. A matching cache can be reused across material revisions.
+
+```sh
+python district_scene.py --archive "$ARCHIVE" --replay "$REPLAY" \
+  --policy "$WEB90/apps/world-viewer/src/buildingRealismEnrichment.mjs" \
+  --palette "$SURFACE93/apps/world-viewer/src/buildingPresentationPalette.mjs" \
+  --maps "$SURFACE93/apps/world-viewer/src/proceduralBuildingMaps.mjs" \
+  --registry "$REGISTRY" --output "$SCENE"
+python district_trial.py --archive "$ARCHIVE" --replay "$REPLAY" --cache-only --output "$CACHE"
+python district_profiles.py --scene "$SCENE" --cache "$CACHE" --output "$BUNDLE"
+```
+
+The v6 adapter reads the verified local registry. It uses CC0 Poly Haven
+grey_roof_01 and bitumen, CC0 ambientCG Bricks104, WoodSiding005, WoodSiding009
+and RoofingTiles009, plus procedural plaster and standing seam from #93.
+Evidence records provider pages, map checksums, pixel dimensions and repeat
+sizes. RoofingTiles009 uses the declared 3.2 m extent. Other repeats are
+presentation estimates. Only the base colour is treated as sRGB. The paint
+palette tints a neutralised luminance texture. Tangent normals use the OpenGL
+convention and roughness is packed in the linear green channel. Bitumen is
+downsampled to 1K. The GLB embeds all PBR maps.
+
+Primitive extras.nweLayer identifies roof (0), walls (1) and detail (2).
+The viewer can switch layers without reloading the tile. Each building retains
+its original node ID. The material version replaces thin board seam geometry.
+The triangle count fell from 157714 to 92726. With 11 materials and 24 textures,
+the GLB grew from 19.3 to 25.9 MB and requires more draw calls. This is an
+inspection candidate. Measure batching and graphics cost before runtime use.
+
+The Nannestad GLB digest was e6b1805b6de03f34fd664842e7c93a5f15c9cfa40c47de7a53808231669341d3.
+Repeating the export and profile generation from source reproduced the GLB,
+evidence and manifest bytes. The materials are illustrative. No facade or roof
+colour is claimed to match a particular real building.
