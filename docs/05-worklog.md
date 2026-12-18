@@ -1521,3 +1521,6 @@ Exact ac51560 CI 60s actual-map coupled: 256 walkers/37 vehicles, 17.41km walked
 
 ### 2026-12-16 — NPC-EXIT-SPACE-18
 180s actual shared traffic loop synthetic directed circuit passed 4 assertions: 1091.71m, 2 extensions, 0 terminals. Added per-approach downstream exit-space admission via oriented vehicle footprints and blocked-exit counters, retaining clearance for occupied zones. 7 source assertions passed for blocked east exit, independent north approach, release and both terminal arrivals with zero sampled overlap. Exact map CI pending. This is conservative, may hold vehicles when a route ends inside a zone; no inferred turn or right-of-way.
+
+### 2026-12-18 — Consolidated runtime PR
+Verified #85/#89 ancestry and main comparison (468 ahead, zero behind). Retargeted #90 to main; GitHub confirmed mergeable, 621 changed files before documentation updates. Closed #85/#89, retained branches and history. No code changes, runtime tests or production merge. Consolidated CI and physical GPU evidence remain pending.
