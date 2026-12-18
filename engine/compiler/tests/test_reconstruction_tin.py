@@ -28,6 +28,31 @@ class NativeTINTests(unittest.TestCase):
         np.testing.assert_array_equal(tin.vertices,other.vertices)
         np.testing.assert_array_equal(tin.triangles,other.triangles)
 
+    def test_shared_boundary_keeps_only_supported_side(self):
+        xyz = np.array([[0,0,10], [1,0,11], [0,1,12], [1,1,13]], float)
+        base = GroundTIN(xyz, np.full(4, 2))
+        tri = base.delaunay
+        chosen = tri.find_simplex([[.5,.5]])[0]
+        unique = next(iter(set(tri.simplices[chosen]) - set(tri.simplices[1-chosen])))
+        conflict = base.vertices[unique] + [0, 0, 2]
+        tin = GroundTIN(np.vstack((xyz, conflict)), np.full(5, 2))
+        self.assertEqual(len(tin.triangles), 1)
+        bad = np.array([.5,.5]) + 1e-5 * (conflict[:2] - .5)
+        z, edge, radius = tin.sample([[.5,.5], bad, conflict[:2]])
+        np.testing.assert_allclose(z, [11.5, np.nan, np.nan])
+        self.assertAlmostEqual(edge[0], np.sqrt(2))
+        self.assertAlmostEqual(radius[0], np.sqrt(.5))
+
+    def test_vertex_can_cross_multiple_rejected_incident_faces(self):
+        xyz = np.array([[0,0,10], [1,0,11], [0,1,12], [-1,0,9], [0,-1,8]], float)
+        tin = GroundTIN(xyz, np.full(5, 2))
+        tri = tin.delaunay
+        start = tri.find_simplex([[1,1]])[0]
+        other = next(iter(set(range(4)) - {start} - set(tri.neighbors[start])))
+        tin.accepted[:] = False
+        tin.accepted[other] = True
+        self.assertEqual(tin.sample([[0,0]])[0][0], 10)
+
     def test_gap_conflicts_and_classification(self):
         p=points()
         keep=(p[:,0]<611004)|(p[:,0]>611008)

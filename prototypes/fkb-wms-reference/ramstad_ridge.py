@@ -11,7 +11,7 @@ def predict(model, xy):
     return ridge + model["z_origin"] + np.maximum(x, 0) * plus + np.maximum(-x, 0) * minus
 
 
-def proposals(poly, training, laser):
+def proposals(poly, training, laser, *, primary="photo-5679"):
     # Only an inset, fixed before reading heights. Both principal axes compete.
     inner = poly.buffer(-0.45)
     if inner.is_empty:
@@ -58,7 +58,8 @@ def proposals(poly, training, laser):
             "z_origin": z0,
             "ridge_offset": float(offset),
             "coefficients": [float(r), float(p), float(m)],
-            "source": "lidar-416-seed-photo-5679-refit",
+            "source": ("lidar-416-seed-and-refit" if primary == "lidar-416"
+                       else f"lidar-416-seed-{primary}-refit"),
         }
         # Agreement must span both sides in each survey, not only the ridge.
         for src, x in ((a, u), (b, v)):

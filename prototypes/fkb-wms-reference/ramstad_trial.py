@@ -12,7 +12,7 @@ from photo_patch_closure import edge_audit
 from photo_surface_patches import read_ply
 from ramstad_envelope import candidate
 from ramstad_native import inventory, load, request_map, sites
-from ramstad_support import measure, regional, support
+from ramstad_support import measure, project_agreement, regional
 
 
 def verify_export(path, origin, report):
@@ -35,6 +35,44 @@ def verify_export(path, origin, report):
     }
 
 
+def fit_building(clouds, poly, others, grid, ground, reconcile):
+    original = candidate(clouds, poly, others, grid, ground)
+    v, _, report = original
+    if not reconcile or (v is not None and not report["interior_voids"]):
+        return original
+
+    from change_domain import changed_domain
+
+    domain, conflict = changed_domain(clouds, poly, grid, ground)
+    if v is None and not conflict:
+        return original
+    # Selection uses topology and training support only, never test residuals.
+    alternative = candidate(clouds, poly, others, grid, ground, transitions=True, domain=domain)
+    vertices, _, alt = alternative
+    if vertices is None or alt["interior_voids"]:
+        return original
+    alt["previous_voids"] = report.get("interior_voids")
+    alt["domain_conflict"] = conflict
+    alt["coverage_original"] = (alt["projected_area_m2"] - alt["exterior_area_m2"]) / poly.area
+    if conflict:
+        alt["review_reason"] = "partial-domain-source-conflict"
+        alt["laser_416_role"] = "domain-conflict-and-model-selection"
+    return alternative
+
+
+def evaluate_exterior(path, origin, report, clouds, poly):
+    from shapely import contains_xy
+    from ramstad_envelope import evaluation
+    from shell_residual import summarize
+
+    raw = clouds["photo-5679"]
+    test = raw[evaluation(raw[:, :2]) & contains_xy(poly, *raw[:, :2].T)]
+    if len(test) != report["evaluation"]["photo-5679"]["all"]["total"]:
+        raise ValueError("changed evaluation domain")
+    v, t = read_ply(path, origin)
+    return summarize(v, t, report["top_faces"], test)
+
+
 def run(args):
     folder = args.output
     folder.mkdir(exist_ok=False, parents=True)
@@ -46,40 +84,16 @@ def run(args):
         for key, poly in sorted(buildings.items()):
             others = [b for i, b in buildings.items() if i != key and b.distance(poly) < 1.8]
             clouds = regional(data, poly)
-            v, t, r = candidate(clouds, poly, others, grid, data["dtm-416"])
-            if args.reconcile and (v is None or r["interior_voids"]):
-                from change_domain import changed_domain
-
-                domain, conflict = changed_domain(clouds, poly, grid, data["dtm-416"])
-                if conflict or v is not None:
-                    alt_v, alt_t, alt = candidate(
-                        clouds, poly, others, grid, data["dtm-416"], transitions=True, domain=domain
-                    )
-                    # Select only by topology and support, never evaluation residual.
-                    if alt_v is not None and not alt["interior_voids"]:
-                        alt["previous_voids"] = r.get("interior_voids")
-                        alt["domain_conflict"] = conflict
-                        alt["coverage_original"] = alt["projected_area_m2"] / poly.area
-                        v, t, r = alt_v, alt_t, alt
+            v, t, r = fit_building(clouds, poly, others, grid, data["dtm-416"], args.reconcile)
             rows[key] = r
             if v is not None:
                 path = folder / (key.split(":")[-1] + ".ply")
                 write_ply(path, v, t, origin)
                 r.update(verify_export(path, origin, r))
-                if args.reconcile:
-                    from shapely import contains_xy
-                    from ramstad_envelope import evaluation
-                    from shell_residual import summarize
-
-                    test = clouds["photo-5679"]
-                    test = test[evaluation(test[:, :2]) & contains_xy(poly, *test[:, :2].T)]
-                    actual_v, actual_t = read_ply(path, origin)
-                    if not r["interior_voids"]:
-                        r["exterior_3d"] = summarize(actual_v, actual_t, r["top_faces"], test)
+                if args.reconcile and not r["interior_voids"]:
+                    r["exterior_3d"] = evaluate_exterior(path, origin, r, clouds, poly)
                 q = v[t[: r["top_faces"]]].mean(axis=1)
-                r["cross_source"] = {
-                    name: support(z, q) for name, z in measure(grid, data, clouds, q).items()
-                }
+                r["cross_source"] = project_agreement(measure(grid, data, clouds, q), q)
             print(site, key, r.get("reason", r["status"]), flush=True)
         source = (
             args.address
@@ -98,6 +112,7 @@ def run(args):
             "note": "Fit from 5679, ground 416. 416 LiDAR tests ridge proposals. Other sources are diagnostics. WMS visual only.",
         }
         if args.reconcile:
+            meta["revision"] = "R8"
             meta["note"] += (
                 " Experimental R8. Paired photo/laser disagreement may define a separate domain. "
                 "All evaluation queries retain the original outline. Exterior 3D is diagnostic only."

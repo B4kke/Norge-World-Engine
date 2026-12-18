@@ -1017,6 +1017,26 @@ class SecondaryRoofTests(unittest.TestCase):
         bad=deepcopy(new);bad["ground_grid_sha256"]["ground"]="changed"
         with self.assertRaises(ValueError):compare_focused(old,bad,{"a","b"})
 
+    def test_record_additions_separately_from_identity(self):
+        from nwe_compiler.reconstruction_release_building_probe import compare_focused, record_comparison
+        from copy import deepcopy
+        before = {"ground_grid_sha256":"g", "buildings":[{"source_id":"a","exported":True,
+            "exported_shell_sha256":"s","construction_geometry_sha256":{"edge":"e"}}]}
+        after = deepcopy(before)
+        sample = {"variants":{"G":before, "H":after}}
+        record_comparison(sample, "G", "H", {"a"})
+        self.assertTrue(sample["H_previous_detail_geometry_identical"])
+        roles = after["buildings"][0]["construction_geometry_sha256"]
+        roles["chimney"] = "x"
+        with self.assertRaises(ValueError):
+            compare_focused(before, after, {"a"})
+        record_comparison(sample, "G", "H", {"a"})
+        self.assertFalse(sample["H_previous_detail_geometry_identical"])
+        self.assertEqual(sample["H_added_detail_roles"], {"a":["chimney"]})
+        roles["edge"] = "modified"
+        with self.assertRaises(ValueError):
+            record_comparison(sample, "G", "H", {"a"})
+
     def test_donor_provenance_must_be_separate_artifact(self):
         from nwe_compiler.reconstruction_secondary_roof import donor_provenance_independent
         photo={"dataset":"survey-a","snapshot":"photo-a","sha256":"a"*64}

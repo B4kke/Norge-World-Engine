@@ -129,12 +129,9 @@ def preview(path, bounds, poly, v, t, q, err, sections):
     image.save(path)
 
 
-def run(args):
-    folder = args.output
-    folder.mkdir(exist_ok=True, parents=True)
+def map_inventory():
     raw, _ = fetch({"SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetCapabilities"})
     layers, _ = inventory(ET.fromstring(raw))
-    entries = list(local_inventory(args.root, args.archives))
     result = {
         "endpoint": ENDPOINT,
         "capabilities_sha256": hashlib.sha256(raw).hexdigest(),
@@ -147,8 +144,35 @@ def run(args):
     for theme in result["themes"]:
         if not available.issuperset(theme["layers"]):
             raise ValueError(f"FKB theme no longer queryable: {theme['name']}")
+    return result
+
+
+def write_review(folder, result):
+    rows = [r["metrics"] for r in result["items"] if "metrics" in r]
+    if not rows:
+        raise ValueError("no closed surfaces")
+    result["summary"] = {
+        band: {k: sum(row[band][k] for row in rows) for k in rows[0][band]} for band in rows[0]
+    }
+    encoded = json.dumps(result, allow_nan=False, ensure_ascii=False)
+    (folder / "audit.json").write_text(encoded)
+    page = Path(__file__).with_name("ramstad_edge_audit.html")
+    if page.exists():
+        (folder / "index.html").write_text(
+            page.read_text().replace("/*DATA*/", encoded.replace("<", r"\u003c"))
+        )
+
+
+def run(args):
+    folder = args.output
+    folder.mkdir(exist_ok=True, parents=True)
+    result = map_inventory()
+    entries = list(local_inventory(args.root, args.archives))
     for site, bounds, buildings in sites(args):
         meta = json.loads((args.trial / (site + "-sources.json")).read_text())
+        revision = meta.get("revision", "R8" if "Experimental R8" in meta.get("note", "") else "R7")
+        if result.setdefault("revision", revision) != revision:
+            raise ValueError("mixed trial revisions")
         report = json.loads((args.trial / (site + ".json")).read_text())
         grid, data, audit = load(args.root, entries, bounds)
         if json.loads(json.dumps(audit)) != meta["sources"]:
@@ -167,7 +191,7 @@ def run(args):
             "sources": audit,
             "views": relief(folder, site, grid, data),
         }
-        raw = data["photo-5679"]
+        raw = data.get("photo-5679", np.empty((0, 3)))
         test = raw[evaluation(raw[:, :2])]
         clouds = sources(data, grid)
         for ident, poly in sorted(buildings.items()):
@@ -198,6 +222,8 @@ def run(args):
                     metrics=bands(poly, q, err, terrain_at(q, grid, data["dtm-416"])),
                     kind=r["model"]["kind"],
                     holes=r["interior_voids"],
+                    domain_conflict=bool(r.get("domain_conflict")),
+                    coverage_original=r.get("coverage_original", r["core_coverage"]),
                 )
                 if ident == "osm:way:1006506266":
                     item["ridge_baseline"] = {
@@ -209,21 +235,9 @@ def run(args):
                     raise ValueError("changed evaluation set")
             else:
                 q = q[:0]
-                item.update(reason=r["reason"], coverage=r["core_coverage"])
+                item.update(reason=r.get("reason", r["status"]), coverage=r.get("core_coverage"))
             preview(folder / (item["id"] + ".png"), bbox, poly, v, t, q, err, item["sections"])
-    rows = [r["metrics"] for r in result["items"] if "metrics" in r]
-    if not rows:
-        raise ValueError("no closed surfaces")
-    result["summary"] = {
-        band: {k: sum(row[band][k] for row in rows) for k in rows[0][band]} for band in rows[0]
-    }
-    encoded = json.dumps(result, allow_nan=False, ensure_ascii=False)
-    (folder / "audit.json").write_text(encoded)
-    page = Path(__file__).with_name("ramstad_edge_audit.html")
-    if page.exists():
-        (folder / "index.html").write_text(
-            page.read_text().replace("/*DATA*/", encoded.replace("<", r"\u003c"))
-        )
+    write_review(folder, result)
 
 
 if __name__ == "__main__":

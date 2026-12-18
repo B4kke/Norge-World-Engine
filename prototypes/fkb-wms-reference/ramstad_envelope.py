@@ -15,9 +15,9 @@ def evaluation(xy):
     return (key[:, 0] + 2 * key[:, 1]) % 7 == 0
 
 
-def local_planes(src, xy):
+def local_planes(src, xy, *, neighbours=22):
     """Regularised robust moving planes. Only XY controls neighbourhoods."""
-    dd, ii = cKDTree(src[:, :2]).query(xy, k=22)
+    dd, ii = cKDTree(src[:, :2]).query(xy, k=neighbours)
     x = src[ii, :2] - xy[:, None, :]
     a = np.concatenate([np.ones((*x.shape[:2], 1)), x], axis=-1)
     z = src[ii, 2]
@@ -32,11 +32,11 @@ def local_planes(src, xy):
         normal = np.linalg.solve(aw @ a + np.diag([0, 0.01, 0.01]), aw @ z[:, :, None])[:, :, 0]
     residual = abs((a * normal[:, None, :]).sum(axis=2) - z)
     support = (dd[:, 0] <= 0.45) & (dd[:, 7] <= 0.95) & (np.linalg.norm(normal[:, 1:], axis=1) <= 2.5)
-    support &= (residual <= 0.35).sum(axis=1) >= 12
+    support &= (residual <= 0.35).sum(axis=1) >= max(8, int(np.ceil(0.54 * neighbours)))
     return normal[:, 0], support
 
 
-def construct(raw, poly, neighbours, grid, ground, laser, *, transitions=False):
+def construct(raw, poly, neighbours, grid, ground, laser, *, transitions=False, adaptive=False, primary="photo-5679"):
     domain = poly.buffer(0.8)
     for other in neighbours:
         domain = domain.difference(other.buffer(0.8).difference(poly)).difference(other.buffer(0.15))
@@ -60,13 +60,16 @@ def construct(raw, poly, neighbours, grid, ground, laser, *, transitions=False):
         return None
     # Choose between fixed interior proposals on training returns only.
     inside = p[contains_xy(poly, *p[:, :2].T)]
+    # Coarser statistical bins for sparse surveys. Keep the 20 cm mesh
+    # lattice, withheld cells, slope limits and coverage thresholds fixed.
+    cell = float(np.clip(np.sqrt(poly.area / max(len(inside), 1)), 0.2, 0.65)) if adaptive else 0.2
     model = {}
     best = 0.8
     for inset in (0.8, 0.5):
         core = poly.buffer(-inset, join_style="mitre")
         if not isinstance(core, Polygon) or core.is_empty:
             continue
-        proposal = fit_roof(inside, core, cell=0.20)
+        proposal = fit_roof(inside, core, cell=cell)
         if proposal.get("status") != "inferred":
             continue
         predicted = np.array([height_at(proposal, *a) for a in inside[:, :2]])
@@ -83,7 +86,7 @@ def construct(raw, poly, neighbours, grid, ground, laser, *, transitions=False):
         valid = dist <= 1.25
     from ramstad_ridge import predict, proposals
 
-    for proposal in proposals(poly, inside, laser):
+    for proposal in proposals(poly, inside, laser, primary=primary):
         predicted = predict(proposal, inside[:, :2])
         match = inside[abs(predicted - inside[:, 2]) <= 0.35]
         score = len(match) / len(inside)
@@ -100,7 +103,7 @@ def construct(raw, poly, neighbours, grid, ground, laser, *, transitions=False):
         stable = p[contains_xy(poly.buffer(-0.35), *p[:, :2].T)]
         if len(stable) < 22:
             return None
-        z, valid = local_planes(stable, xy)
+        z, valid = local_planes(stable, xy, neighbours=12 if cell > .4 else 22)
         # Permit a short inferred continuation only from measured, low-slope patches.
         # Invalid gaps larger than the support radius remain barriers.
         if not valid.any():
@@ -150,6 +153,8 @@ def construct(raw, poly, neighbours, grid, ground, laser, *, transitions=False):
         }
         if transitions:
             model["transition"] = detail
+    if adaptive:
+        model["support_cell_m"] = cell
     v = np.c_[xy, z]
     g = terrain_at(v, grid, ground)
     valid &= z - g > 1.8
@@ -185,15 +190,20 @@ def compare(mesh, raw):
     }
 
 
-def candidate(clouds, poly, others, grid, ground, *, transitions=False, domain=None):
-    raw = clouds["photo-5679"]
+def candidate(clouds, poly, others, grid, ground, *, transitions=False, domain=None, primary="photo-5679", adaptive=False):
+    raw = clouds.get(primary)
+    if raw is None or not len(raw):
+        return None, None, {"status": "no-fit", "reason": "no-primary", "geometry_admitted": False}
+    laser = clouds.get("lidar-416", np.empty((0, 3)))
     mask = evaluation(raw[:, :2])
+    if primary == "lidar-416":
+        laser = raw[~mask]
     domain = poly if domain is None else domain
     mesh = construct(
-        raw[~mask], domain, others, grid, ground, clouds["lidar-416"], transitions=transitions
+        raw[~mask], domain, others, grid, ground, laser, transitions=transitions, adaptive=adaptive, primary=primary
     )
     if mesh is None:
-        return None, None, {"status": "no-fit"}
+        return None, None, {"status": "no-fit", "reason": "no-supported-roof", "geometry_admitted": False}
     *mesh, model = mesh
     v, tin, ok, g = mesh
     t = tin.simplices[ok]
@@ -210,7 +220,7 @@ def candidate(clouds, poly, others, grid, ground, *, transitions=False, domain=N
     # No refit after scoring. All inputs inside the footprint count, even low returns.
     audit = {}
     for name, a in clouds.items():
-        if name == "photo-5679":
+        if name == primary:
             a = a[mask]
         inside = contains_xy(poly, *a[:, :2].T)
         h = a[:, 2] - terrain_at(a, grid, ground)
@@ -224,6 +234,6 @@ def candidate(clouds, poly, others, grid, ground, *, transitions=False, domain=N
         roof_vertices_unchanged=False,
         review_reason="inferred-roof-and-map-wall-proxy",
         authority="inferred-local-photo-planes",
-        laser_416_role="model-selection-only",
+        laser_416_role="model-selection-only" if len(laser) else "no-coverage",
     )
     return verts, faces, report

@@ -33,6 +33,36 @@ def metric(r):
 
 def passes(m,n):return m is not None and m['n']>=n and m['rmse_m']<=.35 and m['p90_m']<=.35
 
+def anchored_components(graph, cand, old, source_tri, slope):
+    """Each edge-connected patch needs its own original, slope-compatible anchors."""
+    count, labels = connected_components(graph[cand][:, cand], directed=False)
+    accepted = np.zeros(len(cand), dtype=bool)
+    outcomes = []
+    order = labels.argsort(kind="stable")
+    groups = np.split(order, np.cumsum(np.bincount(labels, minlength=count))[:-1])
+    for group in groups:
+        faces = cand[group]
+        anchors = faces[old[faces]]
+        result = {"faces": len(faces), "anchor_faces": len(anchors)}
+        outcomes.append(result)
+        if len(anchors) < 3:
+            result["status"] = "insufficient-anchors"
+            continue
+        p = source_tri[anchors]
+        normals = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        normals *= np.where(normals[:, 2:3] < 0, -1, 1)
+        normal = normals.sum(axis=0)
+        if normal[2] <= 1e-10:
+            result["status"] = "degenerate-normal"
+            continue
+        if np.linalg.norm(-normal[:2] / normal[2] - slope) > 0.35:
+            result["status"] = "slope-conflict"
+            continue
+        result["status"] = "supported"
+        accepted[group] = True
+    return cand[accepted], outcomes
+
+
 def grow(raw,v,t,poly,old,*,cell=.2,spacing=.8,radius=1.2):
     """Fixed overlapping windows, measured face continuity, no semantic roof claim.
 
@@ -93,26 +123,17 @@ def grow(raw,v,t,poly,old,*,cell=.2,spacing=.8,radius=1.2):
         if len(cand)<3:
             attempt['status']='insufficient-candidates'
             continue
-        anchors=cand[old[cand]]
-        if len(anchors)<3:
-            attempt['status']='insufficient-anchors'
+        accepted, outcomes = anchored_components(graph, cand, old, source_tri, c[1:])
+        attempt["components"] = outcomes
+        if not len(accepted):
+            reasons = {entry["status"] for entry in outcomes}
+            attempt["status"] = reasons.pop() if len(reasons) == 1 else "unsupported-components"
             continue
-        p=source_tri[anchors];normal=np.cross(p[:,1]-p[:,0],p[:,2]-p[:,0]);normal*=np.where(normal[:,2:3]<0,-1,1)
-        norm=normal.sum(axis=0)
-        if norm[2]<=1e-10:
-            attempt['status']='degenerate-normal'
-            continue
-        slope=-norm[:2]/norm[2]
-        if np.linalg.norm(slope-c[1:])>.35:
-            attempt['status']='slope-conflict'
-            continue
-        _,labels=connected_components(graph[cand][:,cand],directed=False)
-        connected=np.isin(labels,np.unique(labels[old[cand]]));accepted=cand[connected]
         new=accepted[~out[accepted]]
         if not len(new):
             attempt['status']='no-new-faces'
             continue
         out[accepted]=True
-        attempt.update(status='added',anchor_faces=len(anchors),added_faces=len(new),
+        attempt.update(status='added',anchor_faces=int(old[accepted].sum()),added_faces=len(new),
                        edge_added_faces=int(edge_v[t[new]].any(axis=1).sum()))
     return out,{'status':'partial-observed-continuation','geometry_admitted':False,'evidence':'same-source-selection','windows':windows,'added_faces':int((out&~old).sum()),'edge_added_faces':int((edge_v[t].any(axis=1)&out&~old).sum())}

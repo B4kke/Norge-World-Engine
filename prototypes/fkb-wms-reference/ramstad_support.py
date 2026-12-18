@@ -26,7 +26,14 @@ def nearest(raw, q, radius):
     return z
 
 
-def measure(grid, data, clouds, q):
+def secondary_photo(clouds, q, name="photo-5997"):
+    raw = clouds.get(name)
+    if raw is None or not len(raw):
+        return np.full(len(q), np.nan)
+    return nearest(raw, q, 0.45)
+
+
+def measure(grid, data, clouds, q, *, secondary="photo-5997"):
     """At most one observation per project per query. Never choose nearest Z."""
     result = {}
     for project in ("416", "417"):
@@ -41,7 +48,7 @@ def measure(grid, data, clouds, q):
         if laser in clouds:
             z = nearest(clouds[laser], q, 0.45)
             result[laser] = np.where(z - g > 1.8, z, np.nan)
-    result["photo-5997"] = nearest(clouds["photo-5997"], q, 0.45)
+    result[secondary] = secondary_photo(clouds, q, secondary)
     return result
 
 
@@ -55,6 +62,15 @@ def support(z, query):
     }
 
 
+def project_agreement(values, q):
+    agreement = {name: support(z, q) for name, z in values.items()}
+    # DOM and LiDAR have height masks, so zero accepted samples there
+    # need not mean the campaign is absent.
+    if not agreement["photo-5997"]["observed"]:
+        agreement["photo-5997"]["status"] = "no-coverage"
+    return agreement
+
+
 def diagnose(poly, others, grid, data, path):
     clouds = regional(data, poly)
     counts = {k: int(contains_xy(poly, *a[:, :2].T).sum()) for k, a in clouds.items()}
@@ -62,8 +78,8 @@ def diagnose(poly, others, grid, data, path):
     inside = contains_xy(poly, x, y)
     counts.update({k: int(np.isfinite(a[inside]).sum()) for k, a in data.items() if k not in clouds})
     report = {"samples_inside": counts, "geometry_admitted": False}
-    primary = clouds["photo-5679"]
-    if len(primary) < 3:
+    primary = clouds.get("photo-5679")
+    if primary is None or len(primary) < 3:
         return dict(report, status="no-primary")
     from nwe_compiler.reconstruction_grid import grid_points
 
@@ -113,7 +129,7 @@ def diagnose(poly, others, grid, data, path):
         core_coverage=patch["core_coverage"],
         supported_core_fraction=float(core[keep].sum() / poly.area),
         supported_outside_m2=float(external[keep].sum()),
-        project_agreement={k: support(z, q) for k, z in values.items()},
+        project_agreement=project_agreement(values, q),
     )
     gap = poly.difference(union_all(geom))
     report["uncovered_m2"] = float(gap.area)
@@ -170,7 +186,7 @@ def platforms(poly, others, grid, data, clouds):
     if not len(i):
         return []
     q = np.c_[x[i, j], y[i, j], z[i, j]]
-    good = np.abs(nearest(clouds["photo-5997"], q, 0.45) - q[:, 2]) <= 0.35
+    good = np.abs(secondary_photo(clouds, q) - q[:, 2]) <= 0.35
     mask = np.zeros(grid.shape, bool)
     mask[i[good], j[good]] = True
     groups, _count = label(mask)

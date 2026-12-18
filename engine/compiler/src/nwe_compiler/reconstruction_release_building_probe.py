@@ -184,8 +184,8 @@ def variant_plan(*,extended=False,recovery=False,last_variant=None,first_variant
     return variants,variants[variants.index(first_variant):]
 
 
-def compare_focused(before,after,owned_ids):
-    """Fail closed on any loss, ground change or existing mesh change."""
+def compare_focused(before,after,owned_ids,*,added_roles=None):
+    """Check exact identity unless the caller explicitly records additive details."""
     def by_id(summary):
         records=summary["buildings"]
         mapping={r["source_id"]:r for r in records}
@@ -197,9 +197,25 @@ def compare_focused(before,after,owned_ids):
     for k,v in old.items():
         if not v["exported_shell_sha256"] or new[k]["exported_shell_sha256"]!=v["exported_shell_sha256"]:
             raise ValueError("focused existing shell changed")
-        if any(new[k]["construction_geometry_sha256"].get(role)!=sha for role,sha in v["construction_geometry_sha256"].items()):
-            raise ValueError("focused existing detail changed")
+        prior = v["construction_geometry_sha256"]
+        current = new[k]["construction_geometry_sha256"]
+        if prior != current:
+            if added_roles is None or not prior.items() <= current.items():
+                raise ValueError("focused existing detail changed")
+            added_roles[k] = sorted(current.keys() - prior.keys())
     return sorted(new.keys()-old.keys())
+
+
+def record_comparison(sample, old, new, ownership):
+    """Use the same identity checks for full and focused replays."""
+    added = {}
+    variants = sample["variants"]
+    gained = compare_focused(variants[old], variants[new], ownership, added_roles=added)
+    sample[new + "_new_closed_ids"] = gained
+    sample[new + "_lost_closed_ids"] = []
+    sample[new + "_previous_shell_geometry_identical"] = True
+    sample[new + "_previous_detail_geometry_identical"] = not added
+    sample[new + "_added_detail_roles"] = added
 
 
 def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,recovery=False,last_variant=None,first_variant=None):
@@ -386,18 +402,14 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
                 # Recompile both arms on exactly the same fresh inputs.
                 # Skipped historical variants are configuration only, not cached evidence.
                 for old,new in zip(run_variants[:-1],run_variants[1:]):
-                    before,after=sample["variants"][old],sample["variants"][new]
-                    sample[new+"_new_closed_ids"]=compare_focused(before,after,ownership)
-                    sample[new+"_lost_closed_ids"]=[]
-                    sample[new+"_previous_shell_geometry_identical"]=True
-                    sample[new+"_previous_detail_geometry_identical"]=True
+                    record_comparison(sample, old, new, ownership)
                 sample["ground_grid_byte_identical"]=True
                 checkpoint(output/"area-report.json",report)
                 print("FOCUSED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),
                     "variants":{v:sample["variants"][v]["exported_count"] for v in run_variants},
                     "seconds":{v:sample["variants"][v]["compile_seconds"] for v in run_variants},
                     "new_ids":{v:sample[v+"_new_closed_ids"] for v in run_variants[1:]},
-                    "unchanged_previous_geometry":True}),flush=True)
+                    "unchanged_previous_geometry":all(sample[v+"_previous_detail_geometry_identical"] for v in run_variants[1:])}),flush=True)
                 continue
             a,b=sample["variants"]["A"],sample["variants"]["B"]
             aset={x["source_id"] for x in a["buildings"] if x["exported"]}
@@ -411,28 +423,20 @@ def probe(archive,output,*,osm_replay=None,extended=False,control_halo=HALO,reco
             sample["native_tin_new_closed_ids"]=sorted(cset-bset)
             sample["native_tin_lost_closed_ids"]=sorted(bset-cset)
             if extended:
-                previous=c
-                for name in variants[3:]:
+                for prior_name, name in zip(variants[2:], variants[3:]):
+                    previous=sample["variants"][prior_name]
                     current=sample["variants"][name]
                     if current["ground_grid_sha256"]!=c["ground_grid_sha256"]:
                         raise ValueError("extended roof policy changed primary ground")
+                    if name >= "G":
+                        record_comparison(sample, prior_name, name, ownership)
+                        continue
                     before={x["source_id"] for x in previous["buildings"] if x["exported"]}
                     after={x["source_id"] for x in current["buildings"] if x["exported"]}
                     sample[name+"_new_closed_ids"]=sorted(after-before)
                     sample[name+"_lost_closed_ids"]=sorted(before-after)
-                    if name in ("E","F","G","H","I","J","K","L","M","N","O","P") and before-after:
+                    if name in ("E","F") and before-after:
                         raise ValueError("additive roof fallback lost an existing preview")
-                    if name in ("G","H","I","J","K","L","M","N","O","P"):
-                        old={x["source_id"]:x["exported_shell_sha256"] for x in previous["buildings"] if x["exported"]}
-                        new={x["source_id"]:x["exported_shell_sha256"] for x in current["buildings"] if x["exported"]}
-                        if any(new.get(k)!=v for k,v in old.items()):raise ValueError("construction changed existing shell geometry")
-                        sample[name+"_previous_shell_geometry_identical"]=True
-                        old_details={x["source_id"]:x["construction_geometry_sha256"] for x in previous["buildings"] if x["exported"]}
-                        new_details={x["source_id"]:x["construction_geometry_sha256"] for x in current["buildings"] if x["exported"]}
-                        if any(new_details.get(k,{}).get(role)!=sha for k,d in old_details.items() for role,sha in d.items()):
-                            raise ValueError("construction changed or lost existing detail geometry")
-                        sample[name+"_previous_detail_geometry_identical"]=True
-                    previous=current
                 print("EXTENDED_BUILDING_PROBE",json.dumps({"archive":archive.name,"photo":photo,"owned":len(owned),**{name:sample["variants"][name]["exported_count"] for name in variants[2:]},**{name+"_"+kind+"_closed_ids":sample[name+"_"+kind+"_closed_ids"] for name in variants[3:] for kind in ("new","lost")}}),flush=True)
             sample["ground_grid_byte_identical"]=True
             checkpoint(output/"area-report.json",report)

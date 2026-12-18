@@ -25,6 +25,21 @@ class GrowthTests(unittest.TestCase):
     def test_no_anchor(self):
         v,t,old=self.sample();new,r=grow(v,v,t,box(0,0,8,6),np.zeros_like(old));self.assertFalse(new.any())
 
+    def test_disconnected_components_cannot_borrow_anchors_or_slope(self):
+        from roof_edge_growth import adjacency, anchored_components
+
+        # Three four-triangle fans in the same window. Only the first qualifies.
+        base = np.array([[0,0,0],[1,0,0],[1,1,0],[0,1,0],[.5,.5,0]], float)
+        v = np.vstack([base + [2*i,0,0] for i in range(3)])
+        v[10:, 2] = v[10:, 0] - 4
+        fan = np.array([[0,1,4],[1,2,4],[2,3,4],[3,0,4]])
+        t = np.vstack([fan + 5*i for i in range(3)])
+        old = np.isin(np.arange(12), [0,1,2,4,8,9,10])
+        accepted, outcomes = anchored_components(adjacency(t), np.arange(12), old, v[t], [0,0])
+        np.testing.assert_array_equal(accepted, [0,1,2,3])
+        self.assertEqual([x["status"] for x in outcomes],
+                         ["supported","insufficient-anchors","slope-conflict"])
+
     def test_every_window_has_outcome(self):
         v,t,old=self.sample()
         _,r=grow(v,v,t,box(0,0,8,6),old)

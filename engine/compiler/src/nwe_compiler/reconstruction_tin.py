@@ -8,6 +8,19 @@ from __future__ import annotations
 import numpy as np
 from scipy.spatial import Delaunay, cKDTree, QhullError
 
+_BARY_TOL = 1e-10
+
+
+def _weights(triangulation, faces, points):
+    transforms = triangulation.transform[faces]
+    uv = np.einsum("nij,nj->ni", transforms[:, :2], points - transforms[:, 2])
+    return np.column_stack((uv, 1 - uv.sum(axis=1)))
+
+
+def _inside(weights):
+    return ((weights >= -_BARY_TOL) & (weights <= 1 + _BARY_TOL)).all(axis=1)
+
+
 class GroundTIN:
     def __init__(self,xyz,classification,*,max_edge_m=3.,spacing_factor=3.,
                  max_radius_m=2.,duplicate_tolerance_m=.15,max_points=500_000):
@@ -67,6 +80,30 @@ class GroundTIN:
                      "duplicate_tolerance_m":duplicate_tolerance_m,
                      "authority":"classified-ground-linear-interpolation-not-survey-accuracy"}
 
+    def _resolve_boundary(self, local, simplex):
+        """Follow only incident edges. A vertex can have a fan of rejected faces."""
+        rejected = np.flatnonzero((simplex >= 0) & ~self.accepted[np.maximum(simplex, 0)])
+        if not len(rejected):
+            return
+        tri = self.delaunay
+        weights = _weights(tri, simplex[rejected], local[rejected])
+        boundary = _inside(weights) & (abs(weights) <= _BARY_TOL).any(axis=1)
+        for i in rejected[boundary]:
+            pending = [simplex[i]]
+            seen = {-1}
+            while pending:
+                face = pending.pop()
+                if face in seen:
+                    continue
+                seen.add(face)
+                w = _weights(tri, [face], local[i:i + 1])
+                if not _inside(w)[0]:
+                    continue
+                if self.accepted[face]:
+                    simplex[i] = face
+                    break
+                pending.extend(tri.neighbors[face, abs(w[0]) <= _BARY_TOL])
+
     def sample(self,xy):
         xy=np.asarray(xy,dtype=np.float64)
         if xy.ndim!=2 or xy.shape[1]!=2: raise ValueError("expected Nx2 query")
@@ -76,13 +113,12 @@ class GroundTIN:
             ids=valid[start:start+100_000]
             local=xy[ids]-self.origin
             simplex=self.delaunay.find_simplex(local)
+            self._resolve_boundary(local, simplex)
             keep=(simplex>=0)&self.accepted[np.maximum(simplex,0)]
             ids,local,simplex=ids[keep],local[keep],simplex[keep]
             if not len(ids): continue
-            trans=self.delaunay.transform[simplex]
-            uv=np.einsum("nij,nj->ni",trans[:,:2],local-trans[:,2])
-            weights=np.column_stack((uv,1-uv.sum(axis=1)))
-            ok=(weights>=-1e-10).all(axis=1)&(weights<=1+1e-10).all(axis=1)
+            weights = _weights(self.delaunay, simplex, local)
+            ok = _inside(weights)
             ids,simplex,weights=ids[ok],simplex[ok],weights[ok]
             z[ids]=np.sum(self.vertices[self.delaunay.simplices[simplex],2]*weights,axis=1)
             edge[ids]=self.longest[simplex];radius[ids]=self.radius[simplex]
