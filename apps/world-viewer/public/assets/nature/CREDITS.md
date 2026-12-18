@@ -1,0 +1,6 @@
+# Additional daylight and spruce assets
+
+- `cumulus.hdr` is [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), 2K HDR, Greg Zaal and Jarod Guest, [CC0](https://polyhaven.com/license). SHA-256 `5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198`. The renderer limits the sun core and reorients the sky.
+- `needles.png` is the unmodified [pine needle card from EZ-Tree](https://github.com/dgreenheck/ez-tree/tree/main/src/app/public/textures/leaves), copyright 2024 Daniel Greenheck. [Texture terms](https://github.com/dgreenheck/ez-tree/blob/main/src/app/public/textures/LICENSE.md) and [MIT notice](EZ-TREE-LICENSE.txt). SHA-256 `88be36a2387554ac4b7c7d1549eae454a37ad896e8e33a7d6ae5956bd169ab08`. Embedded in the locally authored spruce mesh and its three rendered distance views. The source card is used for appearance only.
+- See [tree and vehicle attribution](../fleet/CREDITS.md) for the other species.
+- `overcast.hdr` is [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky), Greg Zaal, [CC0](https://polyhaven.com/license), 1K HDR. SHA-256 `5f98aa01d43a49cd899299751a978b3e5559a76300198b5dd2d9c68ecc4ad130`. Used for sky and reflections in diffuse weather. The sky is not a recording from Nannestad.

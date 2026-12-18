@@ -20,6 +20,7 @@
     "test:schemas": "npm --workspace @nwe/schemas-js test",
     "build:world-viewer": "npm --workspace @nwe/world-viewer run build",
     "dev:world-viewer": "npm --workspace @nwe/world-viewer run dev",
+    "dev:landing": "python3 -m http.server 4173 --directory apps/landing",
     "build:cesium-baseline": "npm --workspace @nwe/cesium-baseline run build",
     "dev:cesium-baseline": "npm --workspace @nwe/cesium-baseline run dev"
   }

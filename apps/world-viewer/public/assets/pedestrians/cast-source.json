@@ -1,0 +1,121 @@
+{
+  "characters": [
+    {
+      "id": "hero_male",
+      "label": "Hero man, late 30s (reference character)",
+      "height_m": 1.87,
+      "tris": 55482,
+      "glb_mb": 3.52,
+      "skin": "old_male",
+      "hair": "Short02",
+      "clothes": [
+        "Toigo fisherman sweater",
+        "Toigo wool pants",
+        "Shoes01"
+      ],
+      "eyebrows": "Eyebrow001",
+      "files": [
+        "hero_male.blend",
+        "hero_male.glb",
+        "hero_male.png",
+        "hero_male-side.png"
+      ],
+      "skin_source": "MakeHuman system CC0 + synthetic facial detail (OpenAI image generation)"
+    },
+    {
+      "id": "ingrid",
+      "label": "Young woman, late 20s",
+      "height_m": 1.652,
+      "tris": 54792,
+      "glb_mb": 3.06,
+      "skin": "female_freckles",
+      "hair": "Long01",
+      "clothes": [
+        "Toigo basic tucked t-shirt",
+        "Cortu cargo pants",
+        "Shoes01"
+      ],
+      "eyebrows": "Eyebrow001",
+      "files": [
+        "ingrid.blend",
+        "ingrid.glb",
+        "ingrid.png",
+        "ingrid-side.png"
+      ],
+      "skin_source": "Toigo skins01 CC0 + synthetic facial detail (OpenAI image generation)"
+    },
+    {
+      "id": "older_man",
+      "label": "Older man, 60s",
+      "height_m": 1.847,
+      "tris": 59924,
+      "glb_mb": 3.55,
+      "skin": "old_male",
+      "hair": "Short01",
+      "clothes": [
+        "Male casualsuit01",
+        "Shoes01"
+      ],
+      "eyebrows": "Eyebrow002",
+      "files": [
+        "older_man.blend",
+        "older_man.glb",
+        "older_man.png",
+        "older_man-side.png"
+      ],
+      "skin_source": "MakeHuman system CC0 + synthetic facial detail (OpenAI image generation)"
+    },
+    {
+      "id": "young_man",
+      "label": "Young man, early 20s",
+      "height_m": 1.903,
+      "tris": 53072,
+      "glb_mb": 3.29,
+      "skin": "male_freckles",
+      "hair": "Short01",
+      "clothes": [
+        "Toigo basic tucked t-shirt",
+        "Cortu cargo pants",
+        "Shoes01"
+      ],
+      "eyebrows": "Eyebrow001",
+      "files": [
+        "young_man.blend",
+        "young_man.glb",
+        "young_man.png",
+        "young_man-side.png"
+      ],
+      "skin_source": "Toigo skins01 CC0 + synthetic facial detail (OpenAI image generation)"
+    },
+    {
+      "id": "middle_woman",
+      "label": "Woman, late 40s",
+      "height_m": 1.622,
+      "tris": 78982,
+      "glb_mb": 3.86,
+      "skin": "middle_female",
+      "hair": "Ponytail01",
+      "clothes": [
+        "Toigo female suit",
+        "Shoes01"
+      ],
+      "eyebrows": "Eyebrow002",
+      "files": [
+        "middle_woman.blend",
+        "middle_woman.glb",
+        "middle_woman.png",
+        "middle_woman-side.png"
+      ],
+      "skin_source": "MakeHuman system CC0 + synthetic facial detail (OpenAI image generation)"
+    }
+  ],
+  "pose": "standing02 (MakeHuman system poses, CC0)",
+  "generator": "MPFB 2.0.18 (GPL-3.0-or-later authoring tool) via asset-workspace/humans/build_cast.py + nwe_human.py + tools/visual-data/refine_cast.py + tools/visual-data/face_cast.py",
+  "licenses": {
+    "makehuman_system_cc0": "CC0 (Data Collection AB, Joel Palmius, Jonas Hauquier, Sep 2020 headers): caucasian skins, Short01/Short02/Long01/Ponytail01 hair, eyebrows/eyelashes, Shoes01, standing02 pose",
+    "toigo_cc0": "CC0 (author MRT headers / skins01 CC0 pack): Toigo skins, fisherman sweater, wool pants, basic t-shirt, female suit",
+    "cortu_cc0": "CC0 (Cortu Johnstone header): cargo pants",
+    "suits_cc0": "CC0 (MakeHuman system headers): Male casualsuit01",
+    "note": "CC0 applies to the source meshes and original material assets. Facial albedo includes generated detail from fictional adult references. No CC0 claim for generated additions."
+  }
+}

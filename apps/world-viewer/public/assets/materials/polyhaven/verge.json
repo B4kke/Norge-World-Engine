@@ -1,0 +1,44 @@
+{
+  "clean_asphalt": {
+    "Diffuse": {
+      "path": "clean_asphalt/clean_asphalt_diff_1k.jpg",
+      "byte_size": 697630,
+      "md5": "7edccb95cbf72e63889baade8455f9e5",
+      "sha256": "ddf9224e9cfa3eb2998d9097e4cd34bd3630c85e0e6798e5a0a000415a684083"
+    },
+    "nor_gl": {
+      "path": "clean_asphalt/clean_asphalt_nor_gl_1k.jpg",
+      "byte_size": 776360,
+      "md5": "24dadd366637a722b59c19a672cbbcf6",
+      "sha256": "99cdf6b6f0b8a319d206e1d561bf2a5d9933d8d33e1d685f8e25388101d21310"
+    }
+  },
+  "gravel_floor_04": {
+    "Diffuse": {
+      "path": "gravel_floor_04/gravel_floor_04_diff_1k.jpg",
+      "byte_size": 952532,
+      "md5": "a710f817fdae874e32be9647c9561a29",
+      "sha256": "e334b4c4c26ad2ff4420fca473f5a0ed29e422034b8cdf5a1126d8cd89421694"
+    },
+    "nor_gl": {
+      "path": "gravel_floor_04/gravel_floor_04_nor_gl_1k.jpg",
+      "byte_size": 1287582,
+      "md5": "b43625859de3905421da73fcc7c2d991",
+      "sha256": "8842ed74a0e68191054e0503baf51608da95ffc4acb30c5b889fe6a936e649a6"
+    }
+  },
+  "leafy_grass": {
+    "Diffuse": {
+      "path": "leafy_grass/leafy_grass_diff_2k.jpg",
+      "byte_size": 4766204,
+      "md5": "8014f4dace676a62ed71b3dd76119dae",
+      "sha256": "8e1c6d21365d4b89bc5a35ab664da98a78dbc3ab9ba6100474881c8619a5b113"
+    },
+    "nor_gl": {
+      "path": "leafy_grass/leafy_grass_nor_gl_2k.jpg",
+      "byte_size": 6047262,
+      "md5": "ea5e91abe01dc5e5d7028c68c3bc9194",
+      "sha256": "df0cf0ce96e653f033e5b934d5b12995464bda027aa53bd12e329be889aa9f45"
+    }
+  }
+}

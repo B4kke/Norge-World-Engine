@@ -1,0 +1,473 @@
+{
+  "osm:way:1006508307": {
+    "file": "smedstuvegen_1006508307.glb",
+    "sha256": "c8d27274cc92e6d77a1c473a55463084e4b20a452452e5e9bc7aafe1e0f0b82c",
+    "anchor": [
+      611687.48,
+      6677368.37
+    ],
+    "datum": 194.15,
+    "x_axis_en": [
+      -0.3322,
+      0.9432
+    ]
+  },
+  "osm:way:1006509397": {
+    "file": "smedstuvegen_1006509397.glb",
+    "sha256": "9b69147a6b476ed3ec5e80ef927338451f5d11c13f6ee1eb2cbc940bd5234f41",
+    "anchor": [
+      611704.83,
+      6677394.11
+    ],
+    "datum": 194.11,
+    "x_axis_en": [
+      -0.4985,
+      0.8669
+    ]
+  },
+  "osm:way:1006509696": {
+    "file": "teiealleen_14.glb",
+    "sha256": "d9405535e410b06ccbb4c05bbc94dba3110a8bd0abc1f75837f93417a801a9cc",
+    "anchor": [
+      611602.451,
+      6677363.85
+    ],
+    "datum": 194.9,
+    "x_axis_en": [
+      0.4067,
+      0.9135
+    ]
+  },
+  "osm:way:1006509779": {
+    "file": "nannestad_b1006509779.glb",
+    "sha256": "133b5f18b615df004087ee1700c7eec0e94a53ac29d637d04ed529888229dc18",
+    "anchor": [
+      611642.939,
+      6677389.19
+    ],
+    "datum": 194.3,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "osm:way:1006509993": {
+    "file": "nannestad_b1006509993.glb",
+    "sha256": "3c15c8d3ca242d7f86a2ba72a994bc97fd8d6eeedd1fa9a0c120fe1c955d3418",
+    "anchor": [
+      611688.548,
+      6677439.935
+    ],
+    "datum": 194.3,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "osm:way:1006510363": {
+    "file": "smedstuvegen_1006510363.glb",
+    "sha256": "e1cde0a90fbdbe500843bed2a14ab559c7356acd507e48bee743f89b2204b5ec",
+    "anchor": [
+      611751.34,
+      6677604.34
+    ],
+    "datum": 196.18,
+    "x_axis_en": [
+      -0.515,
+      -0.8572
+    ]
+  },
+  "osm:way:413990963": {
+    "file": "rema_nannestad.glb",
+    "sha256": "c4afd45dad547f2b2f48718a23d7928753983e5c909a13288aef13108cd513bf",
+    "anchor": [
+      611590.784,
+      6677707.594
+    ],
+    "datum": 194.1,
+    "x_axis_en": [
+      0.9659,
+      -0.2588
+    ]
+  },
+  "osm:way:668694968": {
+    "file": "nannestad_torg_quay1.glb",
+    "sha256": "b431f4c400d17af445e9b8fd2e30f9f46275d2a449fd1051f491a9a2439ec9e9",
+    "anchor": [
+      611566.685,
+      6677582.251
+    ],
+    "datum": 194.84,
+    "x_axis_en": [
+      0.9659,
+      -0.2619
+    ]
+  },
+  "osm:way:591392895": {
+    "file": "teie_west_9.glb",
+    "sha256": "0de13842c1a94fde188e1f2e23c4639d4fdbe322fcbb363e2421225d97af78cd",
+    "anchor": [
+      611634.427,
+      6677529.5
+    ],
+    "datum": 194.2,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "osm:way:591392897": {
+    "file": "teie_west_7.glb",
+    "sha256": "795a8cc8a86ccde84550dea656a186aed9e83918659c285ac94a8482bf5a0e6a",
+    "anchor": [
+      611658.459,
+      6677565.329
+    ],
+    "datum": 194.2,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "osm:way:617688594": {
+    "file": "nannestad_b617688594.glb",
+    "sha256": "cfbd1d957615943f166d325e784acb2438089492afb7c8959043fa9404900be7",
+    "anchor": [
+      611690.176,
+      6677611.083
+    ],
+    "datum": 194.4,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "osm:way:617695491": {
+    "file": "nannestad_b617695491.glb",
+    "sha256": "ec01f8e75f266ff44f3d4de31c638e709e283d7fc6b43deb55e51dc9c70d1147",
+    "anchor": [
+      611714.588,
+      6677652.641
+    ],
+    "datum": 194.4,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "osm:way:617695499": {
+    "file": "nannestad_b617695499.glb",
+    "sha256": "577093e53e1dcc83032b8abfc5c18a9d791aaa9e15d3628a210894647e386933",
+    "anchor": [
+      611719.906,
+      6677482.028
+    ],
+    "datum": 194.4,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "osm:way:617695500": {
+    "file": "smedstuvegen_617695500.glb",
+    "sha256": "c39897cded9a081e39e324a6cbdc23b86c7f8a31c917b9880a448e48ca7e9642",
+    "anchor": [
+      611780.04,
+      6677584.55
+    ],
+    "datum": 196.21,
+    "x_axis_en": [
+      -0.515,
+      -0.8572
+    ]
+  },
+  "osm:way:617695501": {
+    "file": "smedstuvegen_617695501.glb",
+    "sha256": "060d195b8b5b344625d22ef6e840a8189226f2cd0ea39e69027e322a92cf4b19",
+    "anchor": [
+      611778.82,
+      6677633.66
+    ],
+    "datum": 196.17,
+    "x_axis_en": [
+      0.8572,
+      -0.515
+    ]
+  },
+  "osm:way:617695502": {
+    "file": "smedstuvegen_617695502.glb",
+    "sha256": "be130776db382154b1b81324a94564459891819672171229719e946f2b6e861c",
+    "anchor": [
+      611728.98,
+      6677685.42
+    ],
+    "datum": 195.21,
+    "x_axis_en": [
+      0.8625,
+      -0.506
+    ]
+  },
+  "osm:way:617877896": {
+    "file": "nannestad_torg.glb",
+    "sha256": "99a5b9b55e91a6df52259046ef287a1bfcd31acf594a9662f529e9d33f9d73d8",
+    "anchor": [
+      611636.616,
+      6677634.858
+    ],
+    "datum": 194.3,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "dom:plane:7": {
+    "file": "nannestad_ungdomsskole.glb",
+    "sha256": "5aaa406df7f1423901e2bc96df8bb519757a4dbc9b96c06a9066681ac9fd0f97",
+    "anchor": [
+      611528.204,
+      6677390.273
+    ],
+    "datum": 194.2,
+    "x_axis_en": [
+      1,
+      0
+    ]
+  },
+  "osm:way:1006508940": {
+    "file": "kiwi_nannestad.glb",
+    "sha256": "b07c17c5ba0910e4cff735d218407466b78dda70641a86e83022de48c36b4281",
+    "anchor": [
+      611738.654,
+      6677562.225
+    ],
+    "datum": 194.3,
+    "x_axis_en": [
+      0.8585,
+      -0.5128
+    ],
+    "also": [
+      "osm:way:617695492"
+    ]
+  },
+  "osm:way:1006508308": {
+    "file": "smedstuvegen_1006508308.glb",
+    "sha256": "730907eaeb5acda3540e646f3bbb7894a71e0aa7875303357205a659f12a8c50",
+    "anchor": [
+      611693.93,
+      6677350.29
+    ],
+    "datum": 194.13,
+    "x_axis_en": [
+      0.3322,
+      -0.9432
+    ]
+  },
+  "osm:way:1006508309": {
+    "file": "smedstuvegen_1006508309.glb",
+    "sha256": "62c3baf3bd309d36950c1f902ca3c253334c0c1ed984fdd6ac6f2f1688256cbf",
+    "anchor": [
+      611673.15,
+      6677352.08
+    ],
+    "datum": 194.22,
+    "x_axis_en": [
+      -0.3453,
+      0.9385
+    ]
+  },
+  "osm:way:1006508310": {
+    "file": "smedstuvegen_1006508310.glb",
+    "sha256": "36b92514248aa4295322dd98c0c4053072f28c018f3c68d847e75bec8390e107",
+    "anchor": [
+      611682.26,
+      6677326.72
+    ],
+    "datum": 194.14,
+    "x_axis_en": [
+      -0.3355,
+      0.9421
+    ]
+  },
+  "osm:way:1006507884": {
+    "file": "smedstuvegen_1006507884.glb",
+    "sha256": "4536f04cfb0d4a2c1abf4959c470cfd6a5b238ed346c284cacd72b69df69c907",
+    "anchor": [
+      611730.42,
+      6677341.96
+    ],
+    "datum": 194.43,
+    "x_axis_en": [
+      0.3567,
+      -0.9342
+    ]
+  },
+  "osm:way:1006507733": {
+    "file": "smedstuvegen_1006507733.glb",
+    "sha256": "6f372b08ac071a8f264ce680ea2b815e137c187f6f29db599e6df9f83b3be799",
+    "anchor": [
+      611741.39,
+      6677313.16
+    ],
+    "datum": 194.16,
+    "x_axis_en": [
+      0.36,
+      -0.933
+    ]
+  },
+  "osm:way:1006509815": {
+    "file": "smedstuvegen_1006509815.glb",
+    "sha256": "e0c16d5a891d84c64c4cbd36f25070d84dd4e31cf9334f570f2f9a072a8bd93b",
+    "anchor": [
+      611569.02,
+      6677294.38
+    ],
+    "datum": 194.82,
+    "x_axis_en": [
+      0.506,
+      0.8625
+    ]
+  },
+  "osm:way:1006509816": {
+    "file": "smedstuvegen_1006509816.glb",
+    "sha256": "3c016e564f08a56b701ac4ede880dbc3f47c3b142f76d0cd8ed955aa2661fac8",
+    "anchor": [
+      611603.65,
+      6677294.09
+    ],
+    "datum": 194.5,
+    "x_axis_en": [
+      -0.8643,
+      0.503
+    ]
+  },
+  "osm:way:1006508016": {
+    "file": "smedstuvegen_1006508016.glb",
+    "sha256": "152b398b7ea346c44fa332a7ccaa546bf09353efe042c3d34d1e414d961b5c4c",
+    "anchor": [
+      611727.57,
+      6677283.65
+    ],
+    "datum": 193.8,
+    "x_axis_en": [
+      0.9781,
+      -0.2079
+    ]
+  },
+  "osm:way:1006508017": {
+    "file": "smedstuvegen_1006508017.glb",
+    "sha256": "ca308aa2575537f561cb9be74202dfc877cae9a239d294e5e3c8a68d445a019f",
+    "anchor": [
+      611746.39,
+      6677279.51
+    ],
+    "datum": 193.78,
+    "x_axis_en": [
+      0.9767,
+      -0.2147
+    ]
+  },
+  "osm:way:1006508018": {
+    "file": "smedstuvegen_1006508018.glb",
+    "sha256": "4581aea4f5375e8eaa0b84d25cf642e1b8da9515e0cbc1c6528a0d8707c64e39",
+    "anchor": [
+      611704.39,
+      6677279.21
+    ],
+    "datum": 193.9,
+    "x_axis_en": [
+      -0.509,
+      0.8607
+    ]
+  },
+  "osm:way:1006508019": {
+    "file": "smedstuvegen_1006508019.glb",
+    "sha256": "ba7fcaaa16407b4c0e38c0d33c63c072ec03e9021b9127d31902ac21597c6e05",
+    "anchor": [
+      611714.15,
+      6677262.65
+    ],
+    "datum": 193.81,
+    "x_axis_en": [
+      0.506,
+      -0.8625
+    ]
+  },
+  "osm:way:1006508120": {
+    "file": "smedstuvegen_1006508120.glb",
+    "sha256": "f875fc45f7153c7050693fe5743f12e010b803b746c77f08a62e9d1f283646ea",
+    "anchor": [
+      611730.56,
+      6677250.63
+    ],
+    "datum": 193.22,
+    "x_axis_en": [
+      -0.9409,
+      -0.3387
+    ]
+  },
+  "osm:way:1006508122": {
+    "file": "smedstuvegen_1006508122.glb",
+    "sha256": "460ef82f5438e8a8b3470ebfe32729391828a593bd57d65297ca47398bfb0171",
+    "anchor": [
+      611758.76,
+      6677260.76
+    ],
+    "datum": 193.21,
+    "x_axis_en": [
+      -0.9397,
+      -0.342
+    ]
+  },
+  "osm:way:1006505738": {
+    "file": "smedstuvegen_1006505738.glb",
+    "sha256": "40b6ee4b52c4ecb6d543d30e139d03fc62b9aed5ee78c92ddda5a1cf35b70805",
+    "anchor": [
+      611657.49,
+      6677338.87
+    ],
+    "datum": 194.08,
+    "x_axis_en": [
+      -0.9715,
+      -0.2368
+    ]
+  },
+  "osm:way:1006505741": {
+    "file": "smedstuvegen_1006505741.glb",
+    "sha256": "f59bf878164910ebf28d59e44515294b0445a544f154be39eac232c17a999472",
+    "anchor": [
+      611671.06,
+      6677291.03
+    ],
+    "datum": 193.52,
+    "x_axis_en": [
+      -0.9563,
+      -0.2924
+    ]
+  },
+  "osm:way:1006506005": {
+    "file": "smedstuvegen_1006506005.glb",
+    "sha256": "527d5444881d4f2f19c22cc4ac723b0a26973c5db1320dd0f8574b2b28f98083",
+    "anchor": [
+      611827.76,
+      6677741.36
+    ],
+    "datum": 196.12,
+    "x_axis_en": [
+      -0.4305,
+      -0.9026
+    ]
+  },
+  "osm:way:1006505754": {
+    "file": "smedstuvegen_1006505754.glb",
+    "sha256": "95ac71ce9b0a7f07691adc153b72cfaf6fe1359b98cb29c86f3744fec6dd8059",
+    "anchor": [
+      611770.78,
+      6677448.07
+    ],
+    "datum": 194.24,
+    "x_axis_en": [
+      0.9011,
+      0.4337
+    ]
+  }
+}

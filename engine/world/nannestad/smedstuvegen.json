@@ -1,0 +1,3523 @@
+{
+ "schema": "nwe.smedstuvegen-buildings/1",
+ "place": "Smedstuvegen, Nannestad sentrum",
+ "crs": "EPSG:25832",
+ "vertical": "NN2000",
+ "sources": {
+  "footprints": "compiled OSM building artifact 678c5960\u2026 (apps/world-viewer/public/nannestad-preview-1)",
+  "heights": "Kartverket NHM DTM/DOM, 1 m EPSG:25832, derived DOM-DTM quantiles and tent fits inside footprint (not surveyed)",
+  "osm_tags": "OpenStreetMap API 0.6 extract, bbox 11.000,60.212,11.030,60.228, fetched 2026-12-13",
+  "reference_images": "Google Street View (reference only, not redistributed)",
+  "materials": "Poly Haven CC0 texture sets in apps/world-viewer/public/assets/materials/polyhaven (see ASSET.md)"
+ },
+ "truth_boundary": "Footprints are registered OSM. Heights and roof forms are derived from the NHM laser-derived surface models. Facade dressing is a photo-guided estimate, not a survey.",
+ "buildings": [
+  {
+   "source_id": "osm:way:617695500",
+   "way": "617695500",
+   "type": "apartments",
+   "style": "apt4_flat",
+   "floors": 4,
+   "anchor": [
+    611780.04,
+    6677584.55
+   ],
+   "datum": 196.21,
+   "az": 211.0,
+   "footprint": [
+    [
+     611769.38,
+     6677576.78
+    ],
+    [
+     611766.8,
+     6677578.33
+    ],
+    [
+     611770.41,
+     6677584.34
+    ],
+    [
+     611772.94,
+     6677582.82
+    ],
+    [
+     611779.25,
+     6677593.3
+    ],
+    [
+     611776.71,
+     6677594.83
+    ],
+    [
+     611780.31,
+     6677600.81
+    ],
+    [
+     611782.87,
+     6677599.28
+    ],
+    [
+     611786.11,
+     6677604.66
+    ],
+    [
+     611797.24,
+     6677597.99
+    ],
+    [
+     611793.78,
+     6677592.24
+    ],
+    [
+     611788.53,
+     6677595.39
+    ],
+    [
+     611785.32,
+     6677590.06
+    ],
+    [
+     611790.62,
+     6677586.88
+    ],
+    [
+     611783.94,
+     6677575.77
+    ],
+    [
+     611778.68,
+     6677578.92
+    ],
+    [
+     611775.45,
+     6677573.54
+    ],
+    [
+     611780.69,
+     6677570.4
+    ],
+    [
+     611777.22,
+     6677564.63
+    ],
+    [
+     611771.92,
+     6677567.81
+    ],
+    [
+     611770.28,
+     6677565.1
+    ],
+    [
+     611764.46,
+     6677568.59
+    ]
+   ],
+   "front": [
+    611795.51,
+    6677595.12
+   ],
+   "front_az": 301.0,
+   "dist_street": 14.9,
+   "eave": 12.25,
+   "ridge": 12.25,
+   "nearest_addresses": [
+    {
+     "house_number": "5",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.514897,
+     -0.857252,
+     0.0,
+     6039375.613,
+     0.857252,
+     -0.514897,
+     0.0,
+     2913820.945,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 196.21,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 12.12,
+    "p25": 12.15,
+    "p50": 12.2,
+    "p75": 12.26,
+    "p90": 12.57,
+    "p95": 12.75,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 493.0,
+   "levels": "4",
+   "ridge_az": null,
+   "terrain_min": 194.81,
+   "terrain_max": 196.13
+  },
+  {
+   "source_id": "osm:way:617695501",
+   "way": "617695501",
+   "type": "apartments",
+   "style": "apt4_flat",
+   "floors": 4,
+   "anchor": [
+    611778.82,
+    6677633.66
+   ],
+   "datum": 196.17,
+   "az": 121.0,
+   "footprint": [
+    [
+     611786.46,
+     6677623.1
+    ],
+    [
+     611784.97,
+     6677620.6
+    ],
+    [
+     611779.0,
+     6677624.16
+    ],
+    [
+     611780.53,
+     6677626.7
+    ],
+    [
+     611770.07,
+     6677632.95
+    ],
+    [
+     611768.57,
+     6677630.44
+    ],
+    [
+     611762.67,
+     6677633.96
+    ],
+    [
+     611764.22,
+     6677636.55
+    ],
+    [
+     611758.85,
+     6677639.75
+    ],
+    [
+     611765.45,
+     6677650.75
+    ],
+    [
+     611771.12,
+     6677647.37
+    ],
+    [
+     611768.05,
+     6677642.22
+    ],
+    [
+     611773.35,
+     6677639.07
+    ],
+    [
+     611776.34,
+     6677644.06
+    ],
+    [
+     611787.53,
+     6677637.38
+    ],
+    [
+     611784.49,
+     6677632.3
+    ],
+    [
+     611789.7,
+     6677629.18
+    ],
+    [
+     611792.79,
+     6677634.34
+    ],
+    [
+     611798.59,
+     6677630.89
+    ],
+    [
+     611795.42,
+     6677625.59
+    ],
+    [
+     611798.1,
+     6677623.99
+    ],
+    [
+     611794.64,
+     6677618.21
+    ]
+   ],
+   "front": [
+    611797.0,
+    6677628.24
+   ],
+   "front_az": 300.9,
+   "dist_street": 16.3,
+   "eave": 12.2,
+   "ridge": 12.2,
+   "nearest_addresses": [
+    {
+     "house_number": "1",
+     "distance_m": 0.1
+    },
+    {
+     "house_number": "3",
+     "distance_m": 24.5
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.857505,
+     -0.514476,
+     0.0,
+     2910876.632,
+     0.514476,
+     0.857505,
+     0.0,
+     -6040849.434,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 196.17,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 12.2,
+    "p25": 12.23,
+    "p50": 12.27,
+    "p75": 12.34,
+    "p90": 12.51,
+    "p95": 12.7,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 484.1,
+   "levels": null,
+   "ridge_az": null,
+   "terrain_min": 195.66,
+   "terrain_max": 196.08
+  },
+  {
+   "source_id": "osm:way:1006510363",
+   "way": "1006510363",
+   "type": "apartments",
+   "style": "apt4_flat",
+   "floors": 4,
+   "anchor": [
+    611751.34,
+    6677604.34
+   ],
+   "datum": 196.18,
+   "az": 211.0,
+   "footprint": [
+    [
+     611735.27,
+     6677592.43
+    ],
+    [
+     611738.69,
+     6677598.13
+    ],
+    [
+     611743.85,
+     6677595.04
+    ],
+    [
+     611746.98,
+     6677600.26
+    ],
+    [
+     611741.83,
+     6677603.33
+    ],
+    [
+     611748.64,
+     6677614.68
+    ],
+    [
+     611753.77,
+     6677611.61
+    ],
+    [
+     611756.9,
+     6677616.83
+    ],
+    [
+     611751.75,
+     6677619.91
+    ],
+    [
+     611755.21,
+     6677625.66
+    ],
+    [
+     611766.1,
+     6677619.15
+    ],
+    [
+     611762.8,
+     6677613.66
+    ],
+    [
+     611765.39,
+     6677612.11
+    ],
+    [
+     611761.94,
+     6677606.37
+    ],
+    [
+     611759.38,
+     6677607.9
+    ],
+    [
+     611752.91,
+     6677597.12
+    ],
+    [
+     611755.47,
+     6677595.59
+    ],
+    [
+     611752.0,
+     6677589.81
+    ],
+    [
+     611749.47,
+     6677591.33
+    ],
+    [
+     611744.63,
+     6677583.26
+    ],
+    [
+     611738.84,
+     6677586.73
+    ],
+    [
+     611740.42,
+     6677589.35
+    ]
+   ],
+   "front": [
+    611763.66,
+    6677609.24
+   ],
+   "front_az": 301.0,
+   "dist_street": 48.5,
+   "eave": 11.8,
+   "ridge": 11.8,
+   "nearest_addresses": [
+    {
+     "house_number": "3",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "1",
+     "distance_m": 27.7
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.514422,
+     -0.857537,
+     0.0,
+     6040992.905,
+     0.857537,
+     -0.514422,
+     0.0,
+     2910505.823,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 196.18,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 4.75,
+    "p25": 11.23,
+    "p50": 12.12,
+    "p75": 12.16,
+    "p90": 12.2,
+    "p95": 12.3,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 480.3,
+   "levels": "4",
+   "ridge_az": null,
+   "terrain_min": 195.63,
+   "terrain_max": 196.09
+  },
+  {
+   "source_id": "osm:way:617695502",
+   "way": "617695502",
+   "type": "commercial",
+   "style": "commercial",
+   "floors": 2,
+   "anchor": [
+    611728.98,
+    6677685.42
+   ],
+   "datum": 195.21,
+   "az": 120.4,
+   "footprint": [
+    [
+     611726.35,
+     6677693.01
+    ],
+    [
+     611729.03,
+     6677697.57
+    ],
+    [
+     611743.9,
+     6677688.84
+    ],
+    [
+     611733.25,
+     6677670.74
+    ],
+    [
+     611718.51,
+     6677679.39
+    ],
+    [
+     611721.13,
+     6677683.85
+    ],
+    [
+     611713.78,
+     6677688.16
+    ],
+    [
+     611719.12,
+     6677697.25
+    ]
+   ],
+   "front": [
+    611738.58,
+    6677679.79
+   ],
+   "front_az": 300.5,
+   "dist_street": 63.8,
+   "eave": 8.22,
+   "ridge": 8.22,
+   "nearest_addresses": [],
+   "matrices": {
+    "world_to_local": [
+     0.86244,
+     -0.506159,
+     0.0,
+     2852391.787,
+     0.506159,
+     0.86244,
+     0.0,
+     -6068735.949,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 195.21,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 7.14,
+    "p25": 7.17,
+    "p50": 7.23,
+    "p75": 8.09,
+    "p90": 8.69,
+    "p95": 8.72,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 449.8,
+   "levels": null,
+   "ridge_az": null,
+   "terrain_min": 194.87,
+   "terrain_max": 195.12
+  },
+  {
+   "source_id": "osm:way:1006509397",
+   "way": "1006509397",
+   "type": "apartments",
+   "style": "apt_gable",
+   "floors": 3,
+   "anchor": [
+    611704.83,
+    6677394.11
+   ],
+   "datum": 194.11,
+   "az": 330.1,
+   "footprint": [
+    [
+     611697.31,
+     6677401.01
+    ],
+    [
+     611702.76,
+     6677404.13
+    ],
+    [
+     611703.51,
+     6677402.81
+    ],
+    [
+     611707.15,
+     6677404.88
+    ],
+    [
+     611715.35,
+     6677390.59
+    ],
+    [
+     611711.64,
+     6677388.46
+    ],
+    [
+     611712.33,
+     6677387.26
+    ],
+    [
+     611706.9,
+     6677384.15
+    ],
+    [
+     611706.2,
+     6677385.38
+    ],
+    [
+     611702.54,
+     6677383.3
+    ],
+    [
+     611694.34,
+     6677397.59
+    ],
+    [
+     611698.05,
+     6677399.72
+    ]
+   ],
+   "front": [
+    611698.44,
+    6677390.44
+   ],
+   "front_az": 60.1,
+   "dist_street": 9.4,
+   "eave": 6.46,
+   "ridge": 8.66,
+   "nearest_addresses": [
+    {
+     "house_number": "14A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "14B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "14C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "14D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.49785,
+     0.867263,
+     0.0,
+     -5486520.592,
+     -0.867263,
+     -0.49785,
+     0.0,
+     3854849.764,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.11,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.45,
+    "p25": 6.87,
+    "p50": 7.56,
+    "p75": 8.21,
+    "p90": 8.58,
+    "p95": 8.66,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 261.2,
+   "levels": null,
+   "ridge_az": 330.1,
+   "terrain_min": 193.95,
+   "terrain_max": 194.05,
+   "tent_r2": 0.848,
+   "tent_slope": 0.35,
+   "tent_ridge_z": 8.62,
+   "tent_az_raw": 132,
+   "ridge_offset_m": -0.82,
+   "hip_drop_m": 0.2,
+   "roof_form": "gable",
+   "roof_width_m": 14.75
+  },
+  {
+   "source_id": "osm:way:1006508307",
+   "way": "1006508307",
+   "type": "apartments",
+   "style": "apt_gable",
+   "floors": 2,
+   "anchor": [
+    611687.48,
+    6677368.37
+   ],
+   "datum": 194.15,
+   "az": 340.6,
+   "footprint": [
+    [
+     611688.87,
+     6677378.28
+    ],
+    [
+     611694.79,
+     6677361.52
+    ],
+    [
+     611686.1,
+     6677358.47
+    ],
+    [
+     611680.18,
+     6677375.22
+    ]
+   ],
+   "front": [
+    611691.83,
+    6677369.9
+   ],
+   "front_az": 250.6,
+   "dist_street": 5.1,
+   "eave": 6.15,
+   "ridge": 8.04,
+   "nearest_addresses": [
+    {
+     "house_number": "46A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "46B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "46C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "46D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.332957,
+     0.942942,
+     0.0,
+     -6092704.766,
+     -0.942942,
+     -0.332957,
+     0.0,
+     2800064.031,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.15,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.04,
+    "p25": 6.5,
+    "p50": 7.09,
+    "p75": 7.71,
+    "p90": 7.98,
+    "p95": 8.04,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 163.7,
+   "levels": null,
+   "ridge_az": 340.6,
+   "terrain_min": 193.94,
+   "terrain_max": 193.99,
+   "tent_r2": 0.876,
+   "tent_slope": 0.579,
+   "tent_ridge_z": 8.1,
+   "tent_az_raw": 144,
+   "ridge_offset_m": -0.42,
+   "hip_drop_m": 0.05,
+   "roof_form": "gable",
+   "roof_width_m": 9.22
+  },
+  {
+   "source_id": "osm:way:1006508308",
+   "way": "1006508308",
+   "type": "apartments",
+   "style": "apt_gable",
+   "floors": 2,
+   "anchor": [
+    611693.93,
+    6677350.29
+   ],
+   "datum": 194.13,
+   "az": 160.6,
+   "footprint": [
+    [
+     611695.31,
+     6677360.2
+    ],
+    [
+     611701.22,
+     6677343.44
+    ],
+    [
+     611692.55,
+     6677340.39
+    ],
+    [
+     611686.64,
+     6677357.15
+    ]
+   ],
+   "front": [
+    611698.26,
+    6677351.82
+   ],
+   "front_az": 250.6,
+   "dist_street": 5.9,
+   "eave": 6.14,
+   "ridge": 8.07,
+   "nearest_addresses": [
+    {
+     "house_number": "48A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "48B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "48C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "48D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.332691,
+     -0.943036,
+     0.0,
+     6093474.663,
+     0.943036,
+     0.332691,
+     0.0,
+     -2798346.46,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.13,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.09,
+    "p25": 6.49,
+    "p50": 7.1,
+    "p75": 7.72,
+    "p90": 8.03,
+    "p95": 8.07,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 163.3,
+   "levels": null,
+   "ridge_az": 154,
+   "terrain_min": 193.92,
+   "terrain_max": 193.96,
+   "tent_r2": 0.862,
+   "tent_slope": 0.506,
+   "tent_ridge_z": 8.05,
+   "tent_az_raw": 154,
+   "ridge_offset_m": -0.35,
+   "hip_drop_m": 0.32,
+   "roof_form": "gable",
+   "roof_width_m": 11.16
+  },
+  {
+   "source_id": "osm:way:1006508309",
+   "way": "1006508309",
+   "type": "apartments",
+   "style": "apt_flat",
+   "floors": 2,
+   "anchor": [
+    611673.15,
+    6677352.08
+   ],
+   "datum": 194.22,
+   "az": 339.8,
+   "footprint": [
+    [
+     611666.85,
+     6677356.56
+    ],
+    [
+     611666.01,
+     6677356.27
+    ],
+    [
+     611665.25,
+     6677358.41
+    ],
+    [
+     611666.11,
+     6677358.73
+    ],
+    [
+     611664.68,
+     6677362.7
+    ],
+    [
+     611672.64,
+     6677365.53
+    ],
+    [
+     611673.67,
+     6677362.64
+    ],
+    [
+     611674.44,
+     6677362.91
+    ],
+    [
+     611674.98,
+     6677361.38
+    ],
+    [
+     611675.54,
+     6677361.58
+    ],
+    [
+     611676.2,
+     6677359.72
+    ],
+    [
+     611674.83,
+     6677359.24
+    ],
+    [
+     611675.75,
+     6677356.68
+    ],
+    [
+     611676.57,
+     6677356.97
+    ],
+    [
+     611677.09,
+     6677355.53
+    ],
+    [
+     611677.71,
+     6677355.75
+    ],
+    [
+     611678.37,
+     6677353.91
+    ],
+    [
+     611676.9,
+     6677353.38
+    ],
+    [
+     611677.81,
+     6677350.84
+    ],
+    [
+     611678.63,
+     6677351.13
+    ],
+    [
+     611679.15,
+     6677349.68
+    ],
+    [
+     611679.79,
+     6677349.9
+    ],
+    [
+     611680.43,
+     6677348.12
+    ],
+    [
+     611678.95,
+     6677347.58
+    ],
+    [
+     611679.87,
+     6677344.98
+    ],
+    [
+     611680.72,
+     6677345.29
+    ],
+    [
+     611681.24,
+     6677343.84
+    ],
+    [
+     611681.84,
+     6677344.06
+    ],
+    [
+     611682.52,
+     6677342.15
+    ],
+    [
+     611672.52,
+     6677338.59
+    ],
+    [
+     611671.68,
+     6677340.93
+    ],
+    [
+     611672.31,
+     6677341.15
+    ],
+    [
+     611671.0,
+     6677344.79
+    ],
+    [
+     611670.41,
+     6677344.58
+    ],
+    [
+     611669.6,
+     6677346.83
+    ],
+    [
+     611670.24,
+     6677347.06
+    ],
+    [
+     611668.98,
+     6677350.58
+    ],
+    [
+     611668.33,
+     6677350.35
+    ],
+    [
+     611667.5,
+     6677352.67
+    ],
+    [
+     611668.16,
+     6677352.9
+    ]
+   ],
+   "front": [
+    611668.66,
+    6677364.12
+   ],
+   "front_az": 160.4,
+   "dist_street": 15.8,
+   "eave": 7.17,
+   "ridge": 7.17,
+   "nearest_addresses": [
+    {
+     "house_number": "52A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "52B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "52C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "52D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.345401,
+     0.938455,
+     0.0,
+     -6055124.038,
+     -0.938455,
+     -0.345401,
+     0.0,
+     2880390.194,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.22,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 5.61,
+    "p25": 6.13,
+    "p50": 6.74,
+    "p75": 7.33,
+    "p90": 7.63,
+    "p95": 7.67,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 237.7,
+   "levels": null,
+   "ridge_az": null,
+   "terrain_min": 193.86,
+   "terrain_max": 194.18
+  },
+  {
+   "source_id": "osm:way:1006508310",
+   "way": "1006508310",
+   "type": "apartments",
+   "style": "apt_flat",
+   "floors": 2,
+   "anchor": [
+    611682.26,
+    6677326.72
+   ],
+   "datum": 194.14,
+   "az": 340.4,
+   "footprint": [
+    [
+     611676.02,
+     6677331.3
+    ],
+    [
+     611675.2,
+     6677330.94
+    ],
+    [
+     611674.41,
+     6677333.15
+    ],
+    [
+     611675.23,
+     6677333.51
+    ],
+    [
+     611673.89,
+     6677337.25
+    ],
+    [
+     611681.74,
+     6677340.06
+    ],
+    [
+     611682.76,
+     6677337.3
+    ],
+    [
+     611683.48,
+     6677337.55
+    ],
+    [
+     611684.02,
+     6677336.11
+    ],
+    [
+     611684.57,
+     6677336.24
+    ],
+    [
+     611685.24,
+     6677334.37
+    ],
+    [
+     611683.97,
+     6677334.0
+    ],
+    [
+     611684.88,
+     6677331.46
+    ],
+    [
+     611685.54,
+     6677331.7
+    ],
+    [
+     611686.08,
+     6677330.27
+    ],
+    [
+     611686.63,
+     6677330.4
+    ],
+    [
+     611687.36,
+     6677328.53
+    ],
+    [
+     611686.1,
+     6677328.04
+    ],
+    [
+     611686.94,
+     6677325.73
+    ],
+    [
+     611687.6,
+     6677325.97
+    ],
+    [
+     611688.15,
+     6677324.32
+    ],
+    [
+     611688.75,
+     6677324.56
+    ],
+    [
+     611689.42,
+     6677322.68
+    ],
+    [
+     611688.16,
+     6677322.2
+    ],
+    [
+     611689.07,
+     6677319.78
+    ],
+    [
+     611689.72,
+     6677320.02
+    ],
+    [
+     611690.22,
+     6677318.47
+    ],
+    [
+     611690.82,
+     6677318.72
+    ],
+    [
+     611691.48,
+     6677316.95
+    ],
+    [
+     611682.38,
+     6677313.55
+    ],
+    [
+     611681.5,
+     6677313.42
+    ],
+    [
+     611680.71,
+     6677315.62
+    ],
+    [
+     611681.53,
+     6677315.98
+    ],
+    [
+     611680.26,
+     6677319.51
+    ],
+    [
+     611679.38,
+     6677319.26
+    ],
+    [
+     611678.54,
+     6677321.46
+    ],
+    [
+     611679.41,
+     6677321.82
+    ],
+    [
+     611678.14,
+     6677325.46
+    ],
+    [
+     611677.31,
+     6677325.21
+    ],
+    [
+     611676.52,
+     6677327.42
+    ],
+    [
+     611677.29,
+     6677327.66
+    ]
+   ],
+   "front": [
+    611684.9,
+    6677335.31
+   ],
+   "front_az": 250.4,
+   "dist_street": 24.3,
+   "eave": 7.13,
+   "ridge": 7.13,
+   "nearest_addresses": [
+    {
+     "house_number": "50A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "50B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "50C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "50D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.335607,
+     0.942002,
+     0.0,
+     -6084770.524,
+     -0.942002,
+     -0.335607,
+     0.0,
+     2817164.353,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.14,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 5.65,
+    "p25": 6.15,
+    "p50": 6.77,
+    "p75": 7.35,
+    "p90": 7.61,
+    "p95": 7.63,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 234.0,
+   "levels": null,
+   "ridge_az": null,
+   "terrain_min": 193.83,
+   "terrain_max": 194.07
+  },
+  {
+   "source_id": "osm:way:1006507884",
+   "way": "1006507884",
+   "type": "apartments",
+   "style": "apt_gable",
+   "floors": 3,
+   "anchor": [
+    611730.42,
+    6677341.96
+   ],
+   "datum": 194.43,
+   "az": 159.1,
+   "footprint": [
+    [
+     611731.83,
+     6677357.47
+    ],
+    [
+     611741.79,
+     6677331.32
+    ],
+    [
+     611729.0,
+     6677326.46
+    ],
+    [
+     611719.04,
+     6677352.61
+    ]
+   ],
+   "front": [
+    611724.02,
+    6677339.53
+   ],
+   "front_az": 69.1,
+   "dist_street": 13.9,
+   "eave": 6.74,
+   "ridge": 8.72,
+   "nearest_addresses": [
+    {
+     "house_number": "18A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "18B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "18C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "18D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.356093,
+     -0.934451,
+     0.0,
+     6021814.25,
+     0.934451,
+     0.356093,
+     0.0,
+     -2949383.482,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.43,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.8,
+    "p25": 7.15,
+    "p50": 7.73,
+    "p75": 8.33,
+    "p90": 8.65,
+    "p95": 8.72,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 382.8,
+   "levels": null,
+   "ridge_az": 159.1,
+   "terrain_min": 194.12,
+   "terrain_max": 194.25,
+   "tent_r2": 0.821,
+   "tent_slope": 0.336,
+   "tent_ridge_z": 8.72,
+   "tent_az_raw": 142,
+   "ridge_offset_m": 0.74,
+   "hip_drop_m": -0.05,
+   "roof_form": "gable",
+   "roof_width_m": 13.7
+  },
+  {
+   "source_id": "osm:way:1006507733",
+   "way": "1006507733",
+   "type": "apartments",
+   "style": "apt_gable",
+   "floors": 3,
+   "anchor": [
+    611741.39,
+    6677313.16
+   ],
+   "datum": 194.16,
+   "az": 158.9,
+   "footprint": [
+    [
+     611742.73,
+     6677328.68
+    ],
+    [
+     611752.81,
+     6677302.53
+    ],
+    [
+     611740.04,
+     6677297.63
+    ],
+    [
+     611729.96,
+     6677323.78
+    ]
+   ],
+   "front": [
+    611746.43,
+    6677300.08
+   ],
+   "front_az": 339.0,
+   "dist_street": 12.7,
+   "eave": 6.74,
+   "ridge": 8.7,
+   "nearest_addresses": [
+    {
+     "house_number": "26A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "26B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "26C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "26D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.359751,
+     -0.933048,
+     0.0,
+     6010181.4,
+     0.933048,
+     0.359751,
+     0.0,
+     -2972954.43,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.16,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.77,
+    "p25": 7.14,
+    "p50": 7.72,
+    "p75": 8.32,
+    "p90": 8.64,
+    "p95": 8.7,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 383.3,
+   "levels": null,
+   "ridge_az": 158.9,
+   "terrain_min": 193.87,
+   "terrain_max": 194.17,
+   "tent_r2": 0.84,
+   "tent_slope": 0.331,
+   "tent_ridge_z": 8.7,
+   "tent_az_raw": 144,
+   "ridge_offset_m": -0.71,
+   "hip_drop_m": 0.07,
+   "roof_form": "gable",
+   "roof_width_m": 13.69
+  },
+  {
+   "source_id": "osm:way:1006509815",
+   "way": "1006509815",
+   "type": "apartments",
+   "style": "apt_flat",
+   "floors": 3,
+   "anchor": [
+    611569.02,
+    6677294.38
+   ],
+   "datum": 194.82,
+   "az": 30.4,
+   "footprint": [
+    [
+     611574.75,
+     6677317.4
+    ],
+    [
+     611586.33,
+     6677310.62
+    ],
+    [
+     611563.3,
+     6677271.36
+    ],
+    [
+     611551.72,
+     6677278.14
+    ]
+   ],
+   "front": [
+    611580.54,
+    6677314.01
+   ],
+   "front_az": 210.3,
+   "dist_street": 13.7,
+   "eave": 9.18,
+   "ridge": 9.18,
+   "nearest_addresses": [
+    {
+     "house_number": "62",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "60",
+     "distance_m": 22.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.506009,
+     0.862528,
+     0.0,
+     -6068814.107,
+     -0.862528,
+     0.506009,
+     0.0,
+     -2851275.546,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.82,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 8.27,
+    "p25": 8.42,
+    "p50": 8.52,
+    "p75": 8.71,
+    "p90": 9.45,
+    "p95": 9.68,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 610.9,
+   "levels": "3",
+   "ridge_az": null,
+   "terrain_min": 194.2,
+   "terrain_max": 194.7
+  },
+  {
+   "source_id": "osm:way:1006509816",
+   "way": "1006509816",
+   "type": "apartments",
+   "style": "apt_gable",
+   "floors": 2,
+   "anchor": [
+    611603.65,
+    6677294.09
+   ],
+   "datum": 194.5,
+   "az": 300.2,
+   "footprint": [
+    [
+     611591.43,
+     6677293.4
+    ],
+    [
+     611597.58,
+     6677303.92
+    ],
+    [
+     611612.06,
+     6677295.49
+    ],
+    [
+     611613.88,
+     6677298.62
+    ],
+    [
+     611617.31,
+     6677296.63
+    ],
+    [
+     611612.68,
+     6677288.71
+    ],
+    [
+     611610.42,
+     6677290.04
+    ],
+    [
+     611607.07,
+     6677284.31
+    ]
+   ],
+   "front": [
+    611594.5,
+    6677298.66
+   ],
+   "front_az": 120.3,
+   "dist_street": 27.2,
+   "eave": 6.02,
+   "ridge": 7.77,
+   "nearest_addresses": [
+    {
+     "house_number": "60",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "62",
+     "distance_m": 19.8
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.864394,
+     0.502815,
+     0.0,
+     -2828780.365,
+     -0.502815,
+     -0.864394,
+     0.0,
+     6079335.246,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.5,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.06,
+    "p25": 6.42,
+    "p50": 6.89,
+    "p75": 7.47,
+    "p90": 7.71,
+    "p95": 7.77,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 249.2,
+   "levels": "2",
+   "ridge_az": 300.2,
+   "terrain_min": 193.64,
+   "terrain_max": 194.29,
+   "tent_r2": 0.815,
+   "tent_slope": 0.99,
+   "tent_ridge_z": 9.12,
+   "tent_az_raw": 110,
+   "ridge_offset_m": 1.4,
+   "hip_drop_m": -0.09,
+   "roof_form": "gable",
+   "roof_width_m": 15.81
+  },
+  {
+   "source_id": "osm:way:1006508016",
+   "way": "1006508016",
+   "type": "terrace",
+   "style": "terrace_gable",
+   "floors": 2,
+   "anchor": [
+    611727.57,
+    6677283.65
+   ],
+   "datum": 193.8,
+   "az": 102.0,
+   "footprint": [
+    [
+     611719.79,
+     6677290.02
+    ],
+    [
+     611737.27,
+     6677286.3
+    ],
+    [
+     611735.34,
+     6677277.27
+    ],
+    [
+     611717.86,
+     6677280.99
+    ]
+   ],
+   "front": [
+    611728.53,
+    6677288.16
+   ],
+   "front_az": 192.0,
+   "dist_street": 3.4,
+   "eave": 6.13,
+   "ridge": 8.11,
+   "nearest_addresses": [
+    {
+     "house_number": "34A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "34B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "34C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "34D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.978065,
+     -0.208298,
+     0.0,
+     792556.329,
+     0.208298,
+     0.978065,
+     0.0,
+     -6658241.659,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 193.8,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.13,
+    "p25": 6.47,
+    "p50": 7.12,
+    "p75": 7.76,
+    "p90": 8.03,
+    "p95": 8.11,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 165.0,
+   "levels": null,
+   "ridge_az": 100,
+   "terrain_min": 193.59,
+   "terrain_max": 193.71,
+   "tent_r2": 0.895,
+   "tent_slope": 0.574,
+   "tent_ridge_z": 8.2,
+   "tent_az_raw": 100,
+   "ridge_offset_m": 0.4,
+   "hip_drop_m": 0.0,
+   "roof_form": "gable",
+   "roof_width_m": 9.86
+  },
+  {
+   "source_id": "osm:way:1006508017",
+   "way": "1006508017",
+   "type": "terrace",
+   "style": "terrace_gable",
+   "floors": 2,
+   "anchor": [
+    611746.39,
+    6677279.51
+   ],
+   "datum": 193.78,
+   "az": 102.4,
+   "footprint": [
+    [
+     611738.71,
+     6677285.85
+    ],
+    [
+     611756.04,
+     6677282.05
+    ],
+    [
+     611754.08,
+     6677273.17
+    ],
+    [
+     611736.75,
+     6677276.98
+    ]
+   ],
+   "front": [
+    611747.37,
+    6677283.95
+   ],
+   "front_az": 192.4,
+   "dist_street": 2.8,
+   "eave": 6.27,
+   "ridge": 8.16,
+   "nearest_addresses": [
+    {
+     "house_number": "36A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "36B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "36C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "36D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.976739,
+     -0.21443,
+     0.0,
+     834288.871,
+     0.21443,
+     0.976739,
+     0.0,
+     -6653138.917,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 193.78,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.22,
+    "p25": 6.6,
+    "p50": 7.21,
+    "p75": 7.84,
+    "p90": 8.1,
+    "p95": 8.16,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 161.3,
+   "levels": null,
+   "ridge_az": 102.4,
+   "terrain_min": 193.46,
+   "terrain_max": 193.64,
+   "tent_r2": 0.879,
+   "tent_slope": 0.583,
+   "tent_ridge_z": 8.25,
+   "tent_az_raw": 90,
+   "ridge_offset_m": 0.44,
+   "hip_drop_m": -0.04,
+   "roof_form": "gable",
+   "roof_width_m": 9.09
+  },
+  {
+   "source_id": "osm:way:1006508018",
+   "way": "1006508018",
+   "type": "terrace",
+   "style": "terrace_gable",
+   "floors": 2,
+   "anchor": [
+    611704.39,
+    6677279.21
+   ],
+   "datum": 193.9,
+   "az": 329.4,
+   "footprint": [
+    [
+     611695.9,
+     6677284.57
+    ],
+    [
+     611703.79,
+     6677289.21
+    ],
+    [
+     611712.88,
+     6677273.84
+    ],
+    [
+     611704.99,
+     6677269.2
+    ]
+   ],
+   "front": [
+    611708.34,
+    6677281.53
+   ],
+   "front_az": 239.4,
+   "dist_street": 3.7,
+   "eave": 6.09,
+   "ridge": 8.02,
+   "nearest_addresses": [
+    {
+     "house_number": "44A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "44B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "44C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "44D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.509178,
+     0.860661,
+     0.0,
+     -5435410.326,
+     -0.860661,
+     -0.509178,
+     0.0,
+     3926392.039,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 193.9,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.04,
+    "p25": 6.44,
+    "p50": 7.05,
+    "p75": 7.66,
+    "p90": 7.94,
+    "p95": 8.02,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 163.5,
+   "levels": null,
+   "ridge_az": 329.4,
+   "terrain_min": 193.63,
+   "terrain_max": 193.73,
+   "tent_r2": 0.933,
+   "tent_slope": 0.606,
+   "tent_ridge_z": 8.15,
+   "tent_az_raw": 166,
+   "ridge_offset_m": -0.43,
+   "hip_drop_m": 0.15,
+   "roof_form": "gable",
+   "roof_width_m": 9.16
+  },
+  {
+   "source_id": "osm:way:1006508019",
+   "way": "1006508019",
+   "type": "terrace",
+   "style": "terrace_gable",
+   "floors": 2,
+   "anchor": [
+    611714.15,
+    6677262.65
+   ],
+   "datum": 193.81,
+   "az": 149.6,
+   "footprint": [
+    [
+     611705.73,
+     6677268.02
+    ],
+    [
+     611713.57,
+     6677272.61
+    ],
+    [
+     611722.58,
+     6677257.28
+    ],
+    [
+     611714.74,
+     6677252.69
+    ]
+   ],
+   "front": [
+    611718.08,
+    6677264.94
+   ],
+   "front_az": 239.6,
+   "dist_street": 3.5,
+   "eave": 6.25,
+   "ridge": 8.09,
+   "nearest_addresses": [
+    {
+     "house_number": "42A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "42B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "42C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "42D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.506715,
+     -0.862114,
+     0.0,
+     5446593.548,
+     0.862114,
+     0.506715,
+     0.0,
+     -3910837.432,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 193.81,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.14,
+    "p25": 6.59,
+    "p50": 7.17,
+    "p75": 7.8,
+    "p90": 8.08,
+    "p95": 8.09,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 161.5,
+   "levels": null,
+   "ridge_az": 149.6,
+   "terrain_min": 193.56,
+   "terrain_max": 193.67,
+   "tent_r2": 0.886,
+   "tent_slope": 0.598,
+   "tent_ridge_z": 8.22,
+   "tent_az_raw": 166,
+   "ridge_offset_m": 0.44,
+   "hip_drop_m": -0.01,
+   "roof_form": "gable",
+   "roof_width_m": 9.1
+  },
+  {
+   "source_id": "osm:way:1006508120",
+   "way": "1006508120",
+   "type": "terrace",
+   "style": "terrace_flat",
+   "floors": 2,
+   "anchor": [
+    611730.56,
+    6677250.63
+   ],
+   "datum": 193.22,
+   "az": 250.2,
+   "footprint": [
+    [
+     611719.8,
+     6677251.92
+    ],
+    [
+     611721.39,
+     6677252.48
+    ],
+    [
+     611721.21,
+     6677252.98
+    ],
+    [
+     611723.07,
+     6677253.64
+    ],
+    [
+     611723.51,
+     6677252.41
+    ],
+    [
+     611725.86,
+     6677253.24
+    ],
+    [
+     611725.62,
+     6677253.93
+    ],
+    [
+     611727.27,
+     6677254.51
+    ],
+    [
+     611727.03,
+     6677255.17
+    ],
+    [
+     611728.84,
+     6677255.81
+    ],
+    [
+     611729.3,
+     6677254.51
+    ],
+    [
+     611731.86,
+     6677255.41
+    ],
+    [
+     611731.66,
+     6677255.98
+    ],
+    [
+     611733.16,
+     6677256.51
+    ],
+    [
+     611732.86,
+     6677257.37
+    ],
+    [
+     611734.59,
+     6677257.97
+    ],
+    [
+     611735.08,
+     6677256.58
+    ],
+    [
+     611737.61,
+     6677257.48
+    ],
+    [
+     611737.36,
+     6677258.18
+    ],
+    [
+     611739.06,
+     6677258.79
+    ],
+    [
+     611738.86,
+     6677259.35
+    ],
+    [
+     611740.54,
+     6677259.93
+    ],
+    [
+     611744.02,
+     6677250.1
+    ],
+    [
+     611741.79,
+     6677249.31
+    ],
+    [
+     611741.59,
+     6677249.87
+    ],
+    [
+     611737.93,
+     6677248.58
+    ],
+    [
+     611738.19,
+     6677247.82
+    ],
+    [
+     611735.93,
+     6677247.02
+    ],
+    [
+     611735.66,
+     6677247.79
+    ],
+    [
+     611732.0,
+     6677246.5
+    ],
+    [
+     611732.26,
+     6677245.77
+    ],
+    [
+     611730.11,
+     6677245.02
+    ],
+    [
+     611729.88,
+     6677245.67
+    ],
+    [
+     611726.2,
+     6677244.37
+    ],
+    [
+     611726.47,
+     6677243.6
+    ],
+    [
+     611724.24,
+     6677242.81
+    ],
+    [
+     611723.96,
+     6677243.6
+    ],
+    [
+     611719.93,
+     6677242.18
+    ],
+    [
+     611717.1,
+     6677250.17
+    ],
+    [
+     611720.05,
+     6677251.22
+    ]
+   ],
+   "front": [
+    611733.72,
+    6677257.67
+   ],
+   "front_az": 160.8,
+   "dist_street": 1.1,
+   "eave": 8.4,
+   "ridge": 8.4,
+   "nearest_addresses": [
+    {
+     "house_number": "40A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "40B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "40C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "40D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.941069,
+     -0.338215,
+     0.0,
+     2834024.582,
+     0.338215,
+     -0.941069,
+     0.0,
+     6076857.325,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 193.22,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.69,
+    "p25": 7.42,
+    "p50": 8.29,
+    "p75": 8.7,
+    "p90": 8.81,
+    "p95": 8.9,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 237.2,
+   "levels": null,
+   "ridge_az": null,
+   "terrain_min": 192.16,
+   "terrain_max": 193.67
+  },
+  {
+   "source_id": "osm:way:1006508122",
+   "way": "1006508122",
+   "type": "terrace",
+   "style": "terrace_flat",
+   "floors": 2,
+   "anchor": [
+    611758.76,
+    6677260.76
+   ],
+   "datum": 193.21,
+   "az": 250.0,
+   "footprint": [
+    [
+     611747.99,
+     6677262.09
+    ],
+    [
+     611749.53,
+     6677262.65
+    ],
+    [
+     611749.35,
+     6677263.13
+    ],
+    [
+     611751.22,
+     6677263.82
+    ],
+    [
+     611751.7,
+     6677262.5
+    ],
+    [
+     611754.12,
+     6677263.38
+    ],
+    [
+     611753.86,
+     6677264.1
+    ],
+    [
+     611755.45,
+     6677264.68
+    ],
+    [
+     611755.26,
+     6677265.22
+    ],
+    [
+     611757.07,
+     6677265.88
+    ],
+    [
+     611757.54,
+     6677264.57
+    ],
+    [
+     611760.07,
+     6677265.48
+    ],
+    [
+     611759.79,
+     6677266.24
+    ],
+    [
+     611761.31,
+     6677266.8
+    ],
+    [
+     611761.11,
+     6677267.35
+    ],
+    [
+     611762.94,
+     6677268.02
+    ],
+    [
+     611763.43,
+     6677266.66
+    ],
+    [
+     611765.81,
+     6677267.53
+    ],
+    [
+     611765.53,
+     6677268.3
+    ],
+    [
+     611767.13,
+     6677268.88
+    ],
+    [
+     611766.97,
+     6677269.32
+    ],
+    [
+     611768.74,
+     6677269.96
+    ],
+    [
+     611772.31,
+     6677260.15
+    ],
+    [
+     611769.93,
+     6677259.28
+    ],
+    [
+     611769.67,
+     6677259.99
+    ],
+    [
+     611766.09,
+     6677258.69
+    ],
+    [
+     611766.35,
+     6677257.97
+    ],
+    [
+     611764.17,
+     6677257.18
+    ],
+    [
+     611763.88,
+     6677257.97
+    ],
+    [
+     611760.25,
+     6677256.66
+    ],
+    [
+     611760.55,
+     6677255.85
+    ],
+    [
+     611758.36,
+     6677255.05
+    ],
+    [
+     611758.05,
+     6677255.91
+    ],
+    [
+     611754.37,
+     6677254.57
+    ],
+    [
+     611754.68,
+     6677253.72
+    ],
+    [
+     611752.5,
+     6677252.93
+    ],
+    [
+     611752.17,
+     6677253.85
+    ],
+    [
+     611748.08,
+     6677252.36
+    ],
+    [
+     611745.22,
+     6677260.19
+    ],
+    [
+     611748.28,
+     6677261.3
+    ]
+   ],
+   "front": [
+    611756.16,
+    6677265.55
+   ],
+   "front_az": 160.1,
+   "dist_street": 0.8,
+   "eave": 8.46,
+   "ridge": 8.46,
+   "nearest_addresses": [
+    {
+     "house_number": "38A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "38B",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "38C",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "38D",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.939889,
+     -0.341481,
+     0.0,
+     2855140.396,
+     0.341481,
+     -0.939889,
+     0.0,
+     6066978.928,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 193.21,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 6.57,
+    "p25": 7.45,
+    "p50": 8.34,
+    "p75": 8.78,
+    "p90": 8.91,
+    "p95": 8.96,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 236.8,
+   "levels": null,
+   "ridge_az": null,
+   "terrain_min": 192.12,
+   "terrain_max": 193.64
+  },
+  {
+   "source_id": "osm:way:1006505738",
+   "way": "1006505738",
+   "type": "house",
+   "style": "house_gable",
+   "floors": 2,
+   "anchor": [
+    611657.49,
+    6677338.87
+   ],
+   "datum": 194.08,
+   "az": 256.3,
+   "footprint": [
+    [
+     611651.47,
+     6677337.72
+    ],
+    [
+     611650.3,
+     6677342.5
+    ],
+    [
+     611661.22,
+     6677345.16
+    ],
+    [
+     611663.83,
+     6677334.5
+    ],
+    [
+     611654.83,
+     6677332.3
+    ],
+    [
+     611653.39,
+     6677338.19
+    ]
+   ],
+   "front": [
+    611650.88,
+    6677340.11
+   ],
+   "front_az": 76.2,
+   "dist_street": 21.7,
+   "eave": 3.87,
+   "ridge": 6.54,
+   "nearest_addresses": [
+    {
+     "house_number": "54A",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "54B",
+     "distance_m": 10.1
+    },
+    {
+     "house_number": "52C",
+     "distance_m": 12.1
+    },
+    {
+     "house_number": "52D",
+     "distance_m": 12.9
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.971558,
+     -0.236802,
+     0.0,
+     2175466.075,
+     0.236802,
+     -0.971558,
+     0.0,
+     6342580.44,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.08,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 3.74,
+    "p25": 4.23,
+    "p50": 5.2,
+    "p75": 6.01,
+    "p90": 6.41,
+    "p95": 6.54,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 111.4,
+   "levels": null,
+   "ridge_az": 86,
+   "terrain_min": 193.9,
+   "terrain_max": 193.99,
+   "tent_r2": 0.989,
+   "tent_slope": 0.556,
+   "tent_ridge_z": 6.55,
+   "tent_az_raw": 86,
+   "ridge_offset_m": -1.7,
+   "hip_drop_m": 0.13,
+   "roof_form": "gable",
+   "roof_width_m": 12.38
+  },
+  {
+   "source_id": "osm:way:1006505741",
+   "way": "1006505741",
+   "type": "house",
+   "style": "house_gable",
+   "floors": 2,
+   "anchor": [
+    611671.06,
+    6677291.03
+   ],
+   "datum": 193.52,
+   "az": 253.0,
+   "footprint": [
+    [
+     611679.74,
+     6677288.98
+    ],
+    [
+     611665.03,
+     6677284.47
+    ],
+    [
+     611662.39,
+     6677293.08
+    ],
+    [
+     611677.1,
+     6677297.59
+    ]
+   ],
+   "front": [
+    611678.42,
+    6677293.28
+   ],
+   "front_az": 252.9,
+   "dist_street": 28.4,
+   "eave": 4.14,
+   "ridge": 5.21,
+   "nearest_addresses": [
+    {
+     "house_number": "56",
+     "distance_m": 0.0
+    },
+    {
+     "house_number": "44B",
+     "distance_m": 20.1
+    },
+    {
+     "house_number": "50D",
+     "distance_m": 21.5
+    },
+    {
+     "house_number": "44A",
+     "distance_m": 23.6
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     -0.956158,
+     -0.292853,
+     0.0,
+     2540316.737,
+     0.292853,
+     -0.956158,
+     0.0,
+     6205412.79,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 193.52,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 4.02,
+    "p25": 4.36,
+    "p50": 4.67,
+    "p75": 5.03,
+    "p90": 5.17,
+    "p95": 5.21,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 138.6,
+   "levels": null,
+   "ridge_az": 253.0,
+   "terrain_min": 193.02,
+   "terrain_max": 193.7,
+   "tent_r2": 0.943,
+   "tent_slope": 0.363,
+   "tent_ridge_z": 5.3,
+   "tent_az_raw": 62,
+   "ridge_offset_m": 0.45,
+   "hip_drop_m": -0.01,
+   "roof_form": "gable",
+   "roof_width_m": 9.02
+  },
+  {
+   "source_id": "osm:way:1006506005",
+   "way": "1006506005",
+   "type": "house",
+   "style": "house_gable",
+   "floors": 2,
+   "anchor": [
+    611827.76,
+    6677741.36
+   ],
+   "datum": 196.12,
+   "az": 205.5,
+   "footprint": [
+    [
+     611836.26,
+     6677743.94
+    ],
+    [
+     611831.56,
+     6677734.07
+    ],
+    [
+     611829.22,
+     6677735.18
+    ],
+    [
+     611828.09,
+     6677732.8
+    ],
+    [
+     611820.42,
+     6677736.44
+    ],
+    [
+     611821.62,
+     6677738.94
+    ],
+    [
+     611821.51,
+     6677739.0
+    ],
+    [
+     611823.59,
+     6677743.37
+    ],
+    [
+     611821.36,
+     6677744.43
+    ],
+    [
+     611824.47,
+     6677750.96
+    ],
+    [
+     611828.02,
+     6677749.27
+    ],
+    [
+     611827.47,
+     6677748.12
+    ]
+   ],
+   "front": [
+    611833.91,
+    6677739.0
+   ],
+   "front_az": 295.5,
+   "dist_street": 32.3,
+   "eave": 2.7,
+   "ridge": 7.24,
+   "nearest_addresses": [],
+   "matrices": {
+    "world_to_local": [
+     -0.430149,
+     -0.902758,
+     0.0,
+     6291562.053,
+     0.902758,
+     -0.430149,
+     0.0,
+     2320088.31,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 196.12,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": 0.87,
+    "p25": 2.06,
+    "p50": 3.67,
+    "p75": 5.41,
+    "p90": 6.76,
+    "p95": 7.24,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 164.4,
+   "levels": null,
+   "ridge_az": 205.5,
+   "terrain_min": 195.76,
+   "terrain_max": 196.11,
+   "tent_r2": 0.639,
+   "tent_slope": 0.932,
+   "tent_ridge_z": 6.24,
+   "tent_az_raw": 40,
+   "ridge_offset_m": 0.0,
+   "hip_drop_m": 2.78,
+   "roof_form": "gable",
+   "roof_width_m": 13.67
+  },
+  {
+   "source_id": "osm:way:1006505754",
+   "way": "1006505754",
+   "type": "yes",
+   "style": "utility",
+   "floors": 1,
+   "anchor": [
+    611770.78,
+    6677448.07
+   ],
+   "datum": 194.24,
+   "az": 64.3,
+   "footprint": [
+    [
+     611767.94,
+     6677452.04
+    ],
+    [
+     611779.47,
+     6677457.58
+    ],
+    [
+     611783.29,
+     6677449.66
+    ],
+    [
+     611779.24,
+     6677447.71
+    ],
+    [
+     611780.0,
+     6677446.15
+    ],
+    [
+     611777.94,
+     6677445.17
+    ],
+    [
+     611778.28,
+     6677444.47
+    ],
+    [
+     611774.82,
+     6677442.82
+    ],
+    [
+     611774.41,
+     6677443.66
+    ],
+    [
+     611774.01,
+     6677443.47
+    ],
+    [
+     611773.35,
+     6677444.85
+    ],
+    [
+     611761.11,
+     6677438.97
+    ],
+    [
+     611757.39,
+     6677446.68
+    ],
+    [
+     611768.05,
+     6677451.81
+    ]
+   ],
+   "front": [
+    611779.62,
+    6677446.93
+   ],
+   "front_az": 244.1,
+   "dist_street": 0.6,
+   "eave": 2.6,
+   "ridge": 2.6,
+   "nearest_addresses": [
+    {
+     "house_number": "8",
+     "distance_m": 0.0
+    }
+   ],
+   "matrices": {
+    "world_to_local": [
+     0.901244,
+     0.433312,
+     0.0,
+     -3444774.325,
+     -0.433312,
+     0.901244,
+     0.0,
+     -5752921.524,
+     0.0,
+     0.0,
+     1.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "local_to_gltf": [
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     -1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "datum_m": 194.24,
+    "convention": "world_to_local: EPSG:25832 EN metres -> local u,v metres (u=+X bearing az, v=+Y az-90); local_to_gltf: Blender Z-up -> glTF Y-up; datum applied as +Z translation"
+   },
+   "height_basis": {
+    "p10": -0.39,
+    "p25": -0.36,
+    "p50": -0.33,
+    "p75": -0.27,
+    "p90": -0.18,
+    "p95": -0.16,
+    "method": "NHM DOM minus NHM DTM, 1 m grid, 1 m edge erosion, inside OSM footprint; pitched roofs: tent fit z=zr-a*|v-v0| with ridge bearing locked to the long axis when it differs >10 deg from the raw fit; flat roofs: p95-0.15"
+   },
+   "area": 228.1,
+   "levels": null,
+   "ridge_az": null,
+   "terrain_min": 194.02,
+   "terrain_max": 194.17
+  }
+ ]
+}

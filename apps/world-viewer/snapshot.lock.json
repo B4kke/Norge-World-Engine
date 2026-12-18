@@ -1,0 +1,21 @@
+{
+  "ATTRIBUTION.txt": "987c2b2feb0069007002a99f573f88ec439b5daddb599370d7b15e4eccd72a72",
+  "buildings.bundle.json": "2a86bef6e7f5340c9583f3b438f879eb5643b563762eaff7e57b660fff5383f6",
+  "compiled/epsg25832_611000_6677000_1000m/building-footprints/678c59603fba2b66d93e7a2252a3c3260a3d80d6a1da0db2c235b9c71423f7cd.json": "678c59603fba2b66d93e7a2252a3c3260a3d80d6a1da0db2c235b9c71423f7cd",
+  "compiled/epsg25832_611000_6677000_1000m/road-network/34b9cd4594230df111f4563ee79e6d0a919c1c33be3502dbbcadf1afa5a6db8a.json": "34b9cd4594230df111f4563ee79e6d0a919c1c33be3502dbbcadf1afa5a6db8a",
+  "compiled/epsg25832_611000_6677000_1000m/terrain-height-grid/780de19ef1c7911bcf2476def2b91dee078612b11d10ef62923c411c6679bd96.nwehgt": "780de19ef1c7911bcf2476def2b91dee078612b11d10ef62923c411c6679bd96",
+  "ground/ground-imagery.json": "72bfc1f5b49b50b75931b46ed25116ad137b6de56b524789367cd4c9c347d4a7",
+  "ground/nannestad_ground_color.png": "0bbe8079f2fb2eedffaec3612f7cdb9724b12b061613b74751db388af1f2e55a",
+  "manifest.json": "36ed7533edf6675512dfab8f124b729aa4176ba6b379065c429201cb137fd23c",
+  "realism/building-roof-orientation.json": "0f6eedb225821da4e0760b96cb843ec01707f99478691c85c8304d847c7270d3",
+  "realism/building-surface.json": "7b07c587cbbf3e42685cc53d9751fa04471d247e2ab9601daa26e75a2e13721a",
+  "realism/road-realism-verification.json": "ada47fdc1177ad8332812c8d712f112a8b27046535144dd3ac545d6742d8ff40",
+  "realism/road-realism.json": "c571395d4f4f47bc7f5e00ba8d8c97d894ef055bbbf0f8a6bedecd053a92d0fe",
+  "realism/street-detail-verification.json": "fbcf17b9d3891a8c73758149ff882d29482af0aad05ad189e635b3d748ebc274",
+  "realism/street-detail.json": "1b6bf20857bdb3f9de27e97db2c4d2b6650de03cc0c2936fcab95ff788af1ee8",
+  "realism/trees/conifer-light-merged.glb": "77705f017031ac8d7f7a31d78d5b24268eecd56da93bd051cfadee16230be3ba",
+  "realism/trees/conifer-light-report.json": "5c498a1f0d353a25c180d0950c2382eedfe0940aa51c335ce671d17c94ed095d",
+  "realism/vegetation-representatives.json": "ceececdf22de88710f7eba4dd7d131a33f123b216bd3ca235e960ca9816c1686",
+  "roads.bundle.json": "fba69e93a600a7b7b0e7be090b5619ad8209430fa65070941745852cd1bf26a8",
+  "terrain.bundle.json": "08e759d5d52bfff3a498321a16e7d74ad71e2b4caac458ca71160de6afc8ee9f"
+}

@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {dialogueContext,localDialogue,dialogueReply} from './src/explore/citizenDialogue.mjs';
+const ctx=dialogueContext({role:'local',intent:'home',activity:'walk',brain:{}},'destination');
+assert.equal(await dialogueReply(ctx),'Jeg er på vei hjem.');
+assert.equal(await dialogueReply(ctx,async (input,{signal})=>{assert.ok(Object.isFrozen(input));assert.equal(signal.aborted,false);return ' Hei! ';}),'Hei!');
+assert.equal(await dialogueReply(ctx,async()=>{throw Error('offline');}),'Jeg er på vei hjem.');
+assert.equal(await dialogueReply(ctx,async()=> 'x'.repeat(241)),'Jeg er på vei hjem.');
+assert.equal(localDialogue({...ctx,intent:'constructor'}),'Jeg er bare ute og går.');
+let signal;
+assert.equal(await dialogueReply(ctx,async(_,options)=>{signal=options.signal;return new Promise(()=>{}); }),'Jeg er på vei hjem.');
+assert.equal(signal.aborted,true);
+console.log('NPC_DIALOGUE_PROVIDER_PASS: bounded context, fallback, timeout and abort');

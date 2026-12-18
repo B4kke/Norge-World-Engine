@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="no">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05080b" />
+    <meta
+      name="description"
+      content="Norge World Engine kompilerer ekte norske geodata til en deterministisk, strømmbar 3D-verden i målestokk 1:1. Start i Nannestad."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="nb_NO" />
+    <meta property="og:title" content="Norge World Engine · Verden er kompilert" />
+    <meta
+      property="og:description"
+      content="Ekte norske kartdata, kompilert til en verden du kan gå inn i. Nannestad 1×1 km i nettvisningen."
+    />
+    <title>Norge World Engine · Verden er kompilert</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2305080b'/%3E%3Cpath d='M5 22 12 10l6 8 3-5 6 9' fill='none' stroke='%2398f0c3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M5 25h22' stroke='%23cfe8e2' stroke-opacity='.4' stroke-width='1'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <script>
+      document.documentElement.classList.add("js");
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#hovedinnhold">Hopp til innhold</a>
+
+    <div class="grain" aria-hidden="true"></div>
+    <div class="cursor" id="cursor" aria-hidden="true"></div>
+    <div class="scroll-progress" aria-hidden="true"><span id="scrollProgress"></span></div>
+
+    <header class="site-header" id="siteHeader">
+      <a class="brand" href="#topp" aria-label="Norge World Engine, til toppen">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x=".5" y=".5" width="31" height="31" rx="8" fill="none" stroke="currentColor" stroke-opacity=".35" />
+          <path d="M5 22 12 10l6 8 3-5 6 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M5 25h22" stroke="currentColor" stroke-opacity=".4" />
+        </svg>
+        <span class="brand__text">Norge World Engine</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Hovednavigasjon">
+        <a href="#manifest">Manifest</a>
+        <a href="#maskineriet">Maskineriet</a>
+        <a href="#bevis">Bevis</a>
+        <a href="#nannestad">Nannestad</a>
+      </nav>
+
+      <a class="header-cta" href="http://localhost:5173/?place=oversikt" target="_blank" rel="noreferrer" title="Krever at world-viewer kjører lokalt på port 5173">
+        Åpne visningen
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4M6 4h6v6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </a>
+    </header>
+
+    <main id="hovedinnhold">
+      <!-- HERO -->
+      <section class="hero" id="topp" aria-labelledby="hero-title">
+        <canvas id="terrain" class="hero__canvas" role="img" aria-label="Animert isometrisk terrengdiagram over en kartflate"></canvas>
+        <div class="hero__aurora" aria-hidden="true"></div>
+        <div class="hero__orbit" aria-hidden="true">
+          <span class="orbit orbit--outer"></span>
+          <span class="orbit orbit--mid"></span>
+          <span class="orbit orbit--inner"></span>
+        </div>
+        <div class="hero__vignette" aria-hidden="true"></div>
+
+        <div class="hero__inner shell">
+          <div class="hero__main">
+            <p class="eyebrow reveal">
+              <span class="eyebrow__dot" aria-hidden="true"></span>
+              Nannestad · 1×1 km · WebUI
+            </p>
+
+            <h1 class="hero__title" id="hero-title">
+              <span class="hero__norge reveal">Norge</span>
+              <span class="hero__engine reveal" style="--delay: 80ms">World Engine</span>
+            </h1>
+
+            <p class="hero__lede reveal" style="--delay: 140ms">
+              Ekte norske kartdata, kompilert til en deterministisk verden.
+              Gå inn i Nannestad og se terrenget, veiene og byggene stå der
+              kildene sier. <em>Én meter er én meter.</em>
+            </p>
+
+            <div class="hero__actions reveal" style="--delay: 200ms">
+              <a class="btn btn--primary" href="http://localhost:5173/?place=oversikt" target="_blank" rel="noreferrer">
+                <span>Gå inn i Nannestad</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </a>
+              <a class="btn btn--ghost" href="#maskineriet">
+                Se maskineriet
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M5 11l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </a>
+            </div>
+
+            <p class="hero__note reveal" style="--delay: 260ms">
+              Krever lokal visning: <code>npm run dev:world-viewer</code>
+            </p>
+          </div>
+
+          <aside class="hero__plate reveal" style="--delay: 120ms" aria-label="Tekniske nøkkeltall">
+            <div class="plate__head">
+              <span>NWE / TILE 01</span>
+              <span class="plate__live"><i aria-hidden="true"></i>AKTIV</span>
+            </div>
+            <dl class="plate__grid">
+              <div><dt>Øst</dt><dd>611 500</dd></div>
+              <div><dt>Nord</dt><dd>6 677 500</dd></div>
+              <div><dt>Projeksjon</dt><dd>EPSG:25832</dd></div>
+              <div><dt>Høyde</dt><dd>NN2000</dd></div>
+              <div><dt>Skala</dt><dd>1 : 1</dd></div>
+              <div><dt>Motorer</dt><dd>Web · Unreal</dd></div>
+            </dl>
+            <div class="plate__ruler" aria-hidden="true"></div>
+            <p class="plate__foot">Nannestad sentrum · Romerike · Norge</p>
+          </aside>
+        </div>
+
+        <div class="hero__foot shell">
+          <a class="scroll-cue" href="#manifest">
+            <span class="scroll-cue__line" aria-hidden="true"></span>
+            Rull nedover
+          </a>
+          <p class="hero__micro">Geografisk korrekthet og visuell realisme er to separate mål.</p>
+        </div>
+      </section>
+
+      <!-- TICKER -->
+      <div class="ticker" aria-hidden="true">
+        <div class="ticker__track">
+          <div class="ticker__group">
+            <span>Kartverket DTM1</span><span aria-hidden="true">·</span>
+            <span>NVDB</span><span aria-hidden="true">·</span>
+            <span>OpenStreetMap</span><span aria-hidden="true">·</span>
+            <span>NIBIO SR16V</span><span aria-hidden="true">·</span>
+            <span>NHM DOM−DTM</span><span aria-hidden="true">·</span>
+            <span>Sentinel-2</span><span aria-hidden="true">·</span>
+            <span>WebGPU</span><span aria-hidden="true">·</span>
+            <span>WebGL2</span><span aria-hidden="true">·</span>
+            <span>Unreal Engine 5.8</span><span aria-hidden="true">·</span>
+            <span>EPSG:25832</span><span aria-hidden="true">·</span>
+            <span>NN2000</span><span aria-hidden="true">·</span>
+            <span>SHA-256</span><span aria-hidden="true">·</span>
+            <span>RFC 8785</span><span aria-hidden="true">·</span>
+          </div>
+          <div class="ticker__group" aria-hidden="true">
+            <span>Kartverket DTM1</span><span>·</span>
+            <span>NVDB</span><span>·</span>
+            <span>OpenStreetMap</span><span>·</span>
+            <span>NIBIO SR16V</span><span>·</span>
+            <span>NHM DOM−DTM</span><span>·</span>
+            <span>Sentinel-2</span><span>·</span>
+            <span>WebGPU</span><span>·</span>
+            <span>WebGL2</span><span>·</span>
+            <span>Unreal Engine 5.8</span><span>·</span>
+            <span>EPSG:25832</span><span>·</span>
+            <span>NN2000</span><span>·</span>
+            <span>SHA-256</span><span>·</span>
+            <span>RFC 8785</span><span>·</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- MANIFEST -->
+      <section class="section manifest" id="manifest" aria-labelledby="manifest-title">
+        <div class="shell">
+          <div class="section__head">
+            <p class="kicker reveal">01 · Manifest</p>
+            <span class="section__index reveal" aria-hidden="true">EPSG:25832 · NN2000</span>
+          </div>
+
+          <h2 class="manifest__title reveal" id="manifest-title">
+            Verden er ikke en kulisse.<br />
+            <em>Den er et artefakt.</em>
+          </h2>
+
+          <div class="manifest__body">
+            <p class="reveal">
+              Norge World Engine behandler Norge som verden. Ikke et håndbygget
+              fiksjonskart, men ekte geografi som leses, normaliseres og
+              kompileres til deterministiske, strømmbare runtime-artefakter.
+            </p>
+            <p class="reveal" style="--delay: 60ms">
+              Hver flate har et koordinatsystem. Hver høyde har et datum. Hver
+              byte har en opprinnelse. Det som ser ut som en skog, er fortsatt
+              et datasett med kilde, lisens og kontrollsum.
+            </p>
+            <p class="reveal manifest__punch" style="--delay: 120ms">
+              Og når du går inn i det, skal det kjennes som et sted – ikke som
+              en demo.
+            </p>
+          </div>
+        </div>
+
+        <div class="manifest__ruler" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </section>
+
+      <!-- MASKINERIET -->
+      <section class="section machine" id="maskineriet" aria-labelledby="machine-title">
+        <div class="shell">
+          <div class="section__head">
+            <p class="kicker reveal">02 · Maskineriet</p>
+            <span class="section__index reveal" aria-hidden="true">KILDE → VERDEN</span>
+          </div>
+
+          <div class="machine__intro">
+            <h2 class="section__title reveal" id="machine-title">
+              Fra rådata til en verden<br /> du kan gå inn i.
+            </h2>
+            <p class="section__lede reveal" style="--delay: 60ms">
+              Seks ledd. Ingen ledd får gjette. Hvert steg har en kontrakt,
+              og hvert artefakt må bevise hvor det kommer fra før det får
+              treffe skjermen.
+            </p>
+          </div>
+
+          <div class="flow reveal" aria-hidden="true">
+            <span>Norske kilder</span>
+            <i></i>
+            <span>NWE-kompilator</span>
+            <i></i>
+            <span>Verifiserte artefakter</span>
+            <i></i>
+            <span>WebGPU · Unreal</span>
+          </div>
+
+          <ol class="steps">
+            <li class="step reveal">
+              <span class="step__num">01</span>
+              <div class="step__body">
+                <h3>Kilden</h3>
+                <p>Kartverket DTM1, NVDB, OSM, NIBIO, NHM og Sentinel-2. Rådata er aldri sannheten i runtime.</p>
+                <div class="chips"><span>Åpne data</span><span>NLOD</span><span>ODbL</span></div>
+              </div>
+            </li>
+            <li class="step reveal" style="--delay: 40ms">
+              <span class="step__num">02</span>
+              <div class="step__body">
+                <h3>Kontrakten</h3>
+                <p>EPSG:25832, NN2000, én meter per verdensenhet. Renderer-nøytrale entiteter – ingen <code>THREE.*</code>-typer i verdensdata.</p>
+                <div class="chips"><span>1 m = 1 enhet</span><span>Float64 autoritet</span></div>
+              </div>
+            </li>
+            <li class="step reveal" style="--delay: 80ms">
+              <span class="step__num">03</span>
+              <div class="step__body">
+                <h3>Kompileringen</h3>
+                <p>Deterministisk normalisering og tiling med Rasterio/GDAL, pyproj/PROJ og Shapely. Samme input gir samme output.</p>
+                <div class="chips"><span>Repeterbar</span><span>Eksplisitt transform</span></div>
+              </div>
+            </li>
+            <li class="step reveal" style="--delay: 120ms">
+              <span class="step__num">04</span>
+              <div class="step__body">
+                <h3>Beviset</h3>
+                <p>Proveniens med RFC 8785/JCS og SHA-256. Runtime rekonstruerer hashkjeden i stedet for å stole på et PASS-flagg.</p>
+                <div class="chips"><span>READY_FOR_RUNTIME</span><span>Byte-verifisert</span></div>
+              </div>
+            </li>
+            <li class="step reveal" style="--delay: 160ms">
+              <span class="step__num">05</span>
+              <div class="step__body">
+                <h3>Strømningen</h3>
+                <p>Verifiserte artefakter, tile-livssyklus, cache og workers. Ingen rå kallinger til Kartverket, NVDB eller OSM i vanlig spillflyt.</p>
+                <div class="chips"><span>Fail-closed</span><span>Ingen råkilde i runtime</span></div>
+              </div>
+            </li>
+            <li class="step reveal" style="--delay: 200ms">
+              <span class="step__num">06</span>
+              <div class="step__body">
+                <h3>Presentasjonen</h3>
+                <p>Three.js med WebGPU først og WebGL2 som fallback. Unreal Engine 5.8 leser samme verdenssannhet gjennom en egen adapter.</p>
+                <div class="chips"><span>WebGPU-first</span><span>Renderer-neutral kjerne</span></div>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- BEVIS -->
+      <section class="section evidence" id="bevis" aria-labelledby="evidence-title">
+        <div class="shell">
+          <div class="section__head">
+            <p class="kicker reveal">03 · Bevis</p>
+            <span class="section__index reveal" aria-hidden="true">MÅLT, IKKE ANSLÅTT</span>
+          </div>
+
+          <div class="evidence__intro">
+            <h2 class="section__title reveal" id="evidence-title">
+              Tall fra den låste<br /> Nannestad-kjøringen.
+            </h2>
+            <p class="section__lede reveal" style="--delay: 60ms">
+              Kilder, derivater og presentasjonsvalg holdes adskilt. Disse
+              tallene beskriver den aktive 1×1 km-slicen – ikke et løfte om
+              hele Norge ennå.
+            </p>
+          </div>
+
+          <dl class="stats">
+            <div class="stat reveal">
+              <dt>DTM1-terreng</dt>
+              <dd><span class="stat__num">1</span><span class="stat__unit">m</span></dd>
+              <p>Kartverket-høyder i NN2000, normalisert til EPSG:25832.</p>
+            </div>
+            <div class="stat reveal" style="--delay: 40ms">
+              <dt>Spillbart utsnitt</dt>
+              <dd><span class="stat__num">1</span><span class="stat__unit">km²</span></dd>
+              <p>Fri førstepersonsbevegelse i nettvisningen.</p>
+            </div>
+            <div class="stat reveal" style="--delay: 80ms">
+              <dt>Bygningsfotavtrykk</dt>
+              <dd><span class="stat__num" data-count="135">135</span></dd>
+              <p>OSM-omriss i sentrum, med eksplisitte høydevalg.</p>
+            </div>
+            <div class="stat reveal" style="--delay: 120ms">
+              <dt>Veidetaildeler</dt>
+              <dd><span class="stat__num" data-count="252">252</span></dd>
+              <p>NVDB-geometri: merking, skilt, lys, grøfter og kanter.</p>
+            </div>
+            <div class="stat reveal" style="--delay: 160ms">
+              <dt>Vegetasjonsrepresentanter</dt>
+              <dd><span class="stat__num" data-count="828">828</span></dd>
+              <p>SR16V-punkter før eksplisitte eksklusjoner.</p>
+            </div>
+            <div class="stat reveal stat--accent" style="--delay: 200ms">
+              <dt>Rå norske kildekall i runtime</dt>
+              <dd><span class="stat__num" data-count="0">0</span></dd>
+              <p>Normal spillflyt leser kun SHA-verifiserte artefakter.</p>
+            </div>
+          </dl>
+
+          <p class="evidence__note reveal">
+            Tall fra <code>docs/06-task-queue.md</code> og <code>NANNESTAD.md</code>.
+            DOM-avledede bygningshøyder, tilpasset takretning, representative trær
+            og generiske vinduer er merket presentasjon – ikke oppmålte sannheter.
+          </p>
+        </div>
+      </section>
+
+      <!-- TO MOTORER -->
+      <section class="section engines" aria-labelledby="engines-title">
+        <div class="shell">
+          <div class="section__head">
+            <p class="kicker reveal">04 · Dobbel motor</p>
+            <span class="section__index reveal" aria-hidden="true">ÉN SANNHET · TO ADAPTERE</span>
+          </div>
+
+          <h2 class="section__title engines__title reveal" id="engines-title">
+            Ingen motor eier Norge.<br />
+            <em>Begge leser det samme.</em>
+          </h2>
+
+          <div class="engines__grid">
+            <article class="engine-card reveal">
+              <header>
+                <span class="engine-card__tag">WEB</span>
+                <h3>Three.js-adapteren</h3>
+                <p>WebGPU først · WebGL2-fallback</p>
+              </header>
+              <ul>
+                <li>Fri førstepersonsbevegelse og DTM-grunnfesting</li>
+                <li>Simulert dagslys, vær og vind over Nannestad</li>
+                <li>Instansiert vegetasjon, kjøretøy og gateobjekter</li>
+                <li>TSL-basert post-prosessering, profilert per grafikkvalitet</li>
+              </ul>
+              <div class="engine-card__foot">
+                <span>apps/world-viewer</span>
+                <span class="dot" aria-hidden="true"></span>
+                <span>Nannestad 1×1</span>
+              </div>
+            </article>
+
+            <div class="engines__seam" aria-hidden="true"><span>samme artefakt</span></div>
+
+            <article class="engine-card reveal" style="--delay: 80ms">
+              <header>
+                <span class="engine-card__tag">UNREAL</span>
+                <h3>UE 5.8-adapteren</h3>
+                <p>Windows PC · parallell runtime</p>
+              </header>
+              <ul>
+                <li>Samme DTM1/NVDB/OSM-artefakter og kildeidentitet</li>
+                <li>Samme EPSG:25832/NN2000-kontrakt</li>
+                <li>Actors, Landscape og materialer er presentasjon</li>
+                <li>Ingen egen norsk datapipeline</li>
+              </ul>
+              <div class="engine-card__foot">
+                <span>apps/unreal-runtime</span>
+                <span class="dot" aria-hidden="true"></span>
+                <span>UE 5.8</span>
+              </div>
+            </article>
+          </div>
+
+          <p class="engines__guard reveal">
+            <span aria-hidden="true">⟂</span>
+            Ingen <code>THREE.*</code>-type får bli verdensdata. Ingen Unreal-aktor får bli en ny kilde.
+          </p>
+        </div>
+      </section>
+
+      <!-- NANNESTAD -->
+      <section class="section nannestad" id="nannestad" aria-labelledby="nannestad-title">
+        <div class="shell">
+          <div class="section__head">
+            <p class="kicker reveal">05 · Nannestad nå</p>
+            <span class="section__index reveal" aria-hidden="true">E 611 500 · N 6 677 500</span>
+          </div>
+
+          <div class="nannestad__intro">
+            <h2 class="section__title reveal" id="nannestad-title">
+              Stedet er <br /><em>allerede der.</em>
+            </h2>
+            <div class="nannestad__lede reveal" style="--delay: 60ms">
+              <p>
+                Start den lokale visningen og velg et utsnitt. Hvert sted er
+                samme kompilerte verden, sett fra en annen kant.
+              </p>
+              <div class="chips chips--dense">
+                <span>1 drone</span><span>2 bil</span><span>3 gange</span>
+                <span>WASD</span><span>V tredjeperson</span><span>G snuble / reise</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="nannestad__grid">
+            <div class="places reveal">
+              <a class="place" href="http://localhost:5173/?place=teievegen" target="_blank" rel="noreferrer">
+                <span class="place__num">01</span>
+                <span class="place__name">Teievegen</span>
+                <span class="place__meta">Gateplan · asfalt, kantstein, liv</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </a>
+              <a class="place" href="http://localhost:5173/?place=torg" target="_blank" rel="noreferrer">
+                <span class="place__num">02</span>
+                <span class="place__name">Nannestad Torg</span>
+                <span class="place__meta">Inngang · torg · hverdag</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </a>
+              <a class="place" href="http://localhost:5173/?place=holdeplass&amp;rain=70" target="_blank" rel="noreferrer">
+                <span class="place__num">03</span>
+                <span class="place__name">Sykehjemmet</span>
+                <span class="place__meta">Regnvær · holdeplass · refleksjoner</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </a>
+              <a class="place" href="http://localhost:5173/?place=smedstuvegen" target="_blank" rel="noreferrer">
+                <span class="place__num">04</span>
+                <span class="place__name">Smedstuvegen</span>
+                <span class="place__meta">23 hovedbygg · Blender-studier</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </a>
+              <a class="place" href="http://localhost:5173/?place=oversikt" target="_blank" rel="noreferrer">
+                <span class="place__num">05</span>
+                <span class="place__name">Oversikten</span>
+                <span class="place__meta">Hele slicen · horisont · sammenheng</span>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </a>
+            </div>
+
+            <figure class="viewer-shot reveal" style="--delay: 80ms">
+              <div class="viewer-shot__frame">
+                <img src="./assets/nannestad-oversikt.png" width="1000" height="1000" alt="Render av Nannestad sentrum fra prosjektets nettvisning: veier, grøntområder og bygninger sett ovenfra." loading="lazy" />
+                <span class="viewer-shot__corner viewer-shot__corner--tl" aria-hidden="true"></span>
+                <span class="viewer-shot__corner viewer-shot__corner--tr" aria-hidden="true"></span>
+                <span class="viewer-shot__corner viewer-shot__corner--bl" aria-hidden="true"></span>
+                <span class="viewer-shot__corner viewer-shot__corner--br" aria-hidden="true"></span>
+              </div>
+              <figcaption>
+                <span>Nannestad sentrum · kompilert fra ekte kartdata</span>
+                <span>Render, ikke fotografi</span>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="shell">
+        <div class="footer__top">
+          <p class="footer__word">Norge<br /><em>World Engine</em></p>
+          <p class="footer__line">
+            Bygget for å tåle at man går tett på,<br />
+            kjører gjennom det og flyr over det.
+          </p>
+        </div>
+
+        <div class="footer__cols">
+          <div>
+            <h3>Prosjekt</h3>
+            <a href="https://github.com/B4kke/Norge-World-Engine" target="_blank" rel="noreferrer">GitHub</a>
+            <a href="#maskineriet">Arkitektur</a>
+            <a href="#bevis">Bevis</a>
+          </div>
+          <div>
+            <h3>Kilder</h3>
+            <a href="https://www.kartverket.no/api-og-data/vilkar-for-bruk" target="_blank" rel="noreferrer">Kartverket</a>
+            <a href="https://www.vegvesen.no/fag/teknologi/vegdata/nvdb/" target="_blank" rel="noreferrer">NVDB · Statens vegvesen</a>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>
+            <a href="https://www.nibio.no/" target="_blank" rel="noreferrer">NIBIO</a>
+          </div>
+          <div>
+            <h3>Detaljer</h3>
+            <span>EPSG:25832 · NN2000</span>
+            <span>WebGPU · WebGL2 · Unreal 5.8</span>
+            <span>Nannestad · Romerike · 2026</span>
+          </div>
+        </div>
+
+        <div class="footer__bottom">
+          <span>© 2026 Norge World Engine</span>
+          <span>Ingen eksterne fonter eller bildetjenester. Alt lastes lokalt.</span>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

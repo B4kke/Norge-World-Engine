@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import argparse
 from array import array
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 import json
 import math
@@ -940,8 +940,9 @@ def terrain_mesh_packets(
     origin_n: float,
     origin_up_m: float,
 ) -> list[tuple[str, MeshPacket]]:
-    heights = resample_height_grid(grid, resolution)
-    min_e, min_n, max_e, max_n = grid.bounds
+    ring = grid.tile_id == RING_ID
+    heights = grid.elevations if ring else resample_height_grid(grid, resolution)
+    min_e, min_n, max_e, max_n = RING_BOUNDS if ring else grid.bounds
     spacing_x = (max_e - min_e) / (resolution - 1)
     spacing_y = (max_n - min_n) / (resolution - 1)
     if abs(spacing_x - spacing_y) > 1e-9:
@@ -953,6 +954,8 @@ def terrain_mesh_packets(
     chunks_per_axis = (resolution - 1) // chunk_quads
     for chunk_y in range(chunks_per_axis):
         for chunk_x in range(chunks_per_axis):
+            if ring and 2 <= chunk_y < 4 and 2 <= chunk_x < 4:
+                continue
             start_x = chunk_x * chunk_quads
             start_y = chunk_y * chunk_quads
             positions: list[float] = []
@@ -981,7 +984,10 @@ def terrain_mesh_packets(
                             heights, resolution, source_x, source_y, spacing_x
                         )
                     )
-                    uv0.extend((source_x / (resolution - 1), source_y / (resolution - 1)))
+                    if ring:
+                        uv0.extend((source_x, source_y))
+                    else:
+                        uv0.extend((source_x / (resolution - 1), source_y / (resolution - 1)))
 
             row_width = chunk_quads + 1
             for local_y in range(chunk_quads):
@@ -998,7 +1004,7 @@ def terrain_mesh_packets(
                 (
                     name,
                     MeshPacket(
-                        material_id="terrain",
+                        material_id="terrain_outer" if ring else "terrain",
                         positions_m=tuple(positions),
                         normals=tuple(normals),
                         uv0=tuple(uv0),
@@ -1016,11 +1022,12 @@ def terrain_mesh_packets(
 
 
 def _validate_vector_artifact(
-    artifact: dict[str, Any], *, schema: str, count_field: str, expected_count: int
+    artifact: dict[str, Any], *, schema: str, count_field: str, expected_count: int,
+    expected_tile: str = EXPECTED_TILE_ID,
 ) -> Sequence[Any]:
     if artifact.get("schema") != schema:
         raise PipelineError(f"unsupported vector artifact schema: {artifact.get('schema')}")
-    if artifact.get("tile_id") != EXPECTED_TILE_ID:
+    if artifact.get("tile_id") != expected_tile:
         raise PipelineError("vector artifact tile does not match the accepted Nannestad tile")
     if artifact.get("horizontal_crs") != EXPECTED_HORIZONTAL_CRS:
         raise PipelineError("vector artifact CRS must be EPSG:25832")
@@ -1834,6 +1841,7 @@ def building_mesh_packets(
     terrain: HeightGrid,
     *,
     expected_count: int,
+    wings: dict | None = None,
     origin_e: float,
     origin_n: float,
     origin_up_m: float,
@@ -1847,6 +1855,7 @@ def building_mesh_packets(
         schema="nwe.building-footprint-artifact/0.1",
         count_field="features",
         expected_count=expected_count,
+        expected_tile=RING_ID if terrain.tile_id == RING_ID else EXPECTED_TILE_ID,
     )
     surface_by_id = _building_surface_index(building_surface_artifact, artifact)
     roof_orientation_by_id = _roof_orientation_index(roof_orientation_artifact, artifact)
@@ -1884,10 +1893,15 @@ def building_mesh_packets(
     source_surface_semantic_count = 0
     material_class_counts: dict[str, int] = {}
 
-    for feature_index, feature in enumerate(features):
+    # Split presentation only after validating and indexing the original footprints.
+    if any(not isinstance(f, dict) for f in features):
+        raise PipelineError("building feature is invalid")
+    volumes = [(feature, wing) for feature in features
+               for wing in (wings or {}).get(feature.get("source_id"), [None])]
+    for feature_index, (feature, wing) in enumerate(volumes):
         if not isinstance(feature, dict) or not isinstance(feature.get("polygon"), list):
             raise PipelineError(f"building feature {feature_index} is invalid")
-        raw_polygon = feature["polygon"]
+        raw_polygon = (wing or feature)["polygon"]
         projected: list[tuple[float, float]] = []
         for raw_point in raw_polygon:
             if not isinstance(raw_point, list) or len(raw_point) < 2:
@@ -1912,7 +1926,9 @@ def building_mesh_packets(
             feature,
             surface_measurement,
         )
-        if source_backed:
+        if wing:
+            building_height = _finite(wing["height_m"], "roof wing height")
+        elif source_backed:
             building_height = _finite(raw_height, "building height")
             source_height_count += 1
         elif derived_height is not None:
@@ -1955,6 +1971,9 @@ def building_mesh_packets(
             total_height_m=building_height,
             surface_roof_relief_m=surface_roof_relief,
         )
+        if wing:
+            roof_profile.update(shape="flat", shape_source="derived-dom-wing", rise_m=0.0,
+                                rise_source="flat-roof", eave_height_m=building_height)
         roof_shape_counts[roof_profile["shape"]] = roof_shape_counts.get(roof_profile["shape"], 0) + 1
         if roof_profile["shape_source"].startswith("source-"):
             source_roof_shape_count += 1
@@ -2053,6 +2072,7 @@ def building_mesh_packets(
     packets: list[tuple[str, MeshPacket]] = []
     truth = {
         "footprints": "verified-openstreetmap",
+        "derived_wing_count": sum(map(len, (wings or {}).values())),
         "terrain_grounding": "presentation-derived-from-verified-dtm1",
         "source_height_count": source_height_count,
         "derived_surface_height_count": derived_surface_height_count,
@@ -2407,6 +2427,124 @@ def compile_unreal_vegetation_layer(
     }
 
 
+RING_ID = "epsg25832_610000_6676000_3000m"
+RING_BOUNDS = (610000,6676000,613000,6679000)
+RING_DATA = "d41a3a970ae98a2a31ea6950fcf171ca230bdf8e4704f5f662758d5aa1da43b8"
+RING_GRID = "fccab9561183c07fcb2e95bb8736fd1b88b6c4ba197db2ada41c5c8555b9f838"
+DISTRICT_SHA = "01e8d4f9552f71a315b118c2c492749a0f5c06c87187913fb56fff8fa8a740a2"
+WINGS_SHA = "219176d22062d8d7950cee272a6367ee50d3c2c3c8c7cc54b86721c34a658202"
+
+
+def load_district(directory: Path, manifest: dict, terrain: HeightGrid) -> tuple[dict, dict, dict]:
+    def checked(name: str, sha: str) -> dict:
+        path = directory / name
+        if not path.is_file():
+            raise PipelineError(f"missing district layer {name}")
+        data = path.read_bytes()
+        if _sha256_bytes(data) != sha:
+            raise PipelineError(f"district layer hash mismatch {name}")
+        return json.loads(data)
+
+    district = checked("district.json", DISTRICT_SHA)
+    roofs = checked("wings.json", WINGS_SHA)
+    tile = manifest["tile"]
+    if (district["schema"] != "nwe.district/1" or district["tile"]["id"] != tile["id"]
+            or roofs["tile_id"] != tile["id"] or roofs["schema"] != "nwe.roof-wings/1"
+            or roofs["dom_sha256"] != district["sources"]["dom"]
+            or roofs["building_sha256"] != manifest["buildings"]["artifact_sha256"]
+            or any(district["sources"][key] != manifest[key]["artifact_sha256"]
+                   for key in ("buildings", "roads", "terrain"))):
+        raise PipelineError("district does not match the verified snapshot")
+
+    # Same seeded presentation choices as the browser. Advance over width and tint.
+    seed = 121
+    def draw() -> float:
+        nonlocal seed
+        seed = (1664525 * seed + 1013904223) % 2**32
+        return seed / 2**32
+
+    instances = []
+    for index, (e, n, height) in enumerate(district["crowns"]):
+        x, y, z = projected_to_unreal_m(e, n, sample_height(terrain,e,n),
+            origin_e=tile["center_e"], origin_n=tile["center_n"], origin_up_m=0)
+        pick, yaw = draw(), draw()
+        draw()
+        draw()
+        conifer = height > 9 and pick < (.29 if x > 0 and y < 170 else .65)
+        instances.append({"id": f"dom:{index}", "location_cm": [x*100, y*100, z*100],
+                          "asset_class": "spruce" if conifer else "deciduous",
+                          "yaw_deg": (-yaw*360) % 360, "target_height_m": height})
+    return district["surfaces_cm_from_nw"], roofs["wings"], {
+        "schema": VEGETATION_RUNTIME_SCHEMA, "status": "VERIFIED_DERIVED_PRESENTATION_LAYER",
+        "source_artifact": {"schema": district["schema"], "sha256": DISTRICT_SHA},
+        "truth_boundary": {"positions": district["crown_semantics"], "species": "presentation-only"},
+        "instances": instances,
+    }
+
+
+def district_pavement(terrain: HeightGrid, surfaces: dict) -> MeshPacket:
+    ring = terrain.tile_id == RING_ID
+    west, _, east, _ = RING_BOUNDS if ring else terrain.bounds
+    request = {"heights": list(terrain.elevations if ring else resample_height_grid(terrain, RUNTIME_TERRAIN_RESOLUTION)),
+               "extent": east-west, "street": surfaces["street"], "parking": surfaces["parking"]}
+    script = Path(__file__).with_name("drape_district.mjs")
+    process = subprocess.run(["node", str(script)], input=json.dumps(request).encode(),
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+    data = process.stdout
+    if process.returncode or len(data)<8:
+        raise PipelineError("district drape failed: "+process.stderr.decode(errors="replace")[:300])
+    vertices, indices = struct.unpack_from("<II", data)
+    if len(data) != 8 + 20*vertices + 4*indices:
+        raise PipelineError("district drape size mismatch")
+    return MeshPacket(
+        material_id="road_asphalt",
+        positions_m=struct.unpack_from(f"<{vertices*3}f", data, 8),
+        normals=(0.,0.,1.)*vertices,
+        uv0=struct.unpack_from(f"<{vertices*2}f", data, 8+12*vertices),
+        indices=struct.unpack_from(f"<{indices}I", data, 8+20*vertices),
+        truth={"district_sha256": DISTRICT_SHA, "geometry": "union-draped-to-runtime-grid",
+               "width": "NVDB observations with road-class fallback", "surface_lift_m": .059,
+               "parking": "OpenStreetMap"},
+    )
+
+
+def persist_ring(directory, core, origin_e, origin_n, persist, vegetation):
+    raw = (directory / "ring.json").read_bytes()
+    data = (directory / "ring.bin").read_bytes()
+    if _sha256_bytes(raw) != RING_DATA or _sha256_bytes(data) != RING_GRID:
+        raise PipelineError("3 km neighbourhood checksum mismatch")
+    ring = json.loads(raw)
+    if (ring["core"] != core.tile_id or ring["tile_id"] != RING_ID or ring["schema"] != "nwe.ring/1"
+            or tuple(ring["bounds"]) != RING_BOUNDS or ring["crs"] != core.horizontal_crs):
+        raise PipelineError("neighbourhood frame differs from core")
+    samples = array("f", (v*.01 for v in struct.unpack("<564001H", data)))
+    # The 751 samples lie on grid vertices. Pad the bounds of the pixel-centred
+    # sampler by half a cell while retaining exact mesh boundary coordinates.
+    for i in range(250,501):
+        for x,y in ((i,250),(i,500),(250,i),(500,i)):
+            samples[y*751+x] = sample_height(core,610000+4*x,6679000-4*y)
+    grid = HeightGrid(RING_ID,core.horizontal_crs,core.vertical_datum,
+                      (609998,6675998,613002,6679002),751,751,4,min(samples),max(samples),samples)
+    frame = dict(origin_e=origin_e, origin_n=origin_n, origin_up_m=0.)
+    for name, packet in terrain_mesh_packets(grid,resolution=751,chunk_quads=125,**frame):
+        persist("outer_"+name,packet,RING_GRID,True)
+    roads = district_pavement(grid,{"street":ring["street"],"parking":[]})
+    persist("outer_roads.nwemesh",replace(roads,truth={"geometry":"NVDB with width estimates",
+            "ring_sha256":RING_DATA,"surface_lift_m":.059}),RING_DATA,False)
+    artifact = dict(schema="nwe.building-footprint-artifact/0.1",tile_id=RING_ID,
+                    horizontal_crs=grid.horizontal_crs,features=ring["buildings"])
+    for name,packet in building_mesh_packets(artifact,grid,expected_count=len(artifact["features"]),**frame):
+        persist("outer_"+name,replace(packet,truth={"footprints":"OSM","heights":"estimated DOM-DTM or 4.5 m",
+                "ring_sha256":RING_DATA}),RING_DATA,True)
+    vegetation["ring_source"] = {"schema":ring["schema"],"sha256":RING_DATA}
+    for i,(e,n,h) in enumerate(ring["crowns"]):
+        x,y,z = projected_to_unreal_m(e,n,sample_height(grid,e,n),**frame)
+        vegetation["instances"].append({"id":f"outer:{i}","location_cm":[100*x,100*y,100*z],
+            "asset_class":"spruce" if h>9 and i%3 else "deciduous",
+            "yaw_deg":(i*137.508)%360,"target_height_m":h})
+    return grid,ring["paths"]
+
+
 def build_unreal_package(
     snapshot_dir: Path,
     output_dir: Path,
@@ -2415,6 +2553,7 @@ def build_unreal_package(
     vegetation_artifact_path: Path | None = None,
     building_surface_artifact_path: Path | None = None,
     roof_orientation_artifact_path: Path | None = None,
+    district_dir: Path | None = None,
 ) -> dict[str, Any]:
     snapshot_dir = snapshot_dir.resolve()
     output_dir = output_dir.resolve()
@@ -2476,6 +2615,15 @@ def build_unreal_package(
         origin_n=origin_n,
         origin_up_m=origin_up_m,
     )
+    ring_paths = []
+    wings = vegetation_layer = None
+    if district_dir is not None:
+        if vegetation_artifact_path is not None:
+            raise PipelineError("select district crowns or a vegetation artifact, not both")
+        surfaces, wings, vegetation_layer = load_district(district_dir, manifest, terrain)
+        roads_packet = district_pavement(terrain, surfaces)
+        if (district_dir / "ring.json").exists() or (district_dir / "ring.bin").exists():
+            ring_grid,ring_paths = persist_ring(district_dir,terrain,origin_e,origin_n,persist_mesh,vegetation_layer)
     persist_mesh("roads.nwemesh", roads_packet, manifest["roads"]["artifact_sha256"], False)
 
     buildings_path = _artifact_path(snapshot_dir, manifest["buildings"])
@@ -2520,7 +2668,7 @@ def build_unreal_package(
 
     building_packets = building_mesh_packets(
         buildings_artifact,
-        terrain,
+        terrain, wings=wings,
         expected_count=_positive_integer(
             manifest["buildings"]["compiled_count"], "buildings.compiled_count"
         ),
@@ -2536,7 +2684,6 @@ def build_unreal_package(
         persist_mesh(name, packet, manifest["buildings"]["artifact_sha256"], True)
     building_truth = building_packets[0][1].truth if building_packets else {}
 
-    vegetation_layer = None
     if vegetation_artifact_path is not None:
         vegetation_path = vegetation_artifact_path.resolve()
         if not vegetation_path.is_file():
@@ -2620,7 +2767,8 @@ def build_unreal_package(
         },
         "truth_boundaries": {
             "terrain": "source-backed DTM1 / EPSG:25832 / NN2000",
-            "roads": "source-backed NVDB centerlines; widths remain presentation fallbacks",
+            "roads": ("NVDB widths with presentation fallback, OSM parking" if wings else
+                      "source-backed NVDB centerlines; widths remain presentation fallbacks"),
             "buildings": (
                 "source-backed OSM footprints/heights; unresolved heights may use "
                 "verified NHM DOM-DTM p90 presentation derivatives under guarded "
@@ -2631,6 +2779,7 @@ def build_unreal_package(
                 else "source-backed OSM footprints/heights/selected roof tags where present; missing height/roof geometry uses explicit presentation profiles"
             ),
             "vegetation": (
+                "NHM DOM-DTM canopy peaks, estimated species and height" if wings else
                 "source-backed SR16V forest semantics with deterministic representative positions and presentation-only grounding/filtering"
                 if vegetation_layer is not None
                 else "not packaged"
@@ -2689,9 +2838,36 @@ def build_unreal_package(
                 "already-presentation-classified pitched roof; no roof-shape or surveyed-ridge claim"
             ),
         }
+    if wings:
+        # Entry samples for the driver camera. Do not attach to footpaths.
+        starts = []
+        if ring_paths:
+            package["neighbourhood"] = {"bounds_m":list(RING_BOUNDS),"tile_id":RING_ID,
+                "ring_sha256":RING_DATA,"grid_sha256":RING_GRID,"height_spacing_m":4}
+        for path in [*roads_artifact["paths"],*ring_paths]:
+            if path["road_type"] != "Enkel bilveg":
+                continue
+            for a,b in zip(path["points"],path["points"][1:]):
+                dx,dy = b[0]-a[0],a[1]-b[1]
+                length = math.hypot(dx,dy)
+                if length<.5:
+                    continue
+                count = math.ceil(length/6)
+                for step in range(count):
+                    t = (step+.5)/count
+                    e,n = a[0]+dx*t,a[1]-dy*t
+                    radius = max(abs(e-origin_e),abs(n-origin_n))
+                    if radius>(1495 if ring_paths else 495):
+                        continue
+                    starts.append([100*(e-origin_e),100*(origin_n-n),
+                                   100*sample_height(ring_grid if radius>500 else terrain,e,n)+115,math.degrees(math.atan2(dy,dx))])
+        package["drive_starts_cm_yaw"] = starts
+        package["roof_wings"] = {"sha256": WINGS_SHA, "count": sum(map(len, wings.values())),
+                                 "truth": "DOM height bands clipped to verified footprints"}
+        package["attribution"].append("NHM DOM: © Kartverket, CC BY 4.0.")
     if vegetation_layer is not None:
         package["vegetation"] = vegetation_layer
-        if "Kilde: NIBIO" not in package["attribution"]:
+        if not wings and "Kilde: NIBIO" not in package["attribution"]:
             package["attribution"].append("Kilde: NIBIO")
     package_bytes = _canonical_json_bytes(package)
     _write_atomic(output_dir / "world-package.json", package_bytes)
@@ -2826,7 +3002,8 @@ def verify_unreal_package(output_dir: Path) -> dict[str, Any]:
         vegetation_instances = vegetation.get("instances")
         if (
             not isinstance(vegetation_source, dict)
-            or vegetation_source.get("schema") != VEGETATION_ARTIFACT_SCHEMA
+            or (vegetation_source.get("schema") != VEGETATION_ARTIFACT_SCHEMA and
+                vegetation_source != {"schema": "nwe.district/1", "sha256": DISTRICT_SHA})
             or not isinstance(vegetation_source.get("sha256"), str)
             or not re.fullmatch(r"[a-f0-9]{64}", vegetation_source["sha256"])
             or not isinstance(vegetation_instances, list)
@@ -2916,6 +3093,7 @@ def _parser() -> argparse.ArgumentParser:
                 default=DEFAULT_BUILDING_SURFACE_ARTIFACT,
             )
         if command in ("build", "all"):
+            subparser.add_argument("--district-dir", type=Path, help="Verified Nannestad crowns and roof wings")
             subparser.add_argument(
                 "--output-dir",
                 type=Path,
@@ -3005,7 +3183,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         package = None
         if args.command in ("build", "all"):
             vegetation_path = args.vegetation_artifact
-            if vegetation_path is None:
+            if vegetation_path is None and args.district_dir is None:
                 if args.command == "all":
                     vegetation_path = fetch_pinned_vegetation_artifact(
                         DEFAULT_VEGETATION_ARTIFACT
@@ -3033,6 +3211,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.output_dir,
                 provenance_verifier=lambda _snapshot: None,
                 vegetation_artifact_path=vegetation_path,
+                district_dir=args.district_dir,
                 building_surface_artifact_path=building_surface_path,
                 roof_orientation_artifact_path=roof_orientation_path,
             )

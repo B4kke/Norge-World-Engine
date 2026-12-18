@@ -257,7 +257,7 @@ def ensure_polyhaven_materials() -> dict[str, dict]:
         "M_Terrain", imported["terrain"], (0.92, 0.96, 0.86), tiling=terrain_tiling
     )
     create_material(
-        "M_Road_Asphalt", imported["road_asphalt"], (0.72, 0.72, 0.70), two_sided=True
+        "M_Road_Asphalt", imported["road_asphalt"], (3.55, 4.65, 5.45), two_sided=True
     )
     create_material(
         "M_Wall_Source", imported["building_walls"], (0.92, 0.87, 0.80), two_sided=True

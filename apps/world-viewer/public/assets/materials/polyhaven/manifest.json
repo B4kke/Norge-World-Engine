@@ -3,7 +3,7 @@
   "license": "CC0-1.0",
   "license_url": "https://polyhaven.com/license",
   "runtime_policy": "same-origin-local-assets-only",
-  "texture_resolution": "1k",
+  "texture_resolution": "1k-2k",
   "assets": {
     "terrain": {
       "asset_id": "forest_ground_04",
@@ -37,33 +37,33 @@
       }
     },
     "road_asphalt": {
-      "asset_id": "asphalt_02",
-      "source_page": "https://polyhaven.com/a/asphalt_02",
-      "tile_size_m": 4,
+      "asset_id": "asphalt_track",
+      "source_page": "https://polyhaven.com/a/asphalt_track",
+      "tile_size_m": 2,
       "maps": {
         "diffuse": {
-          "path": "asphalt_02/asphalt_02_diff_1k.jpg",
-          "byte_size": 731707,
-          "md5": "fa19772d4817754c3efab708c651f5a8",
-          "sha256": "1aa5ce99f58a625c71d48cfc3e68b65ca85ccb00f39e045c0a928608a0ea25ed"
+          "path": "asphalt_track/asphalt_track_diff_2k.jpg",
+          "byte_size": 3779263,
+          "md5": "faec159f1f29d231581c32bd256b5ede",
+          "sha256": "742d1d79560bd661d5871afc857e981e25dcd563bfd24385cbd063ebcaeef06c"
         },
         "normal_gl": {
-          "path": "asphalt_02/asphalt_02_nor_gl_1k.jpg",
-          "byte_size": 1240122,
-          "md5": "338da8de636ea36133170578cac82e8e",
-          "sha256": "42a1c381b53204e83a982db2864479a30bc127bbdeebb1006f8ee51bff099df3"
+          "path": "asphalt_track/asphalt_track_nor_gl_2k.jpg",
+          "byte_size": 3694762,
+          "md5": "5381e78d5deda41e9ff5dd9c317bfa62",
+          "sha256": "d9c635867ed0e022580baac711e0dcff679f8301cd906dff162be1bfbad8cfcd"
         },
         "normal_dx": {
-          "path": "asphalt_02/asphalt_02_nor_dx_1k.jpg",
-          "byte_size": 1259681,
-          "md5": "5a2aace5e0fa3b515871228a1caf9d39",
-          "sha256": "789ceaee56f6e85b7e5837e8b0fd472ff3637ec7c72b1002b7b56eaf667d9b8c"
+          "path": "asphalt_track/asphalt_track_nor_dx_2k.jpg",
+          "byte_size": 3687631,
+          "md5": "81fb6473062c9a2de8b59746723a345c",
+          "sha256": "33e5f2d8af1e23653b7849cf3e45830cd36e81fb3614c9065c2708ea1ff846e2"
         },
         "roughness": {
-          "path": "asphalt_02/asphalt_02_rough_1k.jpg",
-          "byte_size": 544032,
-          "md5": "ec80a2929797c1b3ffc121c4f665585a",
-          "sha256": "70ba3edc65525eb4dc366cf010ca7ae0bd34e0251ff0225c2dad627a873d0712"
+          "path": "asphalt_track/asphalt_track_rough_2k.jpg",
+          "byte_size": 2182047,
+          "md5": "213b9f13c03772e24a9cd55c4e43f391",
+          "sha256": "b934fb6fbe05770df95fa94fee3a12d45eb121621ce96e9b262f403d49ee493e"
         }
       }
     },

@@ -1,0 +1,232 @@
+/* Nannestad HUD · samme visuelle språk som landingssiden. */
+.district{
+  position:fixed;inset:0;
+  --lime:#98f0c3;--aurora:#98f0c3;--ice:#cfe8e2;--ink:#06170f;
+  --panel:#0b171bcc;--line:#c5e7db24;--line-strong:#c5e7db3d;
+  --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif;
+  --mono:ui-monospace,"SFMono-Regular","SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+  color:#eef5f1;font:14px system-ui,sans-serif;user-select:none;
+  color-scheme:dark;
+}
+#view{width:100%;height:100%;display:block;touch-action:none;outline:0;cursor:grab}
+#view:active{cursor:grabbing}
+
+/* Felles glassflate */
+.district .district-panel,
+.district dialog,
+.touch button,
+.district-menu{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:14px;
+  box-shadow:0 18px 44px -26px #000,inset 0 1px 0 #ffffff0a;
+  backdrop-filter:blur(14px) saturate(120%);
+  -webkit-backdrop-filter:blur(14px) saturate(120%);
+}
+.district .district-panel,.district .load,.district .source,.district .touch,.district .walk-stick{position:absolute}
+.district .district-panel,.district button,.district .actions{display:flex;align-items:center}
+.district [hidden]{display:none!important}
+.district .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Topprad */
+.district .place,.district nav,.district .actions{top:16px}
+.district .place{left:16px;gap:11px;padding:8px 13px 8px 10px}
+.district .place svg{color:var(--aurora);width:27px;height:27px}
+.district .place strong{display:block;font:400 17px/1.1 var(--serif);letter-spacing:-.02em}
+.district small{display:block;font:650 9px/1.4 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#9aada6}
+.district svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+#places{display:block;max-width:158px;border:0;background:transparent;color:var(--aurora);font:600 11px/1.4 var(--mono);letter-spacing:.03em;margin:3px 0 0 -3px;cursor:pointer}
+#places option{background:#0b171b;color:#eef5f1}
+
+.district nav{left:50%;transform:translateX(-50%);gap:2px;padding:4px;white-space:nowrap}
+.district .actions{right:16px;padding:4px}
+.district .actions button{width:42px;height:38px;padding:0}
+
+.district button{
+  background:none;color:inherit;border:none;cursor:pointer;font:inherit;
+  justify-content:center;gap:8px;height:38px;padding:0 13px;border-radius:10px;
+  transition:background .18s,color .18s;
+}
+.district button:hover{background:#ffffff14}
+.district button[aria-pressed=true]{background:#98f0c31f;color:var(--aurora);box-shadow:inset 0 0 0 1px #98f0c333}
+.district nav button{font:600 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.district nav button svg{width:16px;height:16px}
+
+/* Lesing nede til høyre */
+.district .readout{right:16px;bottom:26px;padding:8px 12px;min-width:112px;text-align:right;justify-content:flex-end}
+.readout output{font:600 18px/1.2 var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.readout small{color:var(--aurora);text-transform:uppercase;margin-bottom:1px}
+.district [data-wind-badge]{color:#9aada6;font:9px/1.4 var(--mono);letter-spacing:.03em;text-transform:none;margin-bottom:3px}
+
+/* Kart */
+.district .map{bottom:28px;left:16px;overflow:hidden;border-radius:50%;padding:4px;pointer-events:none}
+.map canvas{border-radius:50%;width:112px;height:112px;display:block}
+.map b{position:absolute;top:7px;left:50%;transform:translateX(-50%);font:700 10px/1 var(--mono);text-shadow:0 1px 3px #000;color:var(--aurora)}
+
+/* Kreditering */
+.district .source{left:16px;bottom:5px;font:9px/1.4 var(--mono);letter-spacing:.03em;color:#9aada6;text-shadow:0 1px 3px #000,0 0 5px #000}
+.district a{color:inherit}
+
+/* Lasteskjerm inne i appen (eldre sti) */
+.district .load{inset:0;display:grid;place-items:center;text-align:center;background:radial-gradient(ellipse at 50% 120%,#2f7f6640,#05080b 76%)}
+.district .load span{opacity:.8}
+.district h1{font:400 38px/1 var(--serif);letter-spacing:-1px;margin:10px 0}
+
+/* Hjelpe- og innstillingsdialoger */
+.district dialog{width:min(92vw,460px);color:#eef5f1;padding:22px 24px;line-height:1.55;user-select:text}
+.district dialog::backdrop{background:#020506b8;backdrop-filter:blur(6px)}
+.district dialog h2{font:400 26px/1.1 var(--serif);letter-spacing:-.03em;margin:0 0 10px}
+.district dialog h3{font:600 10px/1.4 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--aurora);margin:16px 0 6px}
+.district dialog p{color:#9aada6;font-size:13px}
+.district dialog kbd,.district kbd{border:1px solid var(--line-strong);background:#ffffff0f;padding:2px 5px;border-radius:4px;font:600 10px/1 var(--mono)}
+.district summary{color:var(--aurora);cursor:pointer}
+.district #close{float:right;font-size:22px;height:32px;width:32px;padding:0}
+
+/* Bevegelsesguide nede til venstre (droppet til fordel for menyen) */
+.district .keys{display:none}
+
+/* Trykkflater for berøring */
+.district .touch{display:none}
+.district .touch button{background:#0b171bd9;font:600 19px/1 var(--mono)}
+.district .touch button:active{background:#98f0c32e;color:var(--aurora)}
+
+/* Bil: ratt, pedaler og håndbrems */
+.district .touch-car{display:none;position:absolute;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));justify-content:space-between;align-items:flex-end;padding:0 calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none;touch-action:none;-webkit-touch-callout:none}
+.touch-car .wheel{pointer-events:auto;width:clamp(128px,34vw,168px);aspect-ratio:1;border-radius:50%;border:11px solid #cfe8e2d9;background:#0b171b73;box-shadow:0 4px 22px #00111259;position:relative;transform:rotate(var(--rot,0deg));touch-action:none;cursor:grab}
+.touch-car .wheel:active{cursor:grabbing}
+.wheel .spoke{position:absolute;left:7%;right:7%;top:calc(50% - 5px);height:10px;border-radius:6px;background:#cfe8e2e6}
+.wheel .topmark{position:absolute;top:9px;left:calc(50% - 8px);width:16px;height:16px;border-radius:50%;background:var(--aurora)}
+.touch-car .pedals{display:flex;flex-direction:column;gap:10px;align-items:flex-end}
+.touch-car .handbrake{pointer-events:auto;min-width:122px;min-height:48px;justify-content:center;background:#0b171bcc;border:1px solid var(--line-strong);border-radius:14px;font:700 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;touch-action:none}
+.touch-car .handbrake[aria-pressed=true]{background:#ff5d47;color:var(--ink)}
+.touch-car .pedal-row{display:flex;gap:10px;align-items:flex-end}
+.touch-car .pedal{pointer-events:auto;position:relative;width:clamp(64px,18vw,82px);border-radius:14px;border:1px solid var(--line-strong);background:#0b171bb8;overflow:hidden;touch-action:none;cursor:pointer}
+.touch-car .pedal::before{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(var(--fill,0)*100%)}
+.touch-car .pedal.gas{height:clamp(132px,27dvh,178px)}
+.touch-car .pedal.gas::before{background:#98f0c375}
+.touch-car .pedal.brake{height:clamp(96px,20dvh,130px)}
+.touch-car .pedal.brake::before{background:#ff5d4766}
+.touch-car .pedal span{position:absolute;left:0;right:0;bottom:9px;text-align:center;font:700 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;text-shadow:0 1px 3px #000}
+
+/* Joystick til fots */
+.district .walk-stick{display:none;left:calc(18px + env(safe-area-inset-left));bottom:calc(30px + env(safe-area-inset-bottom));width:124px;height:124px;z-index:3;touch-action:none;-webkit-touch-callout:none}
+.stick-ring{position:relative;width:100%;height:100%;border-radius:50%;border:1px solid var(--line-strong);background:radial-gradient(circle at 50% 50%,#0b171bcc,#05080ba6);box-shadow:inset 0 0 0 10px #98f0c308,0 18px 40px -22px #000;pointer-events:auto;touch-action:none;backdrop-filter:blur(10px)}
+.stick-ring::before{content:"";position:absolute;inset:19%;border-radius:50%;border:1px dashed #98f0c333}
+.stick-ring::after{content:"";position:absolute;inset:48%;border-radius:50%;border:1px solid #98f0c326}
+.stick-knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:radial-gradient(circle at 38% 32%,#dbfff0,#98f0c3 55%,#3f9f7e);box-shadow:0 0 0 1px #ffffff26,0 0 26px #98f0c366,0 10px 22px -8px #000;will-change:transform}
+.walk-stick:not(.is-active) .stick-knob{transition:transform .25s cubic-bezier(.19,1,.22,1)}
+
+/* Kartet må vike for joystick/ratt på små skjermer */
+@media(pointer:coarse){
+  .district .walk-stick{display:none}
+  .district[data-mode=walk] .walk-stick{display:block}
+  .district[data-mode=walk] .touch{display:none}
+}
+
+/* Grafikkinnstillinger */
+.district .district-settings{box-sizing:border-box;width:min(94vw,670px);max-height:90dvh;overflow:auto;color:#eef5f1;background:#0b171bf2;padding:20px 22px}
+.district-settings [data-settings-close]{float:right;font-size:22px;height:32px;width:32px;padding:0}
+.district-settings h2{margin:0 0 16px;font:400 26px/1.15 var(--serif);letter-spacing:-.03em}
+.district-settings h3{margin:0 0 7px;color:var(--aurora);font:600 10px/1.4 var(--mono);letter-spacing:.16em;text-transform:uppercase}
+.district-settings section{margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:#05080b4d}
+.district-settings p{font-size:12px;margin:6px 0 9px;color:#9aada6}
+.district-setting-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}
+.district-settings .district-field{display:block;font:11px/1.5 var(--mono);letter-spacing:.03em;color:#cfe8e2;margin:5px 0 8px}
+.district-settings select,.district-settings input[type=range]{display:block;width:100%;margin-top:4px;accent-color:var(--aurora)}
+.district-settings select{box-sizing:border-box;border:1px solid var(--line-strong);background:#0f2327;color:#eef5f1;border-radius:7px;padding:6px;font-size:12px}
+.district-settings output{float:right;color:var(--aurora);font-variant-numeric:tabular-nums}
+.district-setting-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.district-settings button{border:1px solid var(--line-strong);border-radius:8px;height:34px;padding:0 12px;font:600 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.district-settings button:hover{background:#ffffff14}
+.district-setting-buttons button[data-apply-graphics]{background:var(--aurora);color:#06170f;border-color:var(--aurora)}
+.district .actions button[data-action=settings]{color:var(--aurora)}
+.district [data-action=sound][aria-pressed=false]{opacity:.6}
+.district [data-action=sound][aria-pressed=true]{color:var(--aurora)}
+
+/* Meny */
+.district .district-menu{position:fixed;inset:0;margin:auto;height:max-content;max-height:88dvh;overflow:auto;width:min(92vw,420px);box-sizing:border-box;padding:22px;color:#eef5f1;user-select:none}
+.district .district-menu::backdrop{background:#020506b8;backdrop-filter:blur(6px)}
+.menu-kicker{font:600 9px/1.5 var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--aurora);margin:0}
+.district-menu h2{font:400 30px/1.1 var(--serif);letter-spacing:-.03em;margin:2px 0 18px}
+.menu-close{position:absolute;top:12px;right:12px;width:34px;height:34px;padding:0;font-size:20px}
+.menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.menu-grid button{justify-content:flex-start;height:44px;padding:0 11px;border:1px solid var(--line);border-radius:9px;font:600 11px/1.2 var(--mono);letter-spacing:.02em;text-align:left}
+.menu-grid button svg{width:17px;height:17px;flex:none;color:var(--aurora)}
+.menu-grid button span{flex:1}
+.menu-grid button kbd{opacity:.6}
+.menu-grid button[aria-pressed=true]{background:#98f0c31f;box-shadow:inset 0 0 0 1px #98f0c333}
+.menu-walk{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.menu-walk h3{font:600 9px/1.4 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:#9aada6;margin:0 0 8px}
+.menu-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border:1px solid var(--line);border-radius:9px}
+.menu-seg button{height:34px;padding:0 4px;font:600 9px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase}
+.menu-seg button[aria-pressed=true]{background:#98f0c31f;color:var(--aurora);box-shadow:inset 0 0 0 1px #98f0c333}
+.menu-wide{width:100%;justify-content:flex-start;height:42px;margin-top:7px;padding:0 11px;border:1px solid var(--line);border-radius:9px;font:600 11px/1 var(--mono)}
+.menu-wide svg{width:17px;height:17px;color:var(--aurora)}
+.menu-wide span{flex:1;text-align:left}
+.menu-note{margin:14px 0 0;font:9px/1.6 var(--mono);letter-spacing:.04em;color:#7c8f87}
+
+/* Kompakt topprad på små skjermer */
+@media (max-width:900px){
+  .district{
+    --hud-x:max(8px,env(safe-area-inset-left));
+    --hud-right:max(8px,env(safe-area-inset-right));
+    --hud-top:max(7px,env(safe-area-inset-top));
+  }
+  .district .district-panel{border-radius:11px}
+  .district .place,.district .actions{top:var(--hud-top)}
+  .district .place{left:var(--hud-x);height:42px;box-sizing:border-box;padding:3px 7px 3px 5px;gap:8px;max-width:calc(100% - var(--hud-x) - var(--hud-right) - 66px)}
+  .district .place svg{width:22px;height:22px}
+  .district .place strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(46vw,190px)}
+  #places{font-size:10px;max-width:100%;min-height:17px;margin-top:1px}
+  .district .actions{right:var(--hud-right)}
+  .district .actions button{width:42px;height:40px}
+  .district nav{top:calc(var(--hud-top) + 47px);left:var(--hud-x);transform:none;padding:3px}
+  .district nav button{height:36px;padding:0 8px;gap:5px}
+  .district nav button .mode-label{display:none}
+  .district .readout{right:var(--hud-right);bottom:calc(26px + env(safe-area-inset-bottom));min-width:0;padding:5px 8px}
+  .readout output{font-size:15px}
+  .district .readout small{font-size:8px;letter-spacing:.5px;margin:0}
+  .district .readout [data-wind-badge]{display:none}
+  .district .source{left:var(--hud-x);bottom:calc(4px + env(safe-area-inset-bottom));font-size:8px;max-width:calc(100% - 2*var(--hud-x))}
+  #nwe-build-id{top:auto!important;bottom:calc(4px + env(safe-area-inset-bottom));font-size:8px!important}
+  .district .map{left:var(--hud-x);bottom:calc(120px + env(safe-area-inset-bottom))}
+  .map canvas{width:86px;height:86px}
+  .district .walk-stick{left:var(--hud-x);bottom:calc(26px + env(safe-area-inset-bottom));width:112px;height:112px}
+  .district .touch{left:var(--hud-x);bottom:calc(26px + env(safe-area-inset-bottom))}
+  .district .touch-car{bottom:calc(20px + env(safe-area-inset-bottom));padding-inline:var(--hud-x) var(--hud-right)}
+  .touch-car .wheel{width:clamp(84px,24vw,112px);border-width:7px}
+  .touch-car .pedals,.touch-car .pedal-row{gap:5px}
+  .touch-car .handbrake{min-width:94px;min-height:44px;font-size:10px;padding:0 7px}
+  .touch-car .pedal{width:clamp(48px,14vw,66px)}
+  .touch-car .pedal span{font-size:9px}
+  .touch-car .pedal.gas{height:clamp(56px,15dvh,78px)}
+  .touch-car .pedal.brake{height:clamp(48px,12dvh,66px)}
+  .district .readout{bottom:calc(22px + env(safe-area-inset-bottom))}
+  .district[data-mode=car] .readout{bottom:calc(150px + env(safe-area-inset-bottom))}
+}
+@media (max-width:480px){
+  .district nav button{padding:0 6px}
+  .district .place strong{max-width:38vw}
+  .district .source{font-size:7px}
+  .district .menu-grid{grid-template-columns:1fr}
+}
+@media (max-width:365px){
+  .district nav button svg{display:none}
+  .district nav button{padding:0 9px}
+  .district .walk-stick{width:100px;height:100px}
+}
+
+/* Trykkflate for drone */
+@media(pointer:coarse){
+  .district .touch{display:grid;grid-template-columns:repeat(3,46px);gap:4px;touch-action:none}
+  .district .touch button{height:46px;font-size:17px;padding:0}
+  .district .touch button:first-child{grid-column:2}
+  .district .touch button:nth-child(2){grid-row:2}
+  .district .touch button:nth-child(3){grid-row:2;grid-column:2}
+  .district .touch button:nth-child(4){grid-row:2;grid-column:3}
+  .district .touch button:last-child{grid-row:1;grid-column:1}
+  .district .touch button:nth-child(5){grid-row:1;grid-column:3}
+  .district:not([data-mode=drone]) .touch{display:none}
+  .district[data-mode=car] .touch-car{display:flex}
+}

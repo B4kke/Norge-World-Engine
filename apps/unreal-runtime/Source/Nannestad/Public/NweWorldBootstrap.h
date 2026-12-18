@@ -24,6 +24,8 @@ class NANNESTAD_API ANweWorldBootstrap : public AActor
 public:
     ANweWorldBootstrap();
 
+    bool NearestDriveStart(const FVector& From, FVector& Position, double& Yaw) const;
+
     UPROPERTY(EditAnywhere, Category = "NWE|World")
     FString WorldPackageRelativePath = TEXT("Nannestad/Generated/world-package.json");
 
@@ -43,6 +45,8 @@ protected:
 private:
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<USceneComponent> SceneRoot;
+
+    TArray<FVector4> DriveStarts;
 
     UPROPERTY(VisibleAnywhere)
     TObjectPtr<UDirectionalLightComponent> SunLight;

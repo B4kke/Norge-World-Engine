@@ -1,0 +1,31 @@
+{
+  "sources": [
+    {
+      "url": "https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25832?service=WCS&version=1.0.0&request=GetCoverage&coverage=nhm_dtm_topo_25832&crs=EPSG%3A25832&bbox=611000,6677000,612000,6678000&format=GeoTIFF&resx=1&resy=1",
+      "sha256": "6f7f5e3abcdcb727b69470639733179916ad57128de41ca8691216798300a8a8"
+    },
+    {
+      "url": "https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25832?service=WCS&version=1.0.0&request=GetCoverage&coverage=nhm_dtm_topo_25832&crs=EPSG%3A25832&bbox=611370,6677160,611530,6677280&format=GeoTIFF&resx=1&resy=1",
+      "sha256": "b63ac7fb20fc4655b3ca865fc1609e50ee8510fa1933a966e8bfd9e50576f930"
+    }
+  ],
+  "credit": "Kartverket NHM DTM, CC BY 4.0",
+  "retrieved": "2026-12-14",
+  "crs": "EPSG:25832",
+  "verticalAssumption": "NN2000",
+  "bounds": [
+    611000,
+    6677000,
+    612000,
+    6678000
+  ],
+  "base": "780de19ef1c7911bcf2476def2b91dee078612b11d10ef62923c411c6679bd96",
+  "encoding": "int16 LE delta mm, 1000 x 1000 north first, pixel centres",
+  "sha256": "5ede1836cd4d46d98bfbd4101be5ac6e3070a441b319e72c2f8476ad2160dc24",
+  "rmse": 0.14906645236099483,
+  "absoluteP50P95Max": [
+    0.0385284423828125,
+    0.175018310546875,
+    3.2129669189453125
+  ]
+}
