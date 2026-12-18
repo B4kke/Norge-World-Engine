@@ -1453,3 +1453,7 @@ Bruker: «Jobb grundigere med bilfysikken. Den skal være avansert, finn inspira
 - **Next** — Uavhengig review av eksakt PR-head; avgjørelse om #85 før #89 merges/re-targetes mot main. Blender-kildene i `asset-workspace/` må enten versjoneres separat (f.eks. LFS/eget arkiv) eller regenereres fra `tools/visual-data/`-skriptene.
 
 SURFACE material work is logged in [the dedicated worklog](surface/worklog.md).
+
+### 2026-12-18 · SURFACE
+
+Verified the optional viewer overlay against the processed registry. See docs/surface/worklog.md for reproduction.

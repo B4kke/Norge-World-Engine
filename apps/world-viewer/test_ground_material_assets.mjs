@@ -18,7 +18,10 @@ assert.equal(validateGroundMaterialCatalog(catalog), catalog);
 assert.equal(catalog.schema, GROUND_MATERIAL_CATALOG_SCHEMA);
 assert.equal(catalog.license, 'CC0-1.0');
 assert.equal(catalog.runtime_policy, 'same-origin-local-assets-only');
-assert.deepEqual(Object.keys(catalog.assets).sort(), ['building_roofs', 'building_walls', 'road_asphalt', 'terrain']);
+const required = ['building_roofs', 'building_walls', 'road_asphalt', 'terrain'];
+const optional = {roof_bitumen: 6, paving_gravel: 6, road_marking: 5};
+for (const key of required) assert.ok(catalog.assets[key]);
+for (const key of Object.keys(catalog.assets)) assert.ok(required.includes(key) || Object.hasOwn(optional, key));
 
 assert.equal(GROUND_MATERIAL_PRESENTATION.roadAsphalt.diffuseTint, 0xffffff);
 assert.equal(GROUND_MATERIAL_PRESENTATION.roadAsphalt.diffuseTintSrgb, '#ffffff');
@@ -28,7 +31,8 @@ assert.match(GROUND_MATERIAL_PRESENTATION.roadAsphalt.rationale, /without-extra-
 
 let fileCount = 0;
 for (const [surfaceId, surface] of Object.entries(catalog.assets)) {
-  assert.match(surface.source_page, /^https:\/\/polyhaven\.com\/a\//);
+  if (surfaceId === 'road_marking') assert.equal(surface.source_page, 'https://ambientcg.com/a/RoadLines001');
+  else assert.match(surface.source_page, /^https:\/\/polyhaven\.com\/a\//);
   for (const [mapId, descriptor] of Object.entries(surface.maps)) {
     assert.ok(!descriptor.path.includes('://'), `${surfaceId}/${mapId} must be a local path`);
     const bytes = readFileSync(new URL(descriptor.path, root));
@@ -38,7 +42,11 @@ for (const [surfaceId, surface] of Object.entries(catalog.assets)) {
     fileCount += 1;
   }
 }
-assert.equal(fileCount, 16);
+assert.equal(fileCount, 16 + Object.keys(catalog.assets).reduce((n,key) => n + (optional[key] ?? 0), 0));
+const extended = structuredClone(catalog);
+extended.assets.roof_bitumen = structuredClone(catalog.assets.building_roofs);
+extended.assets.roof_bitumen.maps.ao = {...extended.assets.roof_bitumen.maps.diffuse, sha256: 'invalid'};
+assert.throws(() => validateGroundMaterialCatalog(extended), /SHA256_INVALID/);
 
 assert.throws(
   () => validateGroundMaterialCatalog({ ...catalog, license: 'unknown' }),

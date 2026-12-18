@@ -522,3 +522,7 @@ Neste: visuell kontroll mot Street View fra samme kamerapunkter (forhåndsvalgen
 Takflatene er nå tilpasset NHM DOM-laserskanningen per bygg (møneretning, forskyvning, helning, høyde, `R²`), og materialene bruker Poly Haven CC0-teksturer. Rå LAZ er blokkert av Høydedata-eksportens operatørtilgang (Potree 401), og fasadedetaljer er fortsatt familiebaserte anslag. Neste: Street View-sammenligning fra samme kamerapunkter, matrikkeloppslag, og eventuell LAZ-eksport når en operatør kan levere punktdataene.
 
 SURFACE uses [role](../.agents/roles/surface-materials.md), [queue](surface/queue.md) and [worklog](surface/worklog.md) on its dedicated branch.
+
+### SURFACE follow-up
+
+Check the verified optional overlay on the next material-library refresh before selecting runtime slots.

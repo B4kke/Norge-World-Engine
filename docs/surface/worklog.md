@@ -283,3 +283,14 @@ Independent content review: opacity audit previously converted RGBA to RGB and c
 - Admission layout mirrors existing registry conventions: PH originals under `roof/bitumen/2k/` and `paving/gravel/2k/` (categories roof/paving), also listed as their own variants (no web derivatives in this admission); ambientCG zip at `ambientcg/RoadLines001-2K/source.zip` (category road) with extracted maps renamed under `bundles/RoadLines001-2K/`. Registry backup at `registry.json.bak-20261218`. `surface_inventory.py` re-verified everything: **232 verified, 0 failed, 11 pre-blocked**. Contract v3 validates PASS (0 errors): 232 materials, 476,797,096 B transfer, 33,416,368,930 B estimated residency bound, 55 declared extents (new three unknown, stated as such).
 - Resolver: with old rules the new contract already resolved `road.gravel`/`shoulder.gravel` (documented 24, missing 5). The three remaining gap rules were then converted to strict family rules (`nature.gravel` → paving+gravel hints with `paving` added to nature domain candidates; `building.roof_felt` → roof+bitumen; `road.marking` → road+roadlines) and fixture tests added. Final coverage: **27 documented / 3 probable / 0 fallback / 2 missing** — only `building.glass` and `nature.water` remain, by design. All 91 `test_surface*` tests pass (resolver suite now 17 tests) and the FORGE adapter suite passes (11 tests, with `rfc8785` from the uv cache on PYTHONPATH — a pre-existing environment dependency, unrelated to this change).
 - Docs updated: preflight status, contract-v2.md 2026-12-18 update, queue. Commit contains text only (resolver, tests, docs); registry and binaries remain in local cache. PR #92 untouched.
+
+## 2026-12-18 · Verify the optional viewer overlay
+
+The local 2K overlay for bitumen, gravel and RoadLines001 had 17 stale SHA-256
+entries. Each file matched the independent processed variant in the #92 registry.
+Run tools/visual-data/surface_viewer_catalog.py with --registry and --manifest
+to check the three local slots. Add --write to regenerate those entries only
+after all 17 files pass. This does not acquire textures or add them to Git.
+The viewer validates additional slots and map descriptors while retaining the
+four required surfaces. Both the 16-file base and 33-file local catalog passed
+test_ground_material_assets.mjs. The viewer workspace build passed.
